@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **TrustedRouter provider** — `trustedrouter` (`https://api.trustedrouter.com/v1`; `TRUSTEDROUTER_API_KEY` or `trustedrouter_api_key`; `/toggle-trustedrouter`). OpenAI-compatible AI gateway running inside verifiable GCP Confidential Space TEEs with live discovery over the public `GET /v1/models` catalog, exposing `trustedrouter/free` in the default free view and the full catalog (privacy-routed pools such as `trustedrouter/zdr` and `trustedrouter/e2e`, routing presets, and direct upstream models) via `/toggle-trustedrouter`. Drops hidden, internal, synthetic-monitor, non-chat, and image-output hybrid rows, falls back unpublished limits to 128K / 16K (with models.dev enrichment), and maps per-model `reasoning.supported_efforts` through `thinkingLevelMapFromEfforts`.
+- **TrustedRouter provider** — `trustedrouter` (`https://api.trustedrouter.com/v1`; `TRUSTEDROUTER_API_KEY` or `trustedrouter_api_key`; `/toggle-trustedrouter`). OpenAI-compatible AI gateway running inside verifiable GCP Confidential Space TEEs with live discovery over the public `GET /v1/models` catalog, exposing `trustedrouter/free` in the default free view and the full catalog (privacy-routed pools such as `trustedrouter/zdr` and `trustedrouter/e2e`, routing presets, and direct upstream models) via `/toggle-trustedrouter`. Drops hidden, internal, synthetic-monitor, non-chat, and image-output hybrid rows, falls back unpublished limits to 128K / 16K (with models.dev enrichment), and maps per-model `reasoning.supported_efforts` through `thinkingLevelMapFromEfforts` ([#715](https://github.com/apmantza/pi-free/issues/715)).
+
+### Fixed
+
+- **`opencode-free` free models answer again instead of `429 FreeUsageLimitError`** — the free lane refused pi-free's legacy `opencode/1.19.0` `User-Agent` and answered `429` from every address tried, so rotating IPs no longer helped and the error text blamed a quota that was never spent. The `User-Agent` is now the CLI's own `opencode/latest/2.4.2/cli`; the remaining headers, the endpoint, the anonymous `public` bearer and the Bun relay are unchanged. The lane accepted both forms again two hours later from the same address, so the pin follows the shipped client rather than betting on one form ([#711](https://github.com/apmantza/pi-free/issues/711)).
 
 ## [2.9.0] - 2026-11-15
 
