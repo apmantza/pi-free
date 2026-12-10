@@ -46,10 +46,12 @@ const NODECODE_BASE_COMPAT: NonNullable<ChatModelConfig["compat"]> = {
 	requiresReasoningContentOnAssistantMessages: true,
 };
 
+type PriceValue = number | string | null | undefined;
+
 export interface NodecodeCatalogPricing {
-	input_per_million?: number | string | null;
-	output_per_million?: number | string | null;
-	cached_input_per_million?: number | string | null;
+	input_per_million?: PriceValue;
+	output_per_million?: PriceValue;
+	cached_input_per_million?: PriceValue;
 	currency?: string | null;
 }
 
@@ -61,10 +63,9 @@ export interface NodecodeCatalogRow extends OpenRouterCatalogRow {
 		| undefined;
 }
 
-function perTokenStringFromPerMillion(
-	value: number | string | null | undefined,
-): string | undefined {
-	if (value === null || value === undefined || value === "") return undefined;
+function perTokenStringFromPerMillion(value: PriceValue): string | undefined {
+	if (value === null || value === undefined) return undefined;
+	if (typeof value === "string" && value.trim() === "") return undefined;
 	const perMillion = Number(value);
 	if (!Number.isFinite(perMillion) || perMillion < 0) return undefined;
 	return String(perMillion / 1_000_000);

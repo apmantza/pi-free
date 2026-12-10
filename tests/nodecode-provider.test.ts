@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Model } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearModelsDevMetaCache } from "../lib/model-metadata.ts";
 import { isFreeModel } from "../lib/registry.ts";
 import { adaptNodecodeRow } from "../providers/nodecode/nodecode-models.ts";
 
@@ -67,6 +68,7 @@ let bodies: Record<string, unknown>[];
 let authHeaders: Array<string | null>;
 
 beforeEach(() => {
+	clearModelsDevMetaCache();
 	mkdirSync(resolve(".smoke-artifacts"), { recursive: true });
 	home = mkdtempSync(resolve(".smoke-artifacts", "nodecode-"));
 	vi.stubEnv("HOME", home);
@@ -160,6 +162,14 @@ describe("adaptNodecodeRow", () => {
 							max_output_tokens: 16384,
 							pricing: { input_per_million: -1, output_per_million: null },
 						},
+						{
+							id: "nodecode-blank-price-v1",
+							name: "Blank Price Chat",
+							kind: "chat",
+							context_length: 131072,
+							max_output_tokens: 16384,
+							pricing: { input_per_million: " ", output_per_million: "  " },
+						},
 					],
 				});
 			}),
@@ -167,12 +177,11 @@ describe("adaptNodecodeRow", () => {
 		const { fetchNodecodeModels } =
 			await import("../providers/nodecode/nodecode-models.ts");
 		const models = await fetchNodecodeModels("sk-nc-test");
-		expect(models).toHaveLength(1);
-		expect(models[0]).toMatchObject({
-			id: "nodecode-unpriced-v1",
-			_pricingKnown: false,
-		});
-		expect(isFreeModel(models[0]!, models)).toBe(false);
+		expect(models).toHaveLength(2);
+		for (const model of models) {
+			expect(model).toMatchObject({ _pricingKnown: false });
+			expect(isFreeModel(model, models)).toBe(false);
+		}
 	});
 });
 
@@ -233,6 +242,9 @@ describe("Nodecode native provider", () => {
 		const models = await fetchNodecodeModels("sk-nc-test");
 		expect(models).toHaveLength(1);
 		const published = models[0]!;
+		expect(
+			(published as { modelsDev?: { family?: string } }).modelsDev?.family,
+		).toBe("deepseek-flash");
 
 		const cases = [
 			{ reasoning: undefined, expected: "none" },

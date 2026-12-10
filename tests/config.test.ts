@@ -691,6 +691,7 @@ describe("model view overrides", () => {
 describe("Nodecode config resolution", () => {
 	it("prefers NODECODE_API_KEY over nodecode_api_key in free.json", async () => {
 		vi.stubEnv("HOME", "/tmp");
+		vi.stubEnv("NODECODE_API_KEY", undefined);
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
 		__mockData.set(
@@ -707,6 +708,7 @@ describe("Nodecode config resolution", () => {
 
 	it("defaults nodecode_show_paid to false and honors NODECODE_SHOW_PAID", async () => {
 		vi.stubEnv("HOME", "/tmp");
+		vi.stubEnv("NODECODE_SHOW_PAID", undefined);
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
 		__mockData.set(configPath(), JSON.stringify({}));
