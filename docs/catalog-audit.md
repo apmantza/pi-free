@@ -13,6 +13,16 @@ Each provider's live `/models` endpoint is fetched (stored credential from `~/.p
 
 Counts drift as providers change their catalogs — treat every audit below as a verified snapshot, never a guarantee. Providers whose credentials are unavailable are listed as "not audited" rather than guessed. Never print or commit API keys during an audit.
 
+## 2026-12-10 - Nodecode live audit
+
+Run on 2026-12-10 against `https://api.nodecode.ai/v1` through pi-free's `fetchNodecodeModels` and real Pi-AI OpenAI completions streaming:
+
+| Provider | Free / published | Live tool-call turn |
+| --- | --- | --- |
+| nodecode | 0 / 1 (`nodecode-cyber-v1`) | OK, `nodecode-cyber-v1` (paid view; `nodecode-decide-v1` classifier and `nodecode-image-v1` image model dropped) |
+
+`GET https://api.nodecode.ai/v1/models` returned 3 rows (`nodecode-cyber-v1`, `nodecode-decide-v1`, `nodecode-image-v1`); `adaptNodecodeRow` admits only `nodecode-cyber-v1` ($0.33/$1.32 per million tokens, $0.009 cached input). Unauthenticated `POST /v1/chat/completions` returned HTTP 401 `invalid_api_key`, and `nodecode-decide-v1` rejected standard chat/tool payloads with HTTP 400. Live `nodecode-cyber-v1` turns confirmed `reasoning_effort: "none"` disables reasoning (0 reasoning tokens), `low`/`medium`/`high`/`max` enable reasoning, and DeepSeek's `thinking: { type: "disabled" }` is ignored.
+
 ## 2026-11-15 — 2.9.0 live audit
 
 Run by the maintainer's orchestrator on 2026-11-15 against master `43100f3` through real Pi: each provider's catalog was loaded by pi-free's own refresh with the stored credential where one exists, counted in the free and full views, and one tool-calling turn was attempted on a free model. "Free / published" counts chat models after pi-free's own filters. A live turn is a dated observation, not a guarantee. Per-model lists are in [free_models.md](free_models.md).

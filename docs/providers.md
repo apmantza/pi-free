@@ -218,6 +218,16 @@ export ORCAROUTER_API_KEY="sk-orca-..."
 
 Or set `orcarouter_api_key`. Toggle with `/toggle-orcarouter`. Free models are the `-free`/`free`-named entries and those priced per request at zero, which pi-free detects explicitly. When a row names its `endpoint_capabilities`, only `chat_completions` models are listed, so TTS and per-request-priced image generators stay out of the free view.
 
+### Nodecode
+
+Nodecode serves `nodecode-cyber-v1` (pay-as-you-go, zero data retention) through an OpenAI-compatible API at `https://api.nodecode.ai/v1`. See the [Nodecode Cyber v1 docs](https://nodecode.ai/docs/cyber) and get an API key (`sk-nc-...`) from [nodecode.ai/account/keys](https://nodecode.ai/account/keys):
+
+```bash
+export NODECODE_API_KEY="sk-nc-..."
+```
+
+Or set `nodecode_api_key` in `~/.pi/free.json`, or run `/login nodecode`. Although `GET /v1/models` is public (and fetched anonymously so the catalog's per-million USD pricing metadata is preserved), chat completions require a key (unauthenticated requests return `401 invalid_api_key`), so Pi keeps Nodecode hidden until a key resolves (#697). Non-chat entries (`nodecode-image-v1`, `kind: "image"`) and classifier-only entries (`nodecode-decide-v1`, which rejects standard chat/tool turns with HTTP 400) are dropped. Nodecode has no free tier (every admitted model is priced per million tokens), so its free view is empty; toggle with `/toggle-nodecode` or `/toggle-free` to use the paid catalog. Reasoning is controlled via `reasoning_effort` (`none`, `low`, `medium`, `high`, `max`), so DeepSeek's `thinking` format from models.dev enrichment is stripped while `reasoning_content` replay stays enabled.
+
 ### InferX
 
 InferX is a serverless GPU inference platform whose shared, token-billed OpenAI-compatible surface is `https://model.inferx.net/endpoints/v1`:

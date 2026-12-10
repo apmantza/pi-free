@@ -53,6 +53,7 @@ To remove a provider from the model picker entirely, run `/hide-provider <provid
 | `/toggle-anyapi` | AnyAPI | Native |
 | `/toggle-bai` | B.AI | Native |
 | `/toggle-orcarouter` | OrcaRouter | Native |
+| `/toggle-nodecode` | Nodecode | Native |
 | `/toggle-xkiro` | Xkiro | Native |
 | `/toggle-inferx` | InferX | Native |
 | `/toggle-amd-tokenlab` | AMD Token Lab | Native |

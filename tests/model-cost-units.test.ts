@@ -92,6 +92,7 @@ const CATALOGS: Record<string, unknown[]> = {
 	"api.routeway.ai": [ROUTEWAY_ROW],
 	// Both Cline endpoints share the host; the recommended list reads empty.
 	"api.cline.bot": fixture("cline-models-2026-11-14.json"),
+	"api.nodecode.ai": fixture("nodecode-2026-12-10.json"),
 };
 
 let home: string;
@@ -225,4 +226,14 @@ it("charges Routeway's per-million price unchanged", async () => {
 		input: 8,
 		output: 40,
 	});
+});
+
+it("charges Nodecode's per-million catalog prices unchanged", async () => {
+	const { fetchNodecodeModels } =
+		await import("../providers/nodecode/nodecode-models.ts");
+	const models = await fetchNodecodeModels("");
+	// Catalog: input_per_million 0.33, output_per_million 1.32 USD per million.
+	expect(
+		chargeForMillion(models.find((m) => m.id === "nodecode-cyber-v1")),
+	).toEqual({ input: 0.33, output: 1.32 });
 });

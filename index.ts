@@ -93,6 +93,7 @@ import zenmux from "./providers/zenmux/zenmux.ts";
 import bai from "./providers/bai/bai.ts";
 import anyapi from "./providers/anyapi/anyapi.ts";
 import orcarouter from "./providers/orcarouter/orcarouter.ts";
+import nodecode from "./providers/nodecode/nodecode.ts";
 import xkiro from "./providers/xkiro/xkiro.ts";
 import inferx from "./providers/inferx/inferx.ts";
 import amdTokenlab from "./providers/amd-tokenlab/amd-tokenlab.ts";
@@ -129,6 +130,7 @@ const UNIQUE_PROVIDERS: ReadonlyArray<(pi: ExtensionAPI) => Promise<void>> = [
 	anyapi,
 	bai,
 	orcarouter,
+	nodecode,
 	xkiro,
 	inferx,
 	amdTokenlab,

@@ -321,6 +321,7 @@ These registered providers exposed **no usable free chat model** on 2026-11-15:
 | Novita | 0 / 82 (catalog only) | Chat models are priced; rows without a published price (including the `nvrouter/*` routers) are not free |
 | SambaNova | 0 / 5 (catalog only) | All models carry per-token prices; no free tier |
 | StepFun | not counted (keyed) | Step Plan is a paid subscription |
+| Nodecode | 0 / 1 (2026-12-10 live turn OK on paid view) | Pay-as-you-go with no free tier (`nodecode-cyber-v1` priced $0.33/$1.32 per million); `nodecode-decide-v1` classifier and `nodecode-image-v1` dropped |
 
 ## Not covered here
 
