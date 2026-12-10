@@ -22,6 +22,7 @@ import {
 	PROVIDER_ANYAPI,
 	PROVIDER_BAI,
 	PROVIDER_ORCAROUTER,
+	PROVIDER_NODECODE,
 	PROVIDER_XKIRO,
 	PROVIDER_INFERX,
 	PROVIDER_AMD_TOKENLAB,
@@ -126,6 +127,7 @@ interface PiFreeConfig {
 	anyapi_api_key?: string;
 	bai_api_key?: string;
 	orcarouter_api_key?: string;
+	nodecode_api_key?: string;
 	xkiro_api_key?: string;
 	kilo_api_key?: string;
 	cline_api_key?: string;
@@ -155,6 +157,7 @@ interface PiFreeConfig {
 	anyapi_show_paid?: boolean;
 	bai_show_paid?: boolean;
 	orcarouter_show_paid?: boolean;
+	nodecode_show_paid?: boolean;
 	xkiro_show_paid?: boolean;
 	inferx_api_key?: string;
 	inferx_show_paid?: boolean;
@@ -218,6 +221,7 @@ const CONFIG_TEMPLATE: PiFreeConfig = {
 	anyapi_api_key: "",
 	bai_api_key: "",
 	orcarouter_api_key: "",
+	nodecode_api_key: "",
 	xkiro_api_key: "",
 	kilo_api_key: "",
 	cline_api_key: "",
@@ -248,6 +252,7 @@ const CONFIG_TEMPLATE: PiFreeConfig = {
 	anyapi_show_paid: false,
 	bai_show_paid: false,
 	orcarouter_show_paid: false,
+	nodecode_show_paid: false,
 	xkiro_show_paid: false,
 	inferx_api_key: "",
 	inferx_show_paid: false,
@@ -504,6 +509,11 @@ const PROVIDER_META: readonly ProviderMeta[] = [
 		id: PROVIDER_ORCAROUTER,
 		prefix: "ORCAROUTER",
 		showPaidKey: "orcarouter_show_paid",
+	},
+	{
+		id: PROVIDER_NODECODE,
+		prefix: "NODECODE",
+		showPaidKey: "nodecode_show_paid",
 	},
 	{ id: PROVIDER_XKIRO, prefix: "XKIRO", showPaidKey: "xkiro_show_paid" },
 	{ id: PROVIDER_INFERX, prefix: "INFERX", showPaidKey: "inferx_show_paid" },
@@ -783,6 +793,10 @@ export function getOrcarouterShowPaid(): boolean {
 	);
 }
 
+export function getNodecodeShowPaid(): boolean {
+	return resolveBool("NODECODE_SHOW_PAID", loadConfigFile().nodecode_show_paid);
+}
+
 export function getXkiroShowPaid(): boolean {
 	return resolveBool("XKIRO_SHOW_PAID", loadConfigFile().xkiro_show_paid);
 }
@@ -940,6 +954,10 @@ export function getBaiApiKey(): string | undefined {
 
 export function getOrcarouterApiKey(): string | undefined {
 	return resolve("ORCAROUTER_API_KEY", loadConfigFile().orcarouter_api_key);
+}
+
+export function getNodecodeApiKey(): string | undefined {
+	return resolve("NODECODE_API_KEY", loadConfigFile().nodecode_api_key);
 }
 
 export function getXkiroApiKey(): string | undefined {

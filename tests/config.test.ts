@@ -687,3 +687,34 @@ describe("model view overrides", () => {
 		expect("opencode_free_show_paid" in written).toBe(false);
 	});
 });
+
+describe("Nodecode config resolution", () => {
+	it("prefers NODECODE_API_KEY over nodecode_api_key in free.json", async () => {
+		vi.stubEnv("HOME", "/tmp");
+		const fs = await import("node:fs");
+		const { __mockData } = fs as any;
+		__mockData.set(
+			configPath(),
+			JSON.stringify({ nodecode_api_key: "sk-nc-from-file" }),
+		);
+
+		const { getNodecodeApiKey } = await import("../config.ts");
+		expect(getNodecodeApiKey()).toBe("sk-nc-from-file");
+
+		vi.stubEnv("NODECODE_API_KEY", "sk-nc-from-env");
+		expect(getNodecodeApiKey()).toBe("sk-nc-from-env");
+	});
+
+	it("defaults nodecode_show_paid to false and honors NODECODE_SHOW_PAID", async () => {
+		vi.stubEnv("HOME", "/tmp");
+		const fs = await import("node:fs");
+		const { __mockData } = fs as any;
+		__mockData.set(configPath(), JSON.stringify({}));
+
+		const { getNodecodeShowPaid } = await import("../config.ts");
+		expect(getNodecodeShowPaid()).toBe(false);
+
+		vi.stubEnv("NODECODE_SHOW_PAID", "true");
+		expect(getNodecodeShowPaid()).toBe(true);
+	});
+});

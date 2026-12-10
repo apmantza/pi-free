@@ -21,6 +21,7 @@ export const PROVIDER_TOKENROUTER = "tokenrouter";
 export const PROVIDER_ANYAPI = "anyapi";
 export const PROVIDER_BAI = "bai";
 export const PROVIDER_ORCAROUTER = "orcarouter";
+export const PROVIDER_NODECODE = "nodecode";
 export const PROVIDER_XKIRO = "xkiro";
 export const PROVIDER_INFERX = "inferx";
 export const PROVIDER_AMD_TOKENLAB = "amd-tokenlab";
@@ -72,6 +73,8 @@ export const BASE_URL_TOKENROUTER = "https://api.tokenrouter.com/v1";
 export const BASE_URL_ANYAPI = "https://api.anyapi.ai/v1";
 export const BASE_URL_BAI = "https://api.b.ai/v1";
 export const BASE_URL_ORCAROUTER = "https://api.orcarouter.ai/v1";
+/** Nodecode OpenAI-compatible inference API base URL. */
+export const BASE_URL_NODECODE = "https://api.nodecode.ai/v1";
 export const BASE_URL_XKIRO = "https://api.xkiro.com/v1";
 export const BASE_URL_INFERX = "https://model.inferx.net/endpoints/v1";
 export const BASE_URL_AMD_TOKENLAB = "https://api.tokenlab.amd.com/v1";
