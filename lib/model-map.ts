@@ -593,6 +593,38 @@ function mapOpenAIEntry(
 	};
 }
 
+/**
+ * Bounded upstream reason phrase for a failed catalog request (#708):
+ * "invalid auth token" vs "no tenant context" decide the next debugging
+ * step, and the status number alone does not. JSON error bodies carry the
+ * phrase under `error`/`error.message`/`message`; anything else is used
+ * raw, truncated. The key is never echoed — this reads the response.
+ */
+async function upstreamErrorReason(response: Response): Promise<string> {
+	try {
+		const text = (await response.text()).trim();
+		if (!text) return "";
+		try {
+			const body = JSON.parse(text) as {
+				error?: unknown;
+				message?: unknown;
+			};
+			const nested =
+				body.error !== null && typeof body.error === "object"
+					? (body.error as { message?: unknown }).message
+					: body.error;
+			const reason = typeof nested === "string" ? nested : body.message;
+			if (typeof reason === "string" && reason.trim())
+				return reason.trim().slice(0, 160);
+		} catch {
+			// Non-JSON body: fall through to the raw text.
+		}
+		return text.slice(0, 160);
+	} catch {
+		return "";
+	}
+}
+
 export async function fetchOpenAICompatibleModels(
 	providerId: string,
 	baseUrl: string,
@@ -600,6 +632,7 @@ export async function fetchOpenAICompatibleModels(
 	defaults: OpenAIModelDefaults = {},
 	callbacks: OpenAIModelCallbacks = {},
 	signal?: AbortSignal,
+	keySource?: string,
 ): Promise<ChatModelConfig[]> {
 	const logger = createLogger(providerId);
 	const detectReasoning = callbacks.detectReasoning ?? isLikelyReasoningModel;
@@ -629,7 +662,10 @@ export async function fetchOpenAICompatibleModels(
 		);
 
 		if (!response.ok) {
-			throw new Error(`${providerId} API error: ${response.status}`);
+			const reason = await upstreamErrorReason(response);
+			throw new Error(
+				`${providerId} API error: ${response.status}${reason ? ` ${reason}` : ""}`,
+			);
 		}
 
 		const body = (await response.json()) as
@@ -652,6 +688,7 @@ export async function fetchOpenAICompatibleModels(
 		}
 		logger.error(`[${providerId}] Failed to fetch models:`, {
 			error: error instanceof Error ? error.message : String(error),
+			...(keySource ? { keySource } : {}),
 		});
 		return [];
 	}

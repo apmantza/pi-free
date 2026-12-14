@@ -97,6 +97,33 @@ it("a failed fetch is not reported as an empty catalog", async () => {
 
 // The warning stays for what it describes: the catalog answered, and none
 // of its rows is a chat model.
+// Recurrence (#708): a stale stored credential 401s on every refresh and
+// the log line named neither the key source nor the upstream reason, so
+// debugging took ~20 minutes. The failed-fetch line must carry both: the
+// stored credential that produced the token and InferX's reason phrase
+// ("no tenant context" vs "invalid auth token" are distinguishable).
+it("a 401 names the key source and the upstream reason", async () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		respond = async () =>
+			Response.json(
+				{ error: "invalid auth token" },
+				{ status: 401, statusText: "Unauthorized" },
+			);
+		await refresh(await registered());
+		const lines = [
+			...warn.mock.calls.map((c: unknown[]) => String(c[0])),
+			...error.mock.calls.map((c: unknown[]) => String(c[0])),
+		];
+		const joined = lines.join("\n");
+		expect(joined).toContain("401");
+		expect(joined).toContain("invalid auth token");
+		expect(joined).toContain("stored");
+	} finally {
+		error.mockRestore();
+	}
+});
+
 it("warns when the catalog lists only non-chat endpoints", async () => {
 	respond = async () =>
 		Response.json({ data: [{ id: "Qwen3-Embedding-8B", object: "model" }] });

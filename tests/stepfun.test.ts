@@ -104,6 +104,7 @@ describe("StepFun native provider", () => {
 			expect.objectContaining({ contextWindow: 128_000, maxTokens: 16_384 }),
 			undefined,
 			signal,
+			undefined, // keySource (#708): absent outside the native refresh closure
 		]);
 		expect(mocks.applyHidden).toHaveBeenCalledWith(models);
 	});

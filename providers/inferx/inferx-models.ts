@@ -80,6 +80,7 @@ export function isInferxReasoningModel(model: {
 export async function fetchInferxModels(
 	apiKey: string,
 	signal?: AbortSignal,
+	keySource?: string,
 ): Promise<ProviderModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_INFERX,
@@ -88,6 +89,7 @@ export async function fetchInferxModels(
 		{ contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS },
 		{ detectReasoning: isInferxReasoningModel },
 		signal,
+		keySource,
 	);
 
 	const chatModels = models.filter((model) => isInferxChatModel(model.id));

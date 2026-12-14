@@ -601,3 +601,79 @@ describe("createNativeOpenAIProvider", () => {
 		expect(entry?.storeAgeMs).toBeGreaterThan(60 * 60 * 1000);
 	});
 });
+
+// Recurrence (#708): a stale stored credential silently shadowed the
+// config-file key and every refresh 401'd with a log line that did not say
+// which key produced the token. The shared refresh-failure log must carry
+// the key source (stored / env / config-file), and a failed generation
+// must stamp completion so the refresh nudge stops retrying it (#708 minor).
+describe("refresh failure key source (#708)", () => {
+	async function runThrowingRefresh(
+		extra: Partial<RefreshModelsContext>,
+		providerOptions: Partial<typeof options> = {},
+	) {
+		const { store } = makeStore();
+		const handle = createNativeOpenAIProvider({
+			...options,
+			...providerOptions,
+			fetchModels: async () => {
+				throw new Error("test-native API error: 401");
+			},
+		});
+		await handle.provider.refreshModels?.(
+			context(store, {
+				allowNetwork: true,
+				signal: new AbortController().signal,
+				...extra,
+			}),
+		);
+		const failureCall = mockLoggerWarn.mock.calls.find(
+			([msg]) => typeof msg === "string" && msg.includes("Failed to refresh"),
+		);
+		return failureCall?.[1] as
+			| { error?: string; keySource?: string }
+			| undefined;
+	}
+
+	it("names a stored credential as the key source", async () => {
+		const meta = await runThrowingRefresh({
+			credential: { type: "api_key", key: "stored-key" },
+		});
+		expect(meta?.keySource).toBe("stored");
+	});
+
+	it("names the env var when the ambient key comes from it", async () => {
+		vi.stubEnv("TEST_API_KEY", "env-key");
+		try {
+			const meta = await runThrowingRefresh({}, { getApiKey: () => "env-key" });
+			expect(meta?.keySource).toBe("env");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("names the config file when no env var is set", async () => {
+		vi.stubEnv("TEST_API_KEY", "");
+		try {
+			const meta = await runThrowingRefresh(
+				{},
+				{ getApiKey: () => "file-key" },
+			);
+			expect(meta?.keySource).toBe("config-file");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("records a network failure for a throwing fetch (nudge completion stamp)", async () => {
+		const startup = await import("../lib/startup-timing.ts");
+		startup.beginStartup();
+		await runThrowingRefresh({
+			credential: { type: "api_key", key: "stored-key" },
+		});
+		const entry = startup
+			.getStartupSummary()
+			.cacheNetwork.find((e) => e.provider === "test-native");
+		expect(entry?.networkFailures).toBeGreaterThanOrEqual(1);
+	});
+});
