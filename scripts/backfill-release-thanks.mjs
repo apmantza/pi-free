@@ -19,6 +19,9 @@
 // authenticated and a local clone with the version tags fetched (`git fetch --tags`).
 
 import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+import { isBot, thanksBlock } from "./lib/release-thanks.mjs";
 
 function parseArgs(argv) {
 	const args = {
@@ -58,28 +61,6 @@ function repoOwner(repo) {
 		".owner.login",
 	]).trim();
 	return out;
-}
-
-const isBot = (login, owner) =>
-	!login ||
-	login === owner ||
-	/\[bot\]$/i.test(login) ||
-	/^app\//i.test(login) ||
-	/dependabot|github-actions|all-contributors|actions-user|renovate/i.test(
-		login,
-	);
-
-function thanksBlock(byAuthor) {
-	const lines = [...byAuthor.entries()]
-		.sort((a, b) => a[0].localeCompare(b[0]))
-		.map(
-			([login, nums]) =>
-				`- @${login} — ${nums
-					.sort((a, b) => a - b)
-					.map((n) => `#${n}`)
-					.join(", ")}`,
-		);
-	return `### 🙏 Thanks\n\nThanks to the external contributors in this release:\n\n${lines.join("\n")}`;
 }
 
 function main() {
@@ -178,4 +159,4 @@ function main() {
 	);
 }
 
-main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
