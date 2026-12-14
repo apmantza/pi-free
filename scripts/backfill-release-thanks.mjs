@@ -21,7 +21,11 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-import { isBot, thanksBlock } from "./lib/release-thanks.mjs";
+import {
+	isBot,
+	isMissingReleaseError,
+	thanksBlock,
+} from "./lib/release-thanks.mjs";
 
 function parseArgs(argv) {
 	const args = {
@@ -140,7 +144,12 @@ function main() {
 			body = JSON.parse(
 				gh(["release", "view", tag, "--json", "body"], args.repo),
 			).body;
-		} catch {
+		} catch (err) {
+			// Only a confirmed missing release is a skip. A network, auth or API
+			// failure must fail the run: silently treating it as "nothing to
+			// credit" would exit 0 with that release left uncredited.
+			const stderr = err?.stderr?.toString?.() ?? "";
+			if (!isMissingReleaseError(stderr)) throw err;
 			console.log(`  ${tag}: no GitHub release — skip`);
 			missing++;
 			continue;

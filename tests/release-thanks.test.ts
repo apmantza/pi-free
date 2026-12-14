@@ -10,7 +10,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import { isBot, thanksBlock } from "../scripts/lib/release-thanks.mjs";
+import {
+	isBot,
+	isMissingReleaseError,
+	thanksBlock,
+} from "../scripts/lib/release-thanks.mjs";
 
 const OWNER = "apmantza";
 
@@ -37,6 +41,36 @@ describe("isBot", () => {
 			expect(isBot(login, OWNER)).toBe(false);
 		},
 	);
+
+	// Recurrence: the known-bot list was an unanchored alternation, so a human
+	// whose login merely *contains* a bot name (renovate-user) was silently
+	// denied credit. Only the exact service accounts are bots.
+	it.each(["renovate-user", "dependabot-fan", "my-github-actions"])(
+		"does not read human login %s as a bot",
+		(login) => {
+			expect(isBot(login, OWNER)).toBe(false);
+		},
+	);
+});
+
+describe("isMissingReleaseError", () => {
+	it("accepts gh's confirmed-missing message", () => {
+		expect(isMissingReleaseError("release not found")).toBe(true);
+		expect(isMissingReleaseError("release not found\n")).toBe(true);
+	});
+
+	// Recurrence: every lookup failure was counted as "no release" and the run
+	// exited 0, leaving that release uncredited. Only the missing case is a
+	// skip; everything else must reach the caller and fail the run.
+	it.each([
+		"HTTP 401: Bad credentials (https://api.github.com/graphql)",
+		"dial tcp: lookup api.github.com: no such host",
+		"HTTP 502: Bad Gateway",
+		"",
+		undefined,
+	])("rejects non-missing failure %p", (stderr) => {
+		expect(isMissingReleaseError(stderr)).toBe(false);
+	});
 });
 
 describe("thanksBlock", () => {

@@ -8,6 +8,12 @@
 /** Excluded: no author, the maintainer, `*[bot]`, `app/*`, and known bot names. */
 export function isBot(login: string | undefined, owner: string): boolean;
 
+/**
+ * True only when `gh release view` reported "release not found"; every other
+ * failure is the caller's to rethrow, never a silent skip.
+ */
+export function isMissingReleaseError(stderr: string | undefined): boolean;
+
 /** Map of contributor login → the PR numbers they shipped in this release. */
 export type ThanksByAuthor = Map<string, number[]>;
 

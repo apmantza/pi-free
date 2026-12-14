@@ -13,9 +13,22 @@ export const isBot = (login, owner) =>
 	login === owner ||
 	/\[bot\]$/i.test(login) ||
 	/^app\//i.test(login) ||
-	/dependabot|github-actions|all-contributors|actions-user|renovate/i.test(
+	// Anchored: a human login like `renovate-user` must not be read as a bot.
+	/^(?:dependabot|github-actions|all-contributors|actions-user|renovate)$/i.test(
 		login,
 	);
+
+/**
+ * Whether `gh release view` failed because the release is genuinely absent.
+ *
+ * `gh` exits 1 with exactly "release not found" in that case. Any other
+ * failure (network, auth, rate limit) must NOT be read as "nothing to
+ * credit" — the caller rethrows those so the run fails loudly instead of
+ * leaving a release silently uncredited.
+ */
+export function isMissingReleaseError(stderr) {
+	return /release not found/i.test(stderr ?? "");
+}
 
 export function thanksBlock(byAuthor) {
 	const lines = [...byAuthor.entries()]
