@@ -593,36 +593,81 @@ function mapOpenAIEntry(
 	};
 }
 
+/** Deadline for reading a rejection body: headers already arrived, so
+ * fetchWithTimeout's timer is gone — without our own bound a server that
+ * stalls mid-body parks the refresh indefinitely (CodeRabbit review). */
+const UPSTREAM_ERROR_BODY_DEADLINE_MS = 1_000;
+/** Byte cap on the rejection-body read, applied while streaming. */
+const UPSTREAM_ERROR_BODY_MAX_BYTES = 8_192;
+
 /**
  * Bounded upstream reason phrase for a failed catalog request (#708):
  * "invalid auth token" vs "no tenant context" decide the next debugging
- * step, and the status number alone does not. JSON error bodies carry the
- * phrase under `error`/`error.message`/`message`; anything else is used
- * raw, truncated. The key is never echoed — this reads the response.
+ * step, and the status number alone does not. The body read is deadline-
+ * and size-bounded (a stalled body yields "" and the status-only path
+ * continues). JSON error bodies carry the phrase under
+ * `error`/`error.message`/`message`; anything else is used raw, truncated.
+ * The caller's key is stripped from the reason before it reaches any log
+ * line — a rejection body that echoes the credential must not persist it.
  */
-async function upstreamErrorReason(response: Response): Promise<string> {
+async function upstreamErrorReason(
+	response: Response,
+	apiKey: string,
+): Promise<string> {
+	const redact = (value: string): string =>
+		apiKey ? value.split(apiKey).join("[redacted]") : value;
+	let text = "";
 	try {
-		const text = (await response.text()).trim();
-		if (!text) return "";
+		const body = response.body;
+		if (!body || typeof body.getReader !== "function") return "";
+		const reader = body.getReader();
+		const decoder = new TextDecoder();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const deadline = new Promise<"timeout">((resolve) => {
+			timer = setTimeout(
+				() => resolve("timeout"),
+				UPSTREAM_ERROR_BODY_DEADLINE_MS,
+			);
+		});
 		try {
-			const body = JSON.parse(text) as {
-				error?: unknown;
-				message?: unknown;
-			};
-			const nested =
-				body.error !== null && typeof body.error === "object"
-					? (body.error as { message?: unknown }).message
-					: body.error;
-			const reason = typeof nested === "string" ? nested : body.message;
-			if (typeof reason === "string" && reason.trim())
-				return reason.trim().slice(0, 160);
-		} catch {
-			// Non-JSON body: fall through to the raw text.
+			for (;;) {
+				const chunk = await Promise.race([reader.read(), deadline]);
+				if (chunk === "timeout") {
+					await reader.cancel().catch(() => {});
+					break;
+				}
+				if (chunk.done) break;
+				text += decoder.decode(chunk.value, { stream: true });
+				if (text.length >= UPSTREAM_ERROR_BODY_MAX_BYTES) {
+					await reader.cancel().catch(() => {});
+					break;
+				}
+			}
+		} finally {
+			if (timer) clearTimeout(timer);
+			reader.releaseLock();
 		}
-		return text.slice(0, 160);
 	} catch {
 		return "";
 	}
+	text = text.trim();
+	if (!text) return "";
+	try {
+		const body = JSON.parse(text) as {
+			error?: unknown;
+			message?: unknown;
+		};
+		const nested =
+			body.error !== null && typeof body.error === "object"
+				? (body.error as { message?: unknown }).message
+				: body.error;
+		const reason = typeof nested === "string" ? nested : body.message;
+		if (typeof reason === "string" && reason.trim())
+			return redact(reason.trim()).slice(0, 160);
+	} catch {
+		// Non-JSON body: fall through to the raw text.
+	}
+	return redact(text).slice(0, 160);
 }
 
 export async function fetchOpenAICompatibleModels(
@@ -662,7 +707,7 @@ export async function fetchOpenAICompatibleModels(
 		);
 
 		if (!response.ok) {
-			const reason = await upstreamErrorReason(response);
+			const reason = await upstreamErrorReason(response, apiKey);
 			throw new Error(
 				`${providerId} API error: ${response.status}${reason ? ` ${reason}` : ""}`,
 			);

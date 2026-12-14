@@ -124,6 +124,52 @@ it("a 401 names the key source and the upstream reason", async () => {
 	}
 });
 
+// A rejection body that echoes the credential must never land in the log:
+// the reason is redacted of the exact apiKey before truncation (CR R2).
+it("a 401 body echoing the key is redacted in the log", async () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		respond = async () =>
+			Response.json(
+				{ error: "Invalid API key: ix-fixture" },
+				{ status: 401, statusText: "Unauthorized" },
+			);
+		await refresh(await registered());
+		const lines = [
+			...warn.mock.calls.map((c: unknown[]) => String(c[0])),
+			...error.mock.calls.map((c: unknown[]) => String(c[0])),
+		];
+		const joined = lines.join("\n");
+		expect(joined).toContain("Invalid API key:");
+		expect(joined).toContain("[redacted]");
+		expect(joined).not.toContain("ix-fixture");
+	} finally {
+		error.mockRestore();
+	}
+});
+
+// A rejection whose body never finishes must not park the refresh: the
+// reason read is deadline- and size-bounded (CR R1). Pre-fix this hangs
+// until the test timeout.
+it("a 401 with a never-ending body still completes the refresh", async () => {
+	respond = async () => {
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode('{"error":"partial'));
+				// Deliberately never close: headers arrived, body stalls.
+			},
+		});
+		return new Response(stream, {
+			status: 401,
+			statusText: "Unauthorized",
+			headers: { "Content-Type": "application/json" },
+		});
+	};
+	const started = Date.now();
+	await refresh(await registered());
+	expect(Date.now() - started).toBeLessThan(10_000);
+}, 15_000);
+
 it("warns when the catalog lists only non-chat endpoints", async () => {
 	respond = async () =>
 		Response.json({ data: [{ id: "Qwen3-Embedding-8B", object: "model" }] });
