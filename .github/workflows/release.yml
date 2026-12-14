@@ -174,6 +174,37 @@ jobs:
           gh release create "$TAG" --title "$TAG"
           --notes-file "$RUNNER_TEMP/release-notes.md"
 
+  # Credit the external contributors whose PRs shipped in this release.
+  #
+  # A job of its own, deliberately: a cosmetic `gh release edit` failure here
+  # must not fail `release`, because publish-npm gates on
+  # `needs.release.result != 'failure'` and would then skip npm publication of
+  # an otherwise-fine release. It also makes crediting re-runnable on its own —
+  # the script is idempotent and `--only "$TAG"` keeps it scoped.
+  credit:
+    runs-on: ubuntu-latest
+    needs: [prepare, release]
+    if: needs.prepare.outputs.should_release == 'true'
+    permissions:
+      contents: write
+      # Read merged PRs: the contributors are merged-PR authors.
+      pull-requests: read
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      # yamllint disable-line rule:line-length
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Append contributor thanks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch --tags origin
+          node scripts/backfill-release-thanks.mjs --apply --only "$TAG"
+
   # Publishes via npm trusted publishing (OIDC) — no NPM_TOKEN secret. The
   # trusted publisher must be configured on npmjs.com for pi-free, pointing
   # at this repo and this workflow file. npm >= 11.5.1 (bundled with Node 24)
