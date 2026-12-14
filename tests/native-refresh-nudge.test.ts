@@ -32,6 +32,7 @@ function mockPi() {
 
 let registerNativeProviderRefresh: (typeof import("../lib/native-provider.ts"))["registerNativeProviderRefresh"];
 let recordNativeRefreshOk: (typeof import("../lib/startup-timing.ts"))["recordNativeRefreshOk"];
+let recordNetworkFetch: (typeof import("../lib/startup-timing.ts"))["recordNetworkFetch"];
 
 beforeEach(async () => {
 	vi.clearAllMocks();
@@ -41,7 +42,8 @@ beforeEach(async () => {
 		await import("../lib/native-provider.ts"));
 	// Same fresh module instance the nudge reads its completion stamps from
 	// (a static import would bind the pre-reset copy and be invisible).
-	({ recordNativeRefreshOk } = await import("../lib/startup-timing.ts"));
+	({ recordNativeRefreshOk, recordNetworkFetch } =
+		await import("../lib/startup-timing.ts"));
 });
 
 afterEach(() => {
@@ -205,6 +207,24 @@ describe("nudge completion check (TLC RefreshB)", () => {
 		registerNativeProviderRefresh(pi as never, "nudge-complete");
 		mockRefresh.mockImplementation(async () => {
 			recordNativeRefreshOk("nudge-complete", 7);
+			return { aborted: false, errors: new Map() };
+		});
+
+		await fireSessionStart(pi, mockCtx());
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(mockRefresh).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not retry when the provider completed with a recorded network failure (#708)", async () => {
+		// Recurrence (#708 minor): an all-401 round recorded neither a
+		// refresh-ok nor an empty-retain, so the nudge retried the whole
+		// scoped list through every backoff delay, re-401ing each time. A
+		// completed generation that failed is still an answer: its
+		// recorded network failure moves the completion stamp.
+		const pi = mockPi();
+		registerNativeProviderRefresh(pi as never, "nudge-failed");
+		mockRefresh.mockImplementation(async () => {
+			recordNetworkFetch("nudge-failed", undefined, false);
 			return { aborted: false, errors: new Map() };
 		});
 

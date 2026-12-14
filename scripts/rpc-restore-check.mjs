@@ -35,8 +35,8 @@
  *   node scripts/rpc-restore-check.mjs
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { bootPi } from "./lib/rpc-driver.mjs";
 
 const PROVIDER = "opencode-free";
@@ -63,6 +63,20 @@ function paidCost(model) {
 function sessionDir() {
 	const homeDir = process.env.HOME || process.env.USERPROFILE || "";
 	const roots = join(homeDir, ".pi", "agent", "sessions");
+	if (!existsSync(roots)) {
+		// Pi >= 1.7 creates the per-cwd session dir lazily on first write
+		// (SessionManager mkdirs only when appending an entry), so a boot
+		// that never prompted leaves no dir at all — and this check masked
+		// that behind the install job's skip while hoisting was red. Create
+		// the exact dir Pi computes for the boot cwd (its
+		// getDefaultSessionDirPath encoding) so the crafted session lands
+		// where Pi's own scan looks.
+		const cwd = resolve(process.cwd());
+		const safe = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+		const dir = join(roots, safe);
+		mkdirSync(dir, { recursive: true });
+		return dir;
+	}
 	const dirs = readdirSync(roots, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => join(roots, entry.name));

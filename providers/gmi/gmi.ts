@@ -29,7 +29,8 @@ export const gmiProviderOptions: NativeOpenAIProviderOptions = {
 	auth: gmiAuth,
 	getApiKey: getGmiApiKey,
 	getShowPaid: getGmiShowPaid,
-	fetchModels: (apiKey, signal) => fetchGmiModels(apiKey, signal),
+	fetchModels: (apiKey, signal, keySource) =>
+		fetchGmiModels(apiKey, signal, keySource),
 };
 
 export default function gmiProvider(pi: ExtensionAPI): Promise<void> {

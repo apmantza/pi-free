@@ -30,7 +30,8 @@ export default function inferxProvider(pi: ExtensionAPI): Promise<void> {
 		auth: inferxAuth,
 		getApiKey: getInferxApiKey,
 		getShowPaid: getInferxShowPaid,
-		fetchModels: (apiKey, signal) => fetchInferxModels(apiKey, signal),
+		fetchModels: (apiKey, signal, keySource) =>
+			fetchInferxModels(apiKey, signal, keySource),
 		tosUrl: "https://inferx.net/terms",
 	});
 	return Promise.resolve();

@@ -40,6 +40,7 @@ import { enhanceWithCI, type StoredModels } from "../provider-helper.ts";
 import {
 	getStartupSummary,
 	recordNativeAbort,
+	recordNetworkFetch,
 	recordNativeEmptyRetain,
 	recordNativeRefreshOk,
 	recordNativeRestored,
@@ -71,6 +72,14 @@ export interface NativeApiKeyAuthOptions {
 	source: string;
 	getApiKey: () => string | undefined;
 }
+
+/**
+ * Env-var name behind each `createNativeApiKeyAuth` resolver, keyed by its
+ * ApiKeyAuth object. The refresh path classifies an ambient token as
+ * env-vs-config-file by consulting it (#708); WeakMap so auths nobody
+ * registers do not leak.
+ */
+const apiKeyAuthEnvSource = new WeakMap<object, string>();
 
 /** Build the standard persisted API-key auth used by keyed native providers. */
 export function createNativeApiKeyAuth(
@@ -104,6 +113,7 @@ export function createNativeApiKeyAuth(
 			};
 		},
 	};
+	apiKeyAuthEnvSource.set(apiKey, options.source);
 	return { apiKey };
 }
 
@@ -118,6 +128,7 @@ export interface NativeOpenAIProviderOptions {
 	fetchModels: (
 		apiKey: string,
 		signal?: AbortSignal,
+		keySource?: string,
 	) => Promise<ProviderModelConfig[]>;
 	tosUrl?: string;
 	suppressTosWhenKey?: boolean;
@@ -153,12 +164,47 @@ export interface NativeOpenAIProviderHandle {
 	firstCatalog: Promise<void>;
 }
 
-function nativeCredentialToken(
+export type NativeKeySource = "stored" | "env" | "config-file" | "ambient";
+
+/**
+ * Resolve the refresh token together with its provenance (#708). Stored
+ * credentials win over ambient config/env keys by design (#530) — the
+ * source is for observability, not precedence: a 401 log line must be able
+ * to name which key produced the failing token. An ambient token is
+ * classified "env" only when the provider's env var is actually set
+ * (config resolve() checks env first); with the env unset it can only
+ * have come from the config file. Providers whose auth was not built by
+ * createNativeApiKeyAuth carry no env-var name and read "ambient".
+ */
+function nativeCredentialResolution(
 	credential: Credential | undefined,
 	getApiKey: () => string | undefined,
-): string | undefined {
-	if (credential?.type === "api_key") return credential.key ?? getApiKey();
-	return getApiKey();
+	envVarName: string | undefined,
+): { token: string | undefined; source: NativeKeySource | undefined } {
+	if (credential?.type === "api_key" && credential.key !== undefined) {
+		return {
+			token: credential.key,
+			source: credential.key ? "stored" : undefined,
+		};
+	}
+	const token = getApiKey();
+	if (!token) return { token, source: undefined };
+	if (!envVarName) return { token, source: "ambient" };
+	return {
+		token,
+		source: process.env[envVarName] ? "env" : "config-file",
+	};
+}
+
+/** Stamp the key provenance onto a fetch failure for the refresh log (#708). */
+function annotateErrorKeySource(error: unknown, source: string): void {
+	if (
+		error !== null &&
+		(typeof error === "object" || typeof error === "function") &&
+		!("keySource" in error)
+	) {
+		Object.assign(error, { keySource: source });
+	}
 }
 
 /**
@@ -327,12 +373,24 @@ export function createNativeOpenAIProvider(
 				);
 			},
 			async () => {
-				const token = nativeCredentialToken(
+				const { token, source } = nativeCredentialResolution(
 					context.credential,
 					options.getApiKey,
+					options.auth.apiKey
+						? apiKeyAuthEnvSource.get(options.auth.apiKey)
+						: undefined,
 				);
 				if (!token) return [];
-				const all = await options.fetchModels(token, context.signal);
+				let all: ProviderModelConfig[];
+				try {
+					all = await options.fetchModels(token, context.signal, source);
+				} catch (err) {
+					// Thread provenance to the shared failure log below (#708);
+					// fetchers that swallow their own errors receive it as the
+					// third fetchModels argument for their own log line.
+					if (source) annotateErrorKeySource(err, source);
+					throw err;
+				}
 				return enhanceWithCI(all, options.providerId).map((model) =>
 					toNativeOpenAIModel(
 						model,
@@ -805,7 +863,10 @@ function nativeCompletionSnapshot(ids: readonly string[]): Map<string, string> {
 		return new Map(
 			ids.map((id) => {
 				const entry = known.get(id);
-				return [id, `${entry?.refreshOks ?? 0}:${entry?.emptyRetains ?? 0}`];
+				return [
+					id,
+					`${entry?.refreshOks ?? 0}:${entry?.emptyRetains ?? 0}:${entry?.networkFailures ?? 0}`,
+				];
 			}),
 		);
 	} catch {
@@ -1175,8 +1236,20 @@ export async function refreshNativeProviderModels<T extends Model<Api>>(
 			recordNativeAbort(providerId);
 			return;
 		}
+		// A completed generation that failed is still an answer (#708):
+		// record the network failure so the completion snapshot moves and
+		// the refresh nudge does not retry an all-401 round to exhaustion.
+		recordNetworkFetch(providerId, undefined, false);
+		const keySource =
+			err !== null &&
+			typeof err === "object" &&
+			"keySource" in err &&
+			typeof (err as { keySource?: unknown }).keySource === "string"
+				? (err as { keySource: string }).keySource
+				: undefined;
 		_logger.warn(`Failed to refresh ${providerId} models; retaining previous`, {
 			error: err instanceof Error ? err.message : String(err),
+			...(keySource ? { keySource } : {}),
 		});
 	}
 }
