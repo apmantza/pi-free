@@ -79,11 +79,61 @@ const OPENCODE_STATIC_HEADERS = {
 	"x-opencode-client": "cli",
 } as const;
 
+/** Wire operations pi-free can serve as chat models (the chat-only catalog
+ * stance in applyOpenCodeProtocolDefaults). Everything else the Zen
+ * catalog publishes — decision/systemone, embeddings, images, videos,
+ * speech, transcriptions, live — is omitted from discovery (#637). */
+const OPENCODE_CHAT_RECOMMENDED_APIS = new Set([
+	"chat-completions",
+	"responses",
+	"messages",
+	"interactions",
+	"generate-content",
+]);
+
 /**
- * Fetch the public OpenCode Zen catalog. The endpoint intentionally returns
- * only model ids, so callers merge those ids with Pi's richer built-in model
- * metadata. Keep this as a small, one-shot request: it runs after session
- * start and must never become part of extension initialization.
+ * Whether a Zen catalog row publishes a chat operation. Typed metadata is
+ * authoritative when present, in order: `type` ("chat" admits, any other
+ * value — including future kinds — rejects, fail-closed), then
+ * `recommended_api`, then the `api` operation keys, then output
+ * modalities. A row carrying none of these is the legacy id-only shape
+ * and still admits, preserving old-endpoint discovery (#637).
+ */
+function isOpenCodeChatCatalogRow(row: Record<string, unknown>): boolean {
+	if (typeof row.type === "string") return row.type === "chat";
+	if (typeof row.recommended_api === "string") {
+		return OPENCODE_CHAT_RECOMMENDED_APIS.has(row.recommended_api);
+	}
+	if (
+		row.api !== null &&
+		typeof row.api === "object" &&
+		!Array.isArray(row.api)
+	) {
+		return Object.keys(row.api).some((key) =>
+			OPENCODE_CHAT_RECOMMENDED_APIS.has(key),
+		);
+	}
+	const modalities = row.modalities;
+	if (
+		modalities !== null &&
+		typeof modalities === "object" &&
+		Array.isArray((modalities as { output?: unknown }).output)
+	) {
+		return ((modalities as { output: unknown[] }).output as unknown[]).includes(
+			"text",
+		);
+	}
+	return true;
+}
+
+/**
+ * Fetch the public OpenCode Zen catalog's chat-model ids. Callers merge
+ * those ids with Pi's richer built-in model metadata; rows whose typed
+ * metadata publishes no chat operation (decision, embedding, image,
+ * video, speech, transcription, realtime) are omitted so discovery never
+ * synthesizes them as chat (#637). Keep this as a small, one-shot
+ * request: it runs after session start and must never become part of
+ * extension initialization.
  */
 export async function fetchOpenCodeModelIds(
 	baseUrl: string,
@@ -121,7 +171,8 @@ export async function fetchOpenCodeModelIds(
 						item !== null &&
 						typeof item === "object" &&
 						typeof (item as { id?: unknown }).id === "string" &&
-						(item as { id: string }).id.length > 0,
+						(item as { id: string }).id.length > 0 &&
+						isOpenCodeChatCatalogRow(item as Record<string, unknown>),
 				)
 				.map((item) => item.id),
 		),
