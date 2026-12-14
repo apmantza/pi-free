@@ -453,3 +453,50 @@ describe("fetchOpenAICompatibleModels — extended fields", () => {
 		expect(models[0]?._isFree).toBeUndefined();
 	});
 });
+
+// Recurrence (#704, defect shape 15): this mapper stamped
+// _pricingKnown=true whenever a pricing object merely existed, so a
+// partial/empty/negative price published as a known $0 and classified
+// free. The OpenRouter sibling already requires both prices to parse
+// (parseCatalogPrice); this path must fold onto the same rule.
+describe("fetchOpenAICompatibleModels — _pricingKnown (#704)", () => {
+	async function pricingKnownFor(
+		pricing: unknown,
+	): Promise<boolean | undefined> {
+		mockFetchOk({ data: [{ id: "vendor/model", pricing }] });
+		const models = (await fetchOpenAICompatibleModels(
+			"test",
+			"https://api.example.com/v1",
+			"sk-test",
+		)) as Array<{ _pricingKnown?: boolean }>;
+		return models[0]?._pricingKnown;
+	}
+
+	it("partial pricing (prompt only) is not known", async () => {
+		expect(await pricingKnownFor({ prompt: "0.000001" })).toBe(false);
+	});
+
+	it("empty pricing object is not known", async () => {
+		expect(await pricingKnownFor({})).toBe(false);
+	});
+
+	it("empty-string prices are not known (never Number('') === 0)", async () => {
+		expect(await pricingKnownFor({ prompt: "", completion: "" })).toBe(false);
+	});
+
+	it("negative router-sentinel prices are not known", async () => {
+		expect(await pricingKnownFor({ prompt: "-1", completion: "-1" })).toBe(
+			false,
+		);
+	});
+
+	it("both numeric-zero prices are known", async () => {
+		expect(await pricingKnownFor({ prompt: "0", completion: "0" })).toBe(true);
+	});
+
+	it("both numeric (non-string) prices are known", async () => {
+		expect(await pricingKnownFor({ prompt: 0, completion: 0.000002 })).toBe(
+			true,
+		);
+	});
+});

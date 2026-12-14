@@ -308,9 +308,13 @@ export function perMillionFromPerToken(price: number): number {
  * the result is USD per million tokens.
  */
 function parseCatalogPrice(
-	value: string | null | undefined,
+	value: string | number | null | undefined,
 ): number | undefined {
-	if (typeof value !== "string" || value.trim() === "") return undefined;
+	if (typeof value === "string") {
+		if (value.trim() === "") return undefined;
+	} else if (typeof value !== "number") {
+		return undefined;
+	}
 	const price = Number(value);
 	return Number.isFinite(price) && price >= 0
 		? perMillionFromPerToken(price)
@@ -537,21 +541,16 @@ function resolveOpenAIModelCost(
 	defaults: OpenAIModelDefaults,
 ): { input: number; output: number; pricingKnown: boolean } {
 	// Gateways on this path (SambaNova, GMI) quote OpenRouter-style
-	// USD-per-token prices.
-	const apiInput =
-		typeof m.pricing?.prompt === "number" ||
-		typeof m.pricing?.prompt === "string"
-			? perMillionFromPerToken(Number(m.pricing.prompt))
-			: undefined;
-	const apiOutput =
-		typeof m.pricing?.completion === "number" ||
-		typeof m.pricing?.completion === "string"
-			? perMillionFromPerToken(Number(m.pricing.completion))
-			: undefined;
+	// USD-per-token prices. Pricing is known only when BOTH token prices
+	// parse (#704): a partial, empty, or negative pricing object used to
+	// publish as a known $0 here while the OpenRouter sibling mapper
+	// (mapOpenRouterModel) already required both — one rule, both paths.
+	const apiInput = parseCatalogPrice(m.pricing?.prompt);
+	const apiOutput = parseCatalogPrice(m.pricing?.completion);
 	return {
 		input: apiInput ?? defaults.cost?.input ?? 0,
 		output: apiOutput ?? defaults.cost?.output ?? 0,
-		pricingKnown: m.pricing !== undefined,
+		pricingKnown: apiInput !== undefined && apiOutput !== undefined,
 	};
 }
 
