@@ -629,24 +629,42 @@ async function upstreamErrorReason(
 				UPSTREAM_ERROR_BODY_DEADLINE_MS,
 			);
 		});
+		// Fire-and-forget: a source whose cancel() never settles must not
+		// park the refresh either (CodeRabbit follow-up).
+		const cancelQuietly = () => {
+			void reader.cancel().catch(() => {});
+		};
+		let timedOut = false;
+		let bytesRead = 0;
 		try {
 			for (;;) {
 				const chunk = await Promise.race([reader.read(), deadline]);
 				if (chunk === "timeout") {
-					await reader.cancel().catch(() => {});
+					timedOut = true;
+					cancelQuietly();
 					break;
 				}
 				if (chunk.done) break;
-				text += decoder.decode(chunk.value, { stream: true });
-				if (text.length >= UPSTREAM_ERROR_BODY_MAX_BYTES) {
-					await reader.cancel().catch(() => {});
-					break;
-				}
+				bytesRead += chunk.value.byteLength;
+				const remaining = UPSTREAM_ERROR_BODY_MAX_BYTES - bytesRead;
+				if (remaining < 0) cancelQuietly();
+				const slice =
+					remaining < 0
+						? chunk.value.subarray(chunk.value.byteLength + remaining)
+						: chunk.value;
+				text += decoder.decode(slice, { stream: true });
+				if (bytesRead >= UPSTREAM_ERROR_BODY_MAX_BYTES) break;
 			}
 		} finally {
 			if (timer) clearTimeout(timer);
-			reader.releaseLock();
+			try {
+				reader.releaseLock();
+			} catch {
+				// A pending fire-and-forget cancel may still hold the lock.
+			}
 		}
+		// Partial diagnostics from a timed-out read are status-only.
+		if (timedOut) return "";
 	} catch {
 		return "";
 	}
