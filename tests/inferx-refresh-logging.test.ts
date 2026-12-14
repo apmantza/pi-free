@@ -229,6 +229,28 @@ it("a 401 body over the byte cap stops the read after the first chunk", async ()
 	expect(cancels).toBeGreaterThanOrEqual(1);
 });
 
+// CodeRabbit follow-up: reaching the cap exactly (remaining == 0) must
+// still cancel the still-open body, not just break out of the loop.
+it("a 401 body landing exactly on the byte cap cancels the open stream", async () => {
+	let cancels = 0;
+	respond = async () => {
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array(8_192).fill(0x61));
+			},
+			pull() {
+				// Body stays open after the exact-cap chunk.
+			},
+			cancel() {
+				cancels += 1;
+			},
+		});
+		return new Response(stream, { status: 401 });
+	};
+	await refresh(await registered());
+	expect(cancels).toBeGreaterThanOrEqual(1);
+});
+
 it("warns when the catalog lists only non-chat endpoints", async () => {
 	respond = async () =>
 		Response.json({ data: [{ id: "Qwen3-Embedding-8B", object: "model" }] });

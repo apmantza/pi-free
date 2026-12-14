@@ -647,7 +647,7 @@ async function upstreamErrorReason(
 				if (chunk.done) break;
 				bytesRead += chunk.value.byteLength;
 				const remaining = UPSTREAM_ERROR_BODY_MAX_BYTES - bytesRead;
-				if (remaining < 0) cancelQuietly();
+				if (remaining <= 0) cancelQuietly();
 				const slice =
 					remaining < 0
 						? chunk.value.subarray(chunk.value.byteLength + remaining)
