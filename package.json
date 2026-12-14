@@ -97,6 +97,7 @@
 		}
 	},
 	"overrides": {
+		"@aws-sdk/credential-provider-node": "3.972.83",
 		"@earendil-works/pi-coding-agent": {
 			"brace-expansion": "^5.0.12",
 			"minimatch": {
