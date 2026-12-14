@@ -31,6 +31,7 @@ import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
 type GmiModel = ProviderModelConfig & {
 	_freeKnown?: boolean;
 	_isFree?: boolean;
+	_pricingKnown?: boolean;
 };
 
 /**
@@ -46,6 +47,22 @@ function oneModelPerId(models: readonly GmiModel[]): GmiModel[] {
 		}
 	}
 	return [...byId.values()];
+}
+
+/**
+ * A $0 row GMI does not flag `is_free` is not a free model (#704):
+ * Ripple-65B-Preview published zeroed pricing while actually costing
+ * $0.20/$0.60 per M (402 `no_entitlement` live). Demote unflagged $0 rows
+ * to pricing-unknown so only the authoritative flag (or a "free" name)
+ * can admit them to the free view. Promotional rows carry the flag and
+ * keep their verdict via `_freeKnown`.
+ */
+function distrustUnflaggedZero(models: readonly GmiModel[]): GmiModel[] {
+	return models.map((model) =>
+		model.cost.input === 0 && model.cost.output === 0 && model._isFree !== true
+			? { ...model, _pricingKnown: false }
+			: model,
+	);
 }
 
 /**
@@ -71,5 +88,8 @@ export async function fetchGmiModels(
 		keySource,
 	);
 
-	return applyHidden(oneModelPerId(models), PROVIDER_GMI);
+	return applyHidden(
+		oneModelPerId(distrustUnflaggedZero(models)),
+		PROVIDER_GMI,
+	);
 }

@@ -9,7 +9,7 @@
  * stops publishing the `is_free` row.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	refreshNativeCatalog,
 	useCatalogHttp,
@@ -98,16 +98,36 @@ describe("GMI promotional free SKUs", () => {
 		expect(free).toEqual([]);
 	});
 
+	// Recurrence (#704): GMI's Ripple-65B-Preview published zeroed pricing
+	// with no is_free flag while actually costing $0.20/$0.60 per M (it
+	// answered 402 no_entitlement live). A $0 row on GMI without the
+	// authoritative is_free flag is unknown pricing, never free.
+	it("does not show a zero-priced row without is_free as free (#704)", async () => {
+		catalog = {
+			data: [
+				asGmiEntry({
+					id: "gmicloud/Ripple-65B-Preview",
+					pricing: { prompt: "0", completion: "0" },
+				}),
+				asGmiEntry({ id: "vendor/paid" }),
+			],
+		};
+		const { all, free } = await refreshed();
+		const ripple = all.find((m) => m.id === "gmicloud/Ripple-65B-Preview");
+		expect(ripple).toBeDefined();
+		expect(
+			(ripple as unknown as { _pricingKnown?: boolean })._pricingKnown,
+		).toBe(false);
+		expect(free.map((m) => m.id)).toEqual([]);
+	});
+
 	it("returns an empty catalog when the API fails", async () => {
 		catalog = undefined;
 		const { fetchGmiModels } = await import("../providers/gmi/gmi-models.ts");
-		const original = globalThis.fetch;
-		globalThis.fetch = (async () =>
-			new Response("{}", { status: 500 })) as typeof fetch;
-		try {
-			expect(await fetchGmiModels("sk-test")).toEqual([]);
-		} finally {
-			globalThis.fetch = original;
-		}
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("{}", { status: 500 })),
+		);
+		expect(await fetchGmiModels("sk-test")).toEqual([]);
 	});
 });
