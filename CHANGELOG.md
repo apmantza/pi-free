@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-14
+
 ### Added
 
 - **TrustedRouter provider** — `trustedrouter` (`https://api.trustedrouter.com/v1`; `TRUSTEDROUTER_API_KEY` or `trustedrouter_api_key`; `/toggle-trustedrouter`). OpenAI-compatible AI gateway running inside verifiable GCP Confidential Space TEEs with live discovery over the public `GET /v1/models` catalog, exposing `trustedrouter/free` in the default free view and the full catalog (privacy-routed pools such as `trustedrouter/zdr` and `trustedrouter/e2e`, routing presets, and direct upstream models) via `/toggle-trustedrouter`. Drops hidden, internal, synthetic-monitor, non-chat, and image-output hybrid rows, falls back unpublished limits to 128K / 16K (with models.dev enrichment), and maps per-model `reasoning.supported_efforts` through `thinkingLevelMapFromEfforts` ([#715](https://github.com/apmantza/pi-free/issues/715)).
@@ -14,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`opencode-free` free models answer again instead of `429 FreeUsageLimitError`** — the free lane refused pi-free's legacy `opencode/1.19.0` `User-Agent` and answered `429` from every address tried, so rotating IPs no longer helped and the error text blamed a quota that was never spent. The `User-Agent` is now the CLI's own `opencode/latest/2.4.2/cli`; the remaining headers, the endpoint, the anonymous `public` bearer and the Bun relay are unchanged. The lane accepted both forms again two hours later from the same address, so the pin follows the shipped client rather than betting on one form ([#711](https://github.com/apmantza/pi-free/issues/711)).
+- **A partial price is no longer read as `$0` and free** — the OpenAI-compatible cost mapper stamped a model's pricing as known whenever a pricing object merely existed and parsed it with `Number()`, so a partial object, an empty string (`Number('') === 0`) or a negative router sentinel all published a known `$0` and classified the model free. Pricing now counts as known only when the prompt and completion prices both parse as finite non-negative numbers, the same rule the OpenRouter mapper already used. GMI rows that publish zeroed pricing with no `is_free` flag (Ripple-65B-Preview, actually $0.20/$0.60 per million and answering `402 no_entitlement` live) are demoted to pricing-unknown rather than free, while promotional rows keep their verdict through their own flag ([#704](https://github.com/apmantza/pi-free/issues/704)).
+- **A failed native refresh names the key it used and why upstream refused** — a stale stored credential silently shadowed the config-file key and every refresh answered `401` with a log line naming neither the producing key nor the upstream reason (inferx's `invalid auth token` versus `no tenant context`). The token's provenance (stored, env, config-file or ambient) now rides on the error into the shared refresh-failure log, and the OpenAI-compatible fetchers report the bounded upstream reason phrase instead of the bare status number. A round in which every attempt returns `401` now counts as completed instead of retrying to exhaustion ([#708](https://github.com/apmantza/pi-free/issues/708)).
 
 ## [2.9.0] - 2026-11-15
 
