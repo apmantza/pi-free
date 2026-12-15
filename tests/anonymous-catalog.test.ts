@@ -30,6 +30,7 @@ vi.mock("../config.ts", () => ({
 	getClineApiKey: () => undefined,
 	getFastrouterApiKey: () => undefined,
 	getTrustedrouterApiKey: () => undefined,
+	getAtlaraApiKey: () => undefined,
 	getLlm7ApiKey: () => undefined,
 	// Non-key exports pulled in transitively by lib/registry / native-provider.
 	getFreeOnly: () => false,
@@ -55,6 +56,7 @@ import { zenmuxAuth } from "../providers/zenmux/zenmux-auth.ts";
 import { clineApiKeyAuth } from "../providers/cline/cline-auth.ts";
 import { fastrouterAuth } from "../providers/fastrouter/fastrouter-auth.ts";
 import { trustedrouterAuth } from "../providers/trustedrouter/trustedrouter-auth.ts";
+import { atlaraAuth } from "../providers/atlara/atlara-auth.ts";
 import { llm7Auth } from "../providers/llm7/llm7-auth.ts";
 import { createNativeApiKeyAuth } from "../lib/native-provider.ts";
 
@@ -81,6 +83,7 @@ describe("shared-factory providers hide without a key (#530)", () => {
 		["opengateway", opengatewayAuth],
 		["fastrouter", fastrouterAuth],
 		["trustedrouter", trustedrouterAuth],
+		["atlara", atlaraAuth],
 	])("%s resolves undefined without a key", async (_name, auth) => {
 		expect(await auth.apiKey?.resolve(resolveInput())).toBeUndefined();
 	});

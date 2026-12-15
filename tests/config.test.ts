@@ -332,6 +332,18 @@ describe("show-paid getters", () => {
 		expect(getTrustedrouterShowPaid()).toBe(true);
 		expect(getProviderShowPaid("trustedrouter")).toBe(true);
 	});
+
+	it("getAtlaraShowPaid reads from file", async () => {
+		vi.stubEnv("HOME", "/tmp");
+		const fs = await import("node:fs");
+		const { __mockData } = fs as any;
+		__mockData.set(configPath(), JSON.stringify({ atlara_show_paid: true }));
+
+		const { getAtlaraShowPaid, getProviderShowPaid } =
+			await import("../config.ts");
+		expect(getAtlaraShowPaid()).toBe(true);
+		expect(getProviderShowPaid("atlara")).toBe(true);
+	});
 });
 
 // =============================================================================
@@ -411,6 +423,33 @@ describe("API key getters", () => {
 
 		const { getTrustedrouterApiKey } = await import("../config.ts");
 		expect(getTrustedrouterApiKey()).toBe("tr-file-key");
+	});
+
+	it("getAtlaraApiKey prefers the environment over file", async () => {
+		vi.stubEnv("ATLARA_API_KEY", "atlara-env-key");
+		vi.stubEnv("HOME", "/tmp");
+		const fs = await import("node:fs");
+		const { __mockData } = fs as any;
+		__mockData.set(
+			configPath(),
+			JSON.stringify({ atlara_api_key: "atlara-file-key" }),
+		);
+
+		const { getAtlaraApiKey } = await import("../config.ts");
+		expect(getAtlaraApiKey()).toBe("atlara-env-key");
+	});
+
+	it("getAtlaraApiKey falls back to file value", async () => {
+		vi.stubEnv("HOME", "/tmp");
+		const fs = await import("node:fs");
+		const { __mockData } = fs as any;
+		__mockData.set(
+			configPath(),
+			JSON.stringify({ atlara_api_key: "atlara-file-key" }),
+		);
+
+		const { getAtlaraApiKey } = await import("../config.ts");
+		expect(getAtlaraApiKey()).toBe("atlara-file-key");
 	});
 });
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Atlara provider** — `atlara` (`https://api.atlara.ai/v1`; `ATLARA_API_KEY` or `atlara_api_key`; `/toggle-atlara`). Local-first, OpenAI-compatible API: one key covers open models (DeepSeek, GLM, Qwen) plus Claude, GPT and Gemini. The keyed catalog carries only ids (case-sensitive, e.g. `DeepSeek-V4.1-Flash`), so context windows, output limits, modalities and reasoning come from models.dev with 128K/16K fallbacks, and embedding, speech-to-text and image-generation models are dropped. Atlara publishes no prices in the catalog and has no free tier, so no Atlara model classifies as free and the catalog appears in the paid view.
+
 ## [2.10.0] - 2026-12-14
 
 ### Added

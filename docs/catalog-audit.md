@@ -13,6 +13,17 @@ Each provider's live `/models` endpoint is fetched (stored credential from `~/.p
 
 Counts drift as providers change their catalogs — treat every audit below as a verified snapshot, never a guarantee. Providers whose credentials are unavailable are listed as "not audited" rather than guessed. Never print or commit API keys during an audit.
 
+## 2026-12-16 — Atlara registered and audited
+
+`atlara` (`https://api.atlara.ai/v1`) was fetched with a key through pi-free's real refresh (`createNativeOpenAIProvider` + `fetchAtlaraModels`); anonymous `GET /v1/models` answers 401.
+
+| Field | Observation |
+| --- | --- |
+| `/v1/models` entries | 61 total: 51 admitted chat models; dropped 10 non-chat ids (2 embedding, 4 speech-to-text, 4 image generation) |
+| Free / published | 0 / 51 (no prices in the catalog, no free tier; every entry is stamped pricing-unknown) |
+| Limits | From models.dev where ids match (e.g. `GLM-5.3` 1,000,000 context, `qwen/qwen3.8-27b` 262,144), otherwise 128K / 16K |
+| Live Pi turn | OK: one tool-calling turn through `streamSimpleOpenAICompletions` returned a `get_weather` tool call on `DeepSeek-V4.1-Flash`, `GLM-5.3` and `claude-haiku-5.5`; a bad key answered `401 invalid_api_key` |
+
 ## 2026-11-26 — TrustedRouter registered and catalog-audited
 
 `trustedrouter` (`https://api.trustedrouter.com/v1`) was fetched anonymously from its public `GET /v1/models` endpoint (no credential was available for a live chat turn; unauthenticated `POST /v1/chat/completions` verified HTTP 401 `Invalid API key`).
