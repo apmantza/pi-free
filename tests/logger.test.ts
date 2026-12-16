@@ -195,6 +195,70 @@ describe("logger file rotation", () => {
 	});
 });
 
+describe("console mirroring default", () => {
+	// Recurrence: every transient provider fetch failure (e.g.
+	// "[x] Failed to fetch models") was mirrored to console.error by
+	// default, corrupting/leaking into the Pi TUI terminal. Pi extensions
+	// must not write to the terminal unless the user opted in via LOG_LEVEL;
+	// the file log (debug by default) is the record.
+	it("does not mirror errors to the console by default, but still logs to file", async () => {
+		const home = await mkdtemp(join(tmpdir(), "pi-free-logger-console-test-"));
+		const consoleError = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		const consoleWarn = vi
+			.spyOn(console, "warn")
+			.mockImplementation(() => undefined);
+		try {
+			vi.stubEnv("HOME", home);
+			vi.stubEnv("USERPROFILE", home);
+			vi.stubEnv("PI_FREE_LOG_PATH", "console-default.log");
+			vi.stubEnv("PI_FREE_LOG_LEVEL", "debug");
+			vi.stubEnv("PI_FREE_FILE_LOG", "true");
+			vi.stubEnv("LOG_LEVEL", "");
+			vi.resetModules();
+			const { createLogger, flushLogsSync, getLogPath } =
+				await import("../lib/logger.ts");
+			const logger = createLogger("console-default-test");
+			logger.error("[x] Failed to fetch models:", { error: "ECONNREFUSED" });
+			logger.warn("some warning");
+			flushLogsSync();
+			expect(consoleError).not.toHaveBeenCalled();
+			expect(consoleWarn).not.toHaveBeenCalled();
+			const content = await readFile(getLogPath(), "utf8");
+			expect(content).toContain("Failed to fetch models");
+		} finally {
+			consoleError.mockRestore();
+			consoleWarn.mockRestore();
+			await removeHomeRetry(home);
+		}
+	});
+
+	it("mirrors to the console only when LOG_LEVEL opts in", async () => {
+		const home = await mkdtemp(
+			join(tmpdir(), "pi-free-logger-console-optin-test-"),
+		);
+		const consoleError = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		try {
+			vi.stubEnv("HOME", home);
+			vi.stubEnv("USERPROFILE", home);
+			vi.stubEnv("PI_FREE_LOG_PATH", "console-optin.log");
+			vi.stubEnv("LOG_LEVEL", "error");
+			vi.resetModules();
+			const { createLogger } = await import("../lib/logger.ts");
+			createLogger("console-optin-test").error("opted-in error");
+			expect(consoleError).toHaveBeenCalledWith(
+				expect.stringContaining("opted-in error"),
+			);
+		} finally {
+			consoleError.mockRestore();
+			await removeHomeRetry(home);
+		}
+	});
+});
+
 describe("flushLogsSync", () => {
 	it("does not report an error from a stream detached by synchronous flush", async () => {
 		const home = await mkdtemp(
