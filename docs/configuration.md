@@ -139,6 +139,17 @@ PI_FREE_TELEMETRY_FILE=/tmp/free-telemetry.json
 
 The telemetry file defaults to `~/.pi/free-telemetry.json`. `free.log` rotates asynchronously at the configured size (10 MiB by default) and keeps three backups (`free.log.1` through `.3`). Rotation and the initial log-file check are lazy and do not block extension startup. `PI_FREE_LOG_PATH` accepts a filename within `~/.pi`; it does not accept an arbitrary directory path.
 
+### Quiet catalog refresh
+
+Pi fires `session_start` on every interactive start, `/new`, `/reload`, and for every child agent a fan-out tool spawns. pi-free's session-start refresh nudge therefore gates its own network round (adapted from Coral-Bricks' quiet startup sync): a catalog round that succeeded less than 1 hour ago stands down, a failed round backs off for up to 5 minutes, and a lock file ensures only one pi process fetches at a time — other processes serve the restored store. Pi-initiated refreshes (`/model`, after `/login`) are never gated. Set `PI_FREE_SYNC_TTL_MS=0` to always fetch.
+
+```bash
+PI_FREE_SYNC_TTL_MS=3600000
+PI_FREE_SYNC_STATE=custom-state.json
+```
+
+Round outcome timestamps (never credentials) live in `~/.pi/free-refresh-sync.json`; the single-flight lock is `free-refresh-sync.lock` beside it. Any error reading or writing these files fails open — the nudge fetches, exactly as before the gate existed.
+
 ### OpenCode Bun relay
 
 ```bash
@@ -157,6 +168,7 @@ The telemetry file carries a second, additive section: `diagnostics.piAi`, one r
 | `~/.pi/free.json` | pi-free config, flags, and extension-provider keys |
 | `~/.pi/free.log` and `.1`–`.3` | Rotating extension log (includes opt-in `benchmark-lookup` diagnostics) |
 | `~/.pi/free-telemetry.json` | Local model performance telemetry, plus one pi-ai resolution diagnostics record per session |
+| `~/.pi/free-refresh-sync.json` (+ `.lock`) | Quiet-refresh gate: last catalog round outcome + single-flight lock |
 | `~/.pi/provider-cache.json` | Legacy cache and Ollama compatibility data |
 | `~/.pi/agent/models-store.json` | Pi native provider catalogs |
 | `~/.pi/agent/auth.json` | Pi native credentials |

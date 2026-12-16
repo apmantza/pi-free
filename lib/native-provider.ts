@@ -24,6 +24,14 @@ import {
 	toggleModelViewOverride,
 } from "../config.ts";
 import { createLogger } from "./logger.ts";
+import {
+	acquireRefreshSyncLock,
+	planNudgeSync,
+	readRefreshSyncState,
+	releaseRefreshSyncLock,
+	resolveSyncTtlMs,
+	writeRefreshSyncState,
+} from "./refresh-sync.ts";
 import { isStaleContextError } from "./stale-ctx.ts";
 import {
 	isFreeModel,
@@ -933,6 +941,59 @@ export function registerNativeProviderRefresh(
 	);
 }
 
+/**
+ * Quiet-sync lease for the in-flight nudge round (see lib/refresh-sync.ts).
+ * Own-process rounds are already serialized by the epoch guard, so the
+ * file lock only arbitrates *across* processes (fan-out children): when
+ * this process already holds the lease, a new session's nudge proceeds
+ * under epoch rules instead of being locked out by its predecessor.
+ */
+let syncLeaseHeld = false;
+
+function releaseSyncLeaseUnmarked(): void {
+	if (!syncLeaseHeld) return;
+	syncLeaseHeld = false;
+	releaseRefreshSyncLock();
+}
+
+function finishSyncRound(outcome: "success" | "failure"): void {
+	const now = Date.now();
+	const state = readRefreshSyncState();
+	writeRefreshSyncState({
+		version: 1,
+		lastSuccessAt: outcome === "success" ? now : state.lastSuccessAt,
+		lastFailureAt: outcome === "failure" ? now : state.lastFailureAt,
+	});
+	releaseSyncLeaseUnmarked();
+}
+
+/**
+ * Attempt-0 quiet-sync gate (lib/refresh-sync.ts): returns false when this
+ * nudge must stand down — fresh catalog, failure backoff, or a peer
+ * process mid-round. Fail-open on any state-file trouble (plan + lock
+ * both default to fetching), so a broken sidecar degrades to the
+ * pre-gate behavior, never to a permanently stale catalog.
+ */
+function enterSyncRound(): boolean {
+	if (syncLeaseHeld) return true;
+	const now = Date.now();
+	const plan = planNudgeSync(readRefreshSyncState(), now, resolveSyncTtlMs());
+	if (!plan.fetch) {
+		_logger.debug("[native-model-refresh] skipping nudge (quiet sync)", {
+			reason: plan.reason,
+		});
+		return false;
+	}
+	if (!acquireRefreshSyncLock(now)) {
+		_logger.debug("[native-model-refresh] skipping nudge (quiet sync)", {
+			reason: "locked",
+		});
+		return false;
+	}
+	syncLeaseHeld = true;
+	return true;
+}
+
 async function runRefreshNudge(
 	ctx: ExtensionContext,
 	epoch: number,
@@ -940,8 +1001,10 @@ async function runRefreshNudge(
 ): Promise<void> {
 	// A newer session started while we were queued: its nudge owns refresh now.
 	if (epoch !== nudgeEpoch) return;
+	if (attempt === 0 && !enterSyncRound()) return;
 	try {
 		if (nudgeProviderIds.size === 0) {
+			releaseSyncLeaseUnmarked();
 			_logger.debug(
 				"[native-model-refresh] no providers opted in; skipping nudge",
 			);
@@ -954,8 +1017,14 @@ async function runRefreshNudge(
 			providers: scopedIds,
 		});
 		// A newer session started mid-refresh: its nudge owns the next attempt.
-		if (epoch !== nudgeEpoch) return;
+		// Release unmarked: this round neither succeeded nor failed — the
+		// superseding round decides the outcome.
+		if (epoch !== nudgeEpoch) {
+			releaseSyncLeaseUnmarked();
+			return;
+		}
 		if (!result) {
+			releaseSyncLeaseUnmarked();
 			_logger.debug(
 				"[native-model-refresh] registry refresh unavailable; skipping nudge",
 			);
@@ -980,6 +1049,7 @@ async function runRefreshNudge(
 			(id) => after.get(id) === before.get(id),
 		);
 		if (incomplete.length === 0) {
+			finishSyncRound("success");
 			trackDetachedSessionStart(
 				"native-model-refresh",
 				Promise.resolve(),
@@ -991,6 +1061,7 @@ async function runRefreshNudge(
 			return;
 		}
 		if (attempt >= NUDGE_RETRY_DELAYS_MS.length) {
+			finishSyncRound("failure");
 			_logger.warn(
 				"[native-model-refresh] refresh incomplete; catalogs stay as-is until the next refresh",
 				{ providers: incomplete },
@@ -1024,6 +1095,7 @@ async function runRefreshNudge(
 		// A replaced session invalidates the captured ctx mid-nudge (#509) —
 		// routine, not a warning.
 		if (isStaleContextError(err)) {
+			releaseSyncLeaseUnmarked();
 			_logger.info(
 				"[native-model-refresh] session changed mid-nudge; dropping",
 				{
@@ -1032,6 +1104,7 @@ async function runRefreshNudge(
 			);
 			return;
 		}
+		finishSyncRound("failure");
 		logRefreshFailure(err);
 	}
 }

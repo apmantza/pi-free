@@ -8,6 +8,9 @@
  * Mocks stop at honest seams (ExtensionAPI surface, modelRegistry.refresh);
  * Pi's refresh orchestration itself is covered by the RPC session check.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRefresh = vi.fn();
@@ -34,10 +37,18 @@ let registerNativeProviderRefresh: (typeof import("../lib/native-provider.ts"))[
 let recordNativeRefreshOk: (typeof import("../lib/startup-timing.ts"))["recordNativeRefreshOk"];
 let recordNetworkFetch: (typeof import("../lib/startup-timing.ts"))["recordNetworkFetch"];
 
+let home: string;
+
 beforeEach(async () => {
 	vi.clearAllMocks();
 	vi.resetModules();
 	vi.useFakeTimers();
+	// Pin HOME under a temp dir: the quiet-sync gate (lib/refresh-sync.ts)
+	// reads/writes its sidecar under ~/.pi, resolved at import time. Each
+	// test starts with no sync state, as on a fresh install.
+	home = mkdtempSync(join(tmpdir(), "pi-free-nudge-test-"));
+	vi.stubEnv("HOME", home);
+	vi.stubEnv("USERPROFILE", home);
 	({ registerNativeProviderRefresh } =
 		await import("../lib/native-provider.ts"));
 	// Same fresh module instance the nudge reads its completion stamps from
@@ -49,6 +60,8 @@ beforeEach(async () => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	rmSync(home, { recursive: true, force: true });
 });
 
 async function fireSessionStart(pi: ReturnType<typeof mockPi>, ctx: unknown) {
@@ -178,6 +191,62 @@ describe("native refresh nudge", () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(mockRefresh).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("quiet sync gate (lib/refresh-sync.ts)", () => {
+	function seedSyncFile(name: string, content: string): void {
+		mkdirSync(join(home, ".pi"), { recursive: true });
+		writeFileSync(join(home, ".pi", name), content);
+	}
+
+	it("skips the nudge while the last successful round is within the TTL", async () => {
+		// Recurrence: every session_start (incl. each fan-out child process)
+		// revalidated every catalog against every provider /models endpoint.
+		// A round that completed < TTL ago must stand down; past TTL it runs.
+		const pi = mockPi();
+		registerNativeProviderRefresh(pi as never, "kilo");
+		mockRefresh.mockImplementation(async () => {
+			recordNativeRefreshOk("kilo", 3);
+			return { aborted: false, errors: new Map() };
+		});
+
+		await fireSessionStart(pi, mockCtx());
+		expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+		await fireSessionStart(pi, mockCtx());
+		expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+		await vi.advanceTimersByTimeAsync(61 * 60 * 1000);
+		await fireSessionStart(pi, mockCtx());
+		expect(mockRefresh).toHaveBeenCalledTimes(2);
+	});
+
+	it("skips the nudge while a peer process holds the sync lock", async () => {
+		const pi = mockPi();
+		registerNativeProviderRefresh(pi as never, "kilo");
+		mockRefresh.mockResolvedValue({ aborted: false, errors: new Map() });
+		seedSyncFile("free-refresh-sync.lock", `${Date.now()}\n`);
+
+		await fireSessionStart(pi, mockCtx());
+		expect(mockRefresh).not.toHaveBeenCalled();
+	});
+
+	it("backs off after a failed round instead of re-hammering providers", async () => {
+		const pi = mockPi();
+		registerNativeProviderRefresh(pi as never, "kilo");
+		mockRefresh.mockResolvedValue({ aborted: false, errors: new Map() });
+		seedSyncFile(
+			"free-refresh-sync.json",
+			JSON.stringify({
+				version: 1,
+				lastSuccessAt: null,
+				lastFailureAt: Date.now(),
+			}),
+		);
+
+		await fireSessionStart(pi, mockCtx());
+		expect(mockRefresh).not.toHaveBeenCalled();
 	});
 });
 
