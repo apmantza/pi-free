@@ -25,6 +25,7 @@ export const PROVIDER_XKIRO = "xkiro";
 export const PROVIDER_INFERX = "inferx";
 export const PROVIDER_AMD_TOKENLAB = "amd-tokenlab";
 export const PROVIDER_TRUSTEDROUTER = "trustedrouter";
+export const PROVIDER_ATLARA = "atlara";
 export const PROVIDER_FASTROUTER = "fastrouter";
 export const PROVIDER_REQUESTY = "requesty";
 export const PROVIDER_STEPFUN = "stepfun";
@@ -94,6 +95,8 @@ export const BASE_URL_MERGE = "https://api-gateway.merge.dev/v1/openai";
 export const BASE_URL_COMMANDCODE = "https://api.commandcode.ai/provider/v1";
 /** TrustedRouter OpenAI-compatible attested AI gateway base URL (public catalog, keyed chat). */
 export const BASE_URL_TRUSTEDROUTER = "https://api.trustedrouter.com/v1";
+/** Atlara local-first OpenAI-compatible API base URL (keyed catalog, keyed chat). */
+export const BASE_URL_ATLARA = "https://api.atlara.ai/v1";
 
 // =============================================================================
 // External URLs

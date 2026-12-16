@@ -238,6 +238,16 @@ export INFERX_API_KEY="ix-..."
 
 Or set `inferx_api_key`. Toggle with `/toggle-inferx`. The catalog endpoint is keyed (anonymous requests answer 401 `no tenant context`), so models appear only after a credential resolves. It is vLLM-shaped — entries carry only `id`, `object`, `created`, and `owned_by` — so context windows, output limits, modalities, and reasoning come from models.dev enrichment over the same endpoint ids, with 128K/16K fallbacks. Two catalog facts are not in the payload: the embedding endpoint (`Qwen3-Embedding-8B`) is dropped by id, and the `-no-thinking` variants are excluded from the reasoning-family heuristic (their ids contain the literal "thinking"). No price is published anywhere in the public catalog (each endpoint page states usage is billed per token), so entries are stamped pricing-unknown and **no InferX model classifies as free** — the catalog appears in the paid view. InferX's own "InferX Free" plan is a billing-layer tier the catalog does not expose.
 
+### Atlara
+
+[Atlara](https://atlara.ai) is a local-first, OpenAI-compatible AI API: the Atlara desktop app runs open models on your own computer, and the same API at `https://api.atlara.ai/v1` serves them in the cloud. One key covers open models (DeepSeek, GLM, Qwen) plus Claude, GPT and Gemini, billed from prepaid credits:
+
+```bash
+export ATLARA_API_KEY="..."
+```
+
+Or set `atlara_api_key`. Toggle with `/toggle-atlara`. Keys come from https://cloud.atlara.ai; API docs are at https://cloud.atlara.ai/docs. The catalog endpoint is keyed (anonymous requests answer 401), so models appear only after a credential resolves. Entries carry only `id`, `object`, `display_name`, `owned_by` and `type`, and ids are case-sensitive (`DeepSeek-V4.1-Flash`, `GLM-5.3`, `qwen/qwen3.8-27b`), so context windows, output limits, modalities, and reasoning come from models.dev enrichment with 128K/16K fallbacks. Embedding, speech-to-text and image-generation models listed beside the chat models are dropped by id. The catalog publishes no prices and Atlara has no free tier, so entries are stamped pricing-unknown and **no Atlara model classifies as free** — the catalog appears in the paid view.
+
 ### AMD Token Lab
 
 AMD Token Lab serves open models on AMD Instinct GPUs through an OpenAI-compatible surface at `https://api.tokenlab.amd.com/v1` (it also speaks Anthropic `/v1/messages`; pi-free uses chat completions). Get a key at https://notebooks.amd.com/tokenlab after signing in with the AMD AI Developer Program:

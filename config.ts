@@ -26,6 +26,7 @@ import {
 	PROVIDER_INFERX,
 	PROVIDER_AMD_TOKENLAB,
 	PROVIDER_TRUSTEDROUTER,
+	PROVIDER_ATLARA,
 	PROVIDER_CLINE,
 	PROVIDER_FASTROUTER,
 	PROVIDER_REQUESTY,
@@ -163,6 +164,8 @@ interface PiFreeConfig {
 	amd_tokenlab_show_paid?: boolean;
 	trustedrouter_api_key?: string;
 	trustedrouter_show_paid?: boolean;
+	atlara_api_key?: string;
+	atlara_show_paid?: boolean;
 	opencode_show_paid?: boolean;
 	opencode_free_show_paid?: boolean;
 	// Read-only legacy key (2.8.x wrote it): `true` still means "all" for
@@ -258,6 +261,8 @@ const CONFIG_TEMPLATE: PiFreeConfig = {
 	amd_tokenlab_show_paid: false,
 	trustedrouter_api_key: "",
 	trustedrouter_show_paid: false,
+	atlara_api_key: "",
+	atlara_show_paid: false,
 	opencode_show_paid: false,
 	opencode_free_show_paid: false,
 
@@ -522,6 +527,7 @@ const PROVIDER_META: readonly ProviderMeta[] = [
 		prefix: "TRUSTEDROUTER",
 		showPaidKey: "trustedrouter_show_paid",
 	},
+	{ id: PROVIDER_ATLARA, prefix: "ATLARA", showPaidKey: "atlara_show_paid" },
 	{
 		id: PROVIDER_FASTROUTER,
 		prefix: "FASTROUTER",
@@ -987,6 +993,14 @@ export function getTrustedrouterShowPaid(): boolean {
 		"TRUSTEDROUTER_SHOW_PAID",
 		loadConfigFile().trustedrouter_show_paid,
 	);
+}
+
+export function getAtlaraApiKey(): string | undefined {
+	return resolve("ATLARA_API_KEY", loadConfigFile().atlara_api_key);
+}
+
+export function getAtlaraShowPaid(): boolean {
+	return resolveBool("ATLARA_SHOW_PAID", loadConfigFile().atlara_show_paid);
 }
 
 export function getKiloApiKey(): string | undefined {
