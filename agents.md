@@ -43,6 +43,7 @@ index.ts                          ← Extension entry (piFreeEntry)
   ├─ lib/pi-ai-loader.ts          ← runtime pi-ai loader (bare → on-disk → vendored)
   ├─ lib/model-detection.ts       ← model family grouping
   ├─ lib/provider-cache.ts        ← disk cache for model lists
+  ├─ lib/refresh-sync.ts          ← quiet-sync gate for the session-start refresh nudge (TTL/backoff/cross-process lock; adapted from Coral-Bricks sync-policy.ts)
   ├─ lib/provider-compat.ts       ← DeepSeek proxy compat flags
   ├─ lib/util.ts                  ← re-export shim (import focused modules instead)
   ├─ lib/fetch.ts                 ← retry/timeout/deadline/backoff
