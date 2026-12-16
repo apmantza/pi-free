@@ -137,6 +137,8 @@ PI_FREE_PROVIDER_CACHE=/tmp/provider-cache.json
 PI_FREE_TELEMETRY_FILE=/tmp/free-telemetry.json
 ```
 
+`LOG_LEVEL` controls **console** mirroring only and is unset by default: pi-free writes nothing to the terminal unless you opt in (`LOG_LEVEL=error|warn|info|debug`, or `off` to force silence). All log lines still go to the file log at `PI_FREE_LOG_LEVEL` (debug by default), so a transient provider failure such as “Failed to fetch models” is recorded in `free.log` without leaking into the Pi TUI.
+
 The telemetry file defaults to `~/.pi/free-telemetry.json`. `free.log` rotates asynchronously at the configured size (10 MiB by default) and keeps three backups (`free.log.1` through `.3`). Rotation and the initial log-file check are lazy and do not block extension startup. `PI_FREE_LOG_PATH` accepts a filename within `~/.pi`; it does not accept an arbitrary directory path.
 
 ### OpenCode Bun relay

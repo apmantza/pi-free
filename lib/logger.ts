@@ -40,7 +40,11 @@ const LOG_LEVELS: Record<LogLevel, number> = {
 	error: 3,
 };
 
-// Console default: error-only. Set LOG_LEVEL=debug or LOG_LEVEL=info to see more.
+// Console default: silent. Pi extensions running in an interactive TUI
+// must never write to the terminal unprompted — a mirrored error line
+// (e.g. a transient "Failed to fetch models") corrupts the TUI and reads
+// as a crash. Set LOG_LEVEL=error|warn|info|debug to opt back in; the
+// file log below is always the record regardless.
 // File default: debug (so we can inspect full behavior in ~/.pi/free.log).
 const VALID_LEVELS = new Set<LogLevel>(["debug", "info", "warn", "error"]);
 
@@ -53,7 +57,17 @@ function parseLogLevel(
 	return VALID_LEVELS.has(normalized) ? normalized : defaultLevel;
 }
 
-const currentLevel: LogLevel = parseLogLevel(process.env.LOG_LEVEL, "error");
+function parseConsoleLevel(envValue: string | undefined): LogLevel | null {
+	if (!envValue) return null;
+	const normalized = envValue.toLowerCase();
+	if (normalized === "off" || normalized === "none" || normalized === "silent")
+		return null;
+	return VALID_LEVELS.has(normalized as LogLevel)
+		? (normalized as LogLevel)
+		: null;
+}
+
+const currentLevel: LogLevel | null = parseConsoleLevel(process.env.LOG_LEVEL);
 const fileLevel: LogLevel = parseLogLevel(
 	process.env.PI_FREE_LOG_LEVEL,
 	"debug",
@@ -61,6 +75,10 @@ const fileLevel: LogLevel = parseLogLevel(
 
 function shouldLog(level: LogLevel, minLevel: LogLevel): boolean {
 	return LOG_LEVELS[level] >= LOG_LEVELS[minLevel];
+}
+
+function shouldLogToConsole(level: LogLevel): boolean {
+	return currentLevel !== null && shouldLog(level, currentLevel);
 }
 
 function sanitizeLogText(value: string): string {
@@ -127,6 +145,20 @@ const pendingStreamLines: string[] = [];
 // and surfaced through /pi-free-health.
 let logWriteFailures = 0;
 let lastLogWriteError: string | null = null;
+
+/**
+ * Report a log-writing failure itself, mirrored to the console only when
+ * the user opted in with LOG_LEVEL — never by default, for the same
+ * TUI-corruption reason as {@link shouldLogToConsole}. Deliberately does
+ * not touch the write-failure counter: that counts only lines lost even
+ * after the synchronous recovery retry (see recoverLostStreamWrite), so a
+ * recovered write stays a 0-failure event (#456).
+ */
+function reportLogWriteFailure(message: string, err: unknown): void {
+	if (shouldLogToConsole("error")) {
+		console.error(message, err);
+	}
+}
 
 function recordLogWriteFailure(err: unknown): void {
 	logWriteFailures += 1;
@@ -257,7 +289,7 @@ function flushQueuedFallback(): void {
 		appendFileSync(LOG_PATH, data, "utf8");
 		logBytes += bytes;
 	} catch (err) {
-		console.error("Failed to write to log file:", err);
+		reportLogWriteFailure("Failed to write to log file:", err);
 	}
 }
 
@@ -269,7 +301,7 @@ function attachLogStream(stream: WriteStream, existingBytes: number): void {
 		// expected teardown on stderr. Errors from the active stream still
 		// switch logging to the synchronous fallback below.
 		if (stream !== logStream) return;
-		console.error("Failed to write to log file:", err);
+		reportLogWriteFailure("Failed to write to log file:", err);
 		logStreamUnavailable = true;
 		logStream = null;
 		flushQueuedFallback();
@@ -345,7 +377,7 @@ function startLogStream(rotationRequested = false): void {
 		logStreamReady = new Promise<void>((resolve) => oldStream.end(resolve))
 			.then(() => openLogStream(true))
 			.catch((err) => {
-				console.error("Failed to rotate log file:", err);
+				reportLogWriteFailure("Failed to rotate log file:", err);
 				logStreamUnavailable = true;
 				flushQueuedFallback();
 			})
@@ -355,7 +387,7 @@ function startLogStream(rotationRequested = false): void {
 
 	logStreamReady = openLogStream()
 		.catch((err) => {
-			console.error("Failed to open log file stream:", err);
+			reportLogWriteFailure("Failed to open log file stream:", err);
 			logStreamUnavailable = true;
 			flushQueuedFallback();
 		})
@@ -413,7 +445,7 @@ function log(
 	message: string,
 	data?: Record<string, unknown>,
 ): void {
-	const logToConsole = shouldLog(level, currentLevel);
+	const logToConsole = shouldLogToConsole(level);
 	const logToFile = shouldLog(level, fileLevel);
 	if (!logToConsole && !logToFile) return;
 
@@ -508,7 +540,7 @@ export function flushLogsSync(): void {
 		scheduleAsyncLogReenable();
 	} catch (err) {
 		// Never break startup for an observability flush.
-		console.error("Failed to flush logs synchronously:", err);
+		reportLogWriteFailure("Failed to flush logs synchronously:", err);
 	}
 }
 
