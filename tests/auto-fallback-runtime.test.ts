@@ -32,7 +32,7 @@ async function runFallback(
 		providerContinues?: boolean;
 		toolBeforeFailure?: boolean;
 		pending?: "context-only" | "follow-up";
-		pickModelAfterDeferral?: boolean;
+		pickModelAfterDeferral?: "c" | "back-to-a";
 		abortOnModelSelect?: boolean;
 	} = {},
 ) {
@@ -239,6 +239,8 @@ async function runFallback(
 							ctx.model?.id === "a"
 						) {
 							await pi.setModel(runtime.getModel(provider, "c")!);
+							if (options.pickModelAfterDeferral === "back-to-a")
+								await pi.setModel(runtime.getModel(provider, "a")!);
 						}
 						if (!event.continue) return;
 						events.push(`continue:${ctx.model?.id}`);
@@ -455,15 +457,18 @@ it("switches for future input when pending context does not trigger a request", 
 	});
 });
 
-it("does not switch at settlement over a newer model selection", async () => {
-	const { events, status } = await runFallback({
-		pending: "context-only",
-		pickModelAfterDeferral: true,
-	});
-	expect(events).toEqual(["request:a", "request:a", "settled:false"]);
-	expect(status.switchCount).toBe(0);
-	expect(session.model?.id).toBe("c");
-});
+it.each(["c", "back-to-a"] as const)(
+	"does not switch at settlement over a newer model selection (%s)",
+	async (pickModelAfterDeferral) => {
+		const { events, status } = await runFallback({
+			pending: "context-only",
+			pickModelAfterDeferral,
+		});
+		expect(events).toEqual(["request:a", "request:a", "settled:false"]);
+		expect(status.switchCount).toBe(0);
+		expect(session.model?.id).toBe(pickModelAfterDeferral === "c" ? "c" : "a");
+	},
+);
 
 it("discards a deferred failure if a queued follow-up starts another run", async () => {
 	const { events, status } = await runFallback({ pending: "follow-up" });

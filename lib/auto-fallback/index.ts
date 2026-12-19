@@ -827,6 +827,8 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 			extensionPi.on("model_select", (_event, ctx) => {
 				lastSeenCtx = ctx;
+				// A later selection supersedes the failure even if its model key matches.
+				deferredSwitch = null;
 				const picked = ctx.model
 					? { provider: ctx.model.provider, modelId: ctx.model.id }
 					: null;
