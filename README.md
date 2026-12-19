@@ -86,7 +86,7 @@ This works independently of auto-fallback and has no nudge limit. Escape, model/
 
 ## Auto-fallback
 
-When enabled and the current free model errors, pi-free automatically switches to another free model so the conversation keeps moving. The switch fires from `agent_settled` — the point in Pi's run lifecycle where no further automatic retry, compaction, or queued continuation will run — so pi-free never races Pi's own same-model retries. **Off by default** (a switch rewrites the active model for the session): opt in with `/toggle-auto-fallback`, `auto_fallback: true`, or `AUTO_FALLBACK=true`.
+When enabled and the current free model hits a recoverable error, pi-free switches to another free model after Pi has exhausted its own retries and recovery. On hosts with `agent_before_settle`, pi-free can continue the same task on the new model before Pi announces settlement, without resending the user prompt. **Off by default** (a switch changes the session's active model): opt in with `/toggle-auto-fallback`, `auto_fallback: true`, or `AUTO_FALLBACK=true`.
 
 Three commands:
 
@@ -103,6 +103,8 @@ Configuration (`~/.pi/free.json`, all optional, defaults shown):
   "auto_fallback_providers": [],                 // only when scopes="whitelist"
   "auto_fallback_blacklist_ttl_ms": 600000,      // 10-min soft ban window
   "auto_fallback_blacklist_max": 3,              // strikes → permanent session ban
+  "auto_fallback_auto_continue": true,           // continue automatically after a switch
+  "auto_fallback_auto_continue_max": 3,          // budget refilled by a clean run
   "fallback_notify": "toast",                    // "silent" | "toast" | "status_bar" | "both"
   "fallback_restore": "manual"                   // "manual" | "auto_next_turn" | "auto_session_end"
 }
@@ -112,8 +114,8 @@ How it picks the next one: highest Coding Index score among free models not curr
 
 Caveats:
 
-- **Mid-flight switching is not possible from extensions** (Pi does not expose a turn-replay hook; issue #1248, `not_planned`). The failed turn is shown to the user as an error; the *next* turn uses the new model.
-- **`setModel()` rewrites the global default** (issue #1248). Recovery can optionally restore the user's pre-fallback pick via `fallback_restore: "auto_next_turn"`.
+- The failed response stays in raw session history. Native fallback continues from the existing conversation without inserting an instruction that could outlive cancellation. Older Pi hosts without the actionable boundary retain the legacy post-settlement prompt replay where supported; consumers of the terminal notification can see the failure before that replay runs.
+- The new model stays selected for the session. Recovery can optionally restore the user's pre-fallback pick via `fallback_restore: "auto_next_turn"`.
 - Errors are classified by HTTP status (4xx recoverable set: 429/402/408/425; 5xx all) and `errorMessage` regex (mirrors pi-ai's `isRetryableAssistantError`). 401/403/404/422 are *not* recoverable — switching would only burn candidates.
 - All classifications run without reading response bodies (AGENTS.md wire-signature convention).
 

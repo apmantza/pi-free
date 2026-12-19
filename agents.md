@@ -56,7 +56,7 @@ index.ts                          ← Extension entry (piFreeEntry)
   ├─ lib/lazy-compat.ts           ← lazy pi-ai bridge (never at startup)
   ├─ lib/fallback-state.ts        ← last HTTP status per model
   ├─ lib/auto-fallback/           ← opt-in fallback on error (default off)
-  │   ├─ index.ts                 ← event wiring (agent_settled decides)
+  │   ├─ index.ts                 ← failure continuation + terminal recovery wiring
   │   ├─ classifier.ts            ← failure classification
   │   ├─ settled-decision.ts      ← pure settled-run decisions (unit-tested)
   │   ├─ blacklist.ts             ← failure tracking, TTL + max-strikes
@@ -159,12 +159,12 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 
 `lib/auto-fallback/` switches to another free model when the current one errors. **Opt-in** (`auto_fallback: false` by default — a switch rewrites the session's active model).
 
-- `agent_settled` is the SINGLE decision point: clean run recovers (un-ban via `fromKey`, refill budget); failure = ONE strike + `pi.setModel()` + budget-capped auto-continue. Observers (`after_provider_response`, `message_end`) never strike. `before_agent_start` clears armed replays; `model_select` clears the restore marker.
+- `agent_before_settle` consumes the final failure after Pi's retries: one strike, await `pi.setModel()`, then request a budget-capped native continuation. If the failed assistant response blocks continuation, omit it from the model projection with `context_edit`, like Pi's own retry. Do not duplicate an earlier continuation or queued input. Provider hooks register first so Infron's timed continuation retains priority. `agent_settled` handles clean recovery (un-ban via `fromKey`, refill budget), or the legacy prompt replay only if no actionable boundary consumed the failure. Observers never strike; a fresh `before_agent_start` supersedes a pending legacy replay.
 - Switch on 402/408/425/429, 5xx, pi-ai retryable text (lazily loaded); never on fatal patterns, 400/401/403/404/422, or user aborts without a 5xx.
 - Blacklist: failures expire after `auto_fallback_blacklist_ttl_ms` (10 min default); `auto_fallback_blacklist_max` strikes (3) in-window = session ban (`/reset-fallback-blacklist` clears).
 - Selection: `auto_fallback_scope` (provider|global|whitelist), exclude current + banned, CI-score order (unscored last).
 - Notify: first switch toasts, rest roll into one 5-minute summary (`🛟 Fallback active` until recovery).
-- Hard limits: no replay hook (#1248); `setModel()` is sticky-global; failed turn stays visible, next turn uses the new model. No module-scope pi-ai import (convention 16); local regexes, pi-ai `src/utils/retry.ts` canonical. Full pipeline + matrix: HISTORY.md.
+- Native continuation keeps the original task and images in context and the failed response in raw history. Pi commits valid drafts even when abort suppresses continuation: never append a continuation prompt here, as it would persist into later model requests. No module-scope pi-ai import (convention 16); local regexes, pi-ai `src/utils/retry.ts` canonical. Historical pipeline + matrix: HISTORY.md.
 
 ---
 
