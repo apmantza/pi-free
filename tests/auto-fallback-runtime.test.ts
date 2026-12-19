@@ -1,0 +1,376 @@
+// Exercise the real Pi boundary and SDK settlement notification; only HTTP is stubbed.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+	createAgentSession,
+	DefaultResourceLoader,
+	ModelRuntime,
+	SessionManager,
+	SettingsManager,
+	type ProviderModelConfig,
+} from "@earendil-works/pi-coding-agent";
+import { afterEach, expect, it, vi } from "vitest";
+
+let home: string | undefined;
+let session: Awaited<ReturnType<typeof createAgentSession>>["session"];
+
+afterEach(async () => {
+	session?.dispose();
+	(await import("../lib/logger.ts")).flushLogsSync();
+	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
+	if (home) rmSync(home, { recursive: true, force: true });
+});
+
+async function runFallback(
+	options: {
+		abort?: boolean;
+		budget?: number;
+		autoContinue?: boolean;
+		secondFails?: boolean;
+		firstStatus?: number;
+		providerContinues?: boolean;
+		toolBeforeFailure?: boolean;
+	} = {},
+) {
+	vi.resetModules();
+	mkdirSync(".smoke-artifacts", { recursive: true });
+	home = mkdtempSync(resolve(".smoke-artifacts/auto-fallback-"));
+	const cwd = home;
+	const agentDir = resolve(cwd, ".pi/agent");
+	mkdirSync(agentDir, { recursive: true });
+	vi.stubEnv("HOME", home);
+	vi.stubEnv("USERPROFILE", home);
+	vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+	vi.stubEnv("AUTO_FALLBACK", "true");
+	vi.stubEnv("AUTO_FALLBACK_SCOPE", "provider");
+	vi.stubEnv(
+		"AUTO_FALLBACK_AUTO_CONTINUE",
+		String(options.autoContinue ?? true),
+	);
+	vi.stubEnv("AUTO_FALLBACK_AUTO_CONTINUE_MAX", String(options.budget ?? 3));
+	vi.stubEnv("FALLBACK_NOTIFY", "silent");
+	vi.stubEnv("FALLBACK_RESTORE", "manual");
+	const provider = "fallback-fixture";
+	writeFileSync(resolve(home, ".pi/free.json"), "{}");
+	const toolPath = resolve(cwd, "tool-fixture.txt");
+	if (options.toolBeforeFailure)
+		writeFileSync(toolPath, "tool result to preserve");
+	const completion = (chunk: object) =>
+		new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+			headers: { "content-type": "text/event-stream" },
+		});
+	const events: string[] = [];
+	const requestBodies: {
+		model: string;
+		messages: { role: string; content: unknown }[];
+	}[] = [];
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async (input: unknown, init?: RequestInit) => {
+			const body =
+				input instanceof Request ? await input.text() : String(init?.body);
+			const request = JSON.parse(body) as (typeof requestBodies)[number];
+			requestBodies.push(request);
+			events.push(`request:${request.model}`);
+			if (options.toolBeforeFailure && requestBodies.length === 1) {
+				return completion({
+					id: "fixture-tool",
+					choices: [
+						{
+							index: 0,
+							delta: {
+								tool_calls: [
+									{
+										index: 0,
+										id: "call_fixture",
+										type: "function",
+										function: {
+											name: "read",
+											arguments: JSON.stringify({ path: toolPath }),
+										},
+									},
+								],
+							},
+							finish_reason: "tool_calls",
+						},
+					],
+				});
+			}
+			if (
+				(request.model === "a" && !events.includes("continue:a")) ||
+				(request.model === "b" && options.secondFails)
+			) {
+				return Response.json(
+					{
+						error: {
+							message:
+								options.firstStatus === 401
+									? "invalid api key"
+									: "rate limit exceeded",
+						},
+					},
+					{
+						status: request.model === "a" ? (options.firstStatus ?? 429) : 429,
+					},
+				);
+			}
+			return completion({
+				id: "fixture",
+				choices: [
+					{
+						index: 0,
+						delta: { content: "resumed" },
+						finish_reason: "stop",
+					},
+				],
+			});
+		}),
+	);
+	const { createAutoFallback } = await import("../lib/auto-fallback/index.ts");
+	const { registerWithGlobalToggle } = await import("../lib/registry.ts");
+	const settingsManager = SettingsManager.inMemory({
+		retry: {
+			enabled: true,
+			maxRetries: 1,
+			baseDelayMs: 1,
+			provider: { maxRetries: 0 },
+		},
+		compaction: { enabled: false },
+	});
+	const runtime = await ModelRuntime.create({
+		authPath: resolve(agentDir, "auth.json"),
+		modelsPath: resolve(agentDir, "models.json"),
+		modelsStorePath: resolve(agentDir, "models-store.json"),
+	});
+	const models = ["a", "b", "c"].map<ProviderModelConfig>((id) => ({
+		id,
+		name: `Fixture ${id}`,
+		reasoning: false,
+		input: ["text"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: 8192,
+		maxTokens: 1024,
+	}));
+	runtime.registerProvider(provider, {
+		baseUrl: "https://fallback-fixture.invalid/v1",
+		api: "openai-completions",
+		models,
+	});
+	runtime.setRuntimeApiKey(provider, "fixture");
+	registerWithGlobalToggle(
+		provider,
+		{ all: models, free: models },
+		() => {},
+		true,
+	);
+	async function boot(sessionManager: SessionManager) {
+		const handle = createAutoFallback();
+		const resourceLoader = new DefaultResourceLoader({
+			cwd,
+			agentDir,
+			settingsManager,
+			noExtensions: true,
+			noSkills: true,
+			noPromptTemplates: true,
+			noThemes: true,
+			extensionFactories: [
+				(pi) => {
+					pi.on("agent_before_settle", (event) => {
+						if (!options.providerContinues || event.outcome !== "error") return;
+						return {
+							entries: [
+								...event.entries,
+								{
+									type: "custom_message" as const,
+									customType: "provider-continue",
+									content: "Continue on this model.",
+									display: false,
+								},
+							],
+							continue: true,
+						};
+					});
+				},
+				(pi) => handle.register(pi),
+				(pi) => {
+					pi.on("agent_before_settle", (event, ctx) => {
+						if (!event.continue) return;
+						events.push(`continue:${ctx.model?.id}`);
+						if (options.abort) ctx.abort();
+					});
+				},
+			],
+			agentsFilesOverride: () => ({ agentsFiles: [] }),
+		});
+		await resourceLoader.reload();
+		expect(resourceLoader.getExtensions().errors).toEqual([]);
+		({ session } = await createAgentSession({
+			cwd,
+			agentDir,
+			resourceLoader,
+			settingsManager,
+			modelRuntime: runtime,
+			sessionManager,
+		}));
+		await session.bindExtensions({});
+		session.subscribe((event) => {
+			if (event.type === "agent_settled")
+				events.push(`settled:${event.aborted}`);
+		});
+		return handle;
+	}
+
+	const handle = await boot(
+		SessionManager.create(cwd, resolve(agentDir, "sessions")),
+	);
+	await session.setModel(runtime.getModel(provider, "a")!);
+	await session.prompt("finish the task");
+	await session.waitForIdle();
+	return {
+		events,
+		requestBodies,
+		status: handle.getStatus(),
+		async reopen() {
+			const path = session.sessionManager.getSessionFile();
+			expect(path).toBeDefined();
+			session.dispose();
+			await boot(SessionManager.open(path!));
+		},
+	};
+}
+
+it("exhausts same-model retries, then continues on the fallback before SDK settlement without replay", async () => {
+	const { events, requestBodies, status } = await runFallback();
+	expect(events).toEqual([
+		"request:a",
+		"request:a",
+		"continue:b",
+		"request:b",
+		"settled:false",
+	]);
+	expect(status).toMatchObject({ switchCount: 1, blacklistSize: 0 });
+	expect(session.messages.at(-1)).toMatchObject({
+		role: "assistant",
+		model: "b",
+		stopReason: "stop",
+	});
+	expect(
+		session.messages.filter((message) => message.role === "user"),
+	).toHaveLength(1);
+	const userMessages = requestBodies
+		.at(-1)!
+		.messages.filter(({ role }) => role === "user");
+	expect(userMessages).toEqual([
+		{ role: "user", content: [{ type: "text", text: "finish the task" }] },
+	]);
+});
+
+it("continues from a tool result without reinserting the user prompt", async () => {
+	const { events, requestBodies } = await runFallback({
+		toolBeforeFailure: true,
+	});
+	expect(events).toEqual([
+		"request:a",
+		"request:a",
+		"request:a",
+		"continue:b",
+		"request:b",
+		"settled:false",
+	]);
+	const messages = requestBodies
+		.at(-1)!
+		.messages.filter(({ role }) => role !== "system");
+	expect(messages.map(({ role }) => role)).toEqual([
+		"user",
+		"assistant",
+		"tool",
+	]);
+	expect(JSON.stringify(messages.at(-1))).toContain("tool result to preserve");
+});
+
+it.each([false, true])(
+	"keeps canceled fallback instructions out of the next provider payload (reopen: %s)",
+	async (shouldReopen) => {
+		const { events, requestBodies, reopen, status } = await runFallback({
+			abort: true,
+		});
+		expect(events).toEqual([
+			"request:a",
+			"request:a",
+			"continue:b",
+			"settled:true",
+		]);
+		expect(status).toMatchObject({ switchCount: 1, blacklistSize: 1 });
+
+		if (shouldReopen) await reopen();
+		// The attempt remains auditable in raw history after cancellation.
+		const failures = session.sessionManager
+			.getEntries()
+			.filter(
+				(entry) =>
+					entry.type === "message" &&
+					entry.message.role === "assistant" &&
+					entry.message.stopReason === "error",
+			);
+		expect(failures).toHaveLength(2);
+		await session.prompt("fresh input after cancellation");
+		await session.waitForIdle();
+		expect(events.slice(4)).toEqual(["request:b", "settled:false"]);
+		const messages = requestBodies
+			.at(-1)!
+			.messages.filter(({ role }) => role !== "system");
+		expect(messages).toEqual([
+			{ role: "user", content: [{ type: "text", text: "finish the task" }] },
+			{
+				role: "user",
+				content: [{ type: "text", text: "fresh input after cancellation" }],
+			},
+		]);
+		expect(JSON.stringify(session.sessionManager.getEntries())).not.toContain(
+			"Continue the interrupted task.",
+		);
+	},
+);
+
+it("still switches for future input when the continuation budget runs out", async () => {
+	const { events, status } = await runFallback({
+		budget: 1,
+		secondFails: true,
+	});
+	expect(events).toEqual([
+		"request:a",
+		"request:a",
+		"continue:b",
+		"request:b",
+		"request:b",
+		"settled:false",
+	]);
+	expect(status).toMatchObject({ switchCount: 2, blacklistSize: 2 });
+	expect(session.model?.id).toBe("c");
+});
+
+it("switches but does not request continuation when auto-continue is off", async () => {
+	const { events, status } = await runFallback({ autoContinue: false });
+	expect(events).toEqual(["request:a", "request:a", "settled:false"]);
+	expect(status.switchCount).toBe(1);
+	expect(session.model?.id).toBe("b");
+});
+
+it("does not switch under a provider's already requested continuation", async () => {
+	const { events, status } = await runFallback({ providerContinues: true });
+	expect(events).toEqual([
+		"request:a",
+		"request:a",
+		"continue:a",
+		"request:a",
+		"settled:false",
+	]);
+	expect(status).toMatchObject({ switchCount: 0, blacklistSize: 0 });
+});
+
+it("leaves unrecoverable errors alone", async () => {
+	const { events, status } = await runFallback({ firstStatus: 401 });
+	expect(events).toEqual(["request:a", "settled:false"]);
+	expect(status.switchCount).toBe(0);
+});
