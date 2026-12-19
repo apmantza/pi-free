@@ -31,6 +31,9 @@ async function runFallback(
 		firstStatus?: number;
 		providerContinues?: boolean;
 		toolBeforeFailure?: boolean;
+		pending?: "context-only" | "follow-up";
+		pickModelAfterDeferral?: boolean;
+		abortOnModelSelect?: boolean;
 	} = {},
 ) {
 	vi.resetModules();
@@ -98,7 +101,9 @@ async function runFallback(
 				});
 			}
 			if (
-				(request.model === "a" && !events.includes("continue:a")) ||
+				(request.model === "a" &&
+					!events.includes("continue:a") &&
+					!(options.pending === "follow-up" && requestBodies.length > 2)) ||
 				(request.model === "b" && options.secondFails)
 			) {
 				return Response.json(
@@ -164,6 +169,16 @@ async function runFallback(
 		() => {},
 		true,
 	);
+	let markSelectStarted!: () => void;
+	let releaseModelSelect!: () => void;
+	const selectStarted = new Promise<void>((done) => {
+		markSelectStarted = done;
+	});
+	const modelSelectGate = new Promise<void>((done) => {
+		releaseModelSelect = done;
+	});
+	let boundarySignal: AbortSignal | undefined;
+	let pendingSent = false;
 	async function boot(sessionManager: SessionManager) {
 		const handle = createAutoFallback();
 		const resourceLoader = new DefaultResourceLoader({
@@ -176,8 +191,31 @@ async function runFallback(
 			noThemes: true,
 			extensionFactories: [
 				(pi) => {
+					pi.on("model_select", async (event, ctx) => {
+						if (!options.abortOnModelSelect || event.model.id !== "b") return;
+						boundarySignal = ctx.signal;
+						events.push("model-select:waiting");
+						markSelectStarted();
+						await modelSelectGate;
+						events.push("model-select:released");
+					});
 					pi.on("agent_before_settle", (event) => {
-						if (!options.providerContinues || event.outcome !== "error") return;
+						if (event.outcome !== "error") return;
+						if (options.pending && !pendingSent) {
+							pendingSent = true;
+							pi.sendMessage(
+								{
+									customType: "pending-fixture",
+									content: options.pending,
+									display: false,
+								},
+								{
+									triggerTurn: options.pending === "follow-up",
+									deliverAs: "followUp",
+								},
+							);
+						}
+						if (!options.providerContinues) return;
 						return {
 							entries: [
 								...event.entries,
@@ -194,7 +232,14 @@ async function runFallback(
 				},
 				(pi) => handle.register(pi),
 				(pi) => {
-					pi.on("agent_before_settle", (event, ctx) => {
+					pi.on("agent_before_settle", async (event, ctx) => {
+						if (
+							options.pickModelAfterDeferral &&
+							pendingSent &&
+							ctx.model?.id === "a"
+						) {
+							await pi.setModel(runtime.getModel(provider, "c")!);
+						}
 						if (!event.continue) return;
 						events.push(`continue:${ctx.model?.id}`);
 						if (options.abort) ctx.abort();
@@ -225,7 +270,30 @@ async function runFallback(
 		SessionManager.create(cwd, resolve(agentDir, "sessions")),
 	);
 	await session.setModel(runtime.getModel(provider, "a")!);
-	await session.prompt("finish the task");
+	const run = session.prompt("finish the task");
+	if (options.abortOnModelSelect) {
+		await Promise.race([
+			selectStarted,
+			run.then(() => {
+				if (!events.includes("model-select:waiting"))
+					throw new Error("Fallback did not select b");
+			}),
+		]);
+		const abort = session.abort().then(() => {
+			events.push("abort:returned");
+		});
+		try {
+			// Drain runnable callbacks without releasing the selection handler.
+			await new Promise<void>((done) => setImmediate(done));
+			expect(boundarySignal).toBeUndefined();
+			expect(session.isIdle).toBe(false);
+			expect(events.at(-1)).toBe("model-select:waiting");
+		} finally {
+			releaseModelSelect();
+			await abort;
+		}
+	}
+	await run;
 	await session.waitForIdle();
 	return {
 		events,
@@ -333,22 +401,25 @@ it.each([false, true])(
 	},
 );
 
-it("still switches for future input when the continuation budget runs out", async () => {
-	const { events, status } = await runFallback({
-		budget: 1,
-		secondFails: true,
-	});
-	expect(events).toEqual([
-		"request:a",
-		"request:a",
-		"continue:b",
-		"request:b",
-		"request:b",
-		"settled:false",
-	]);
-	expect(status).toMatchObject({ switchCount: 2, blacklistSize: 2 });
-	expect(session.model?.id).toBe("c");
-});
+it.each([1, 1.5])(
+	"still switches for future input when continuation budget %s runs out",
+	async (budget) => {
+		const { events, status } = await runFallback({
+			budget,
+			secondFails: true,
+		});
+		expect(events).toEqual([
+			"request:a",
+			"request:a",
+			"continue:b",
+			"request:b",
+			"request:b",
+			"settled:false",
+		]);
+		expect(status).toMatchObject({ switchCount: 2, blacklistSize: 2 });
+		expect(session.model?.id).toBe("c");
+	},
+);
 
 it("switches but does not request continuation when auto-continue is off", async () => {
 	const { events, status } = await runFallback({ autoContinue: false });
@@ -367,6 +438,57 @@ it("does not switch under a provider's already requested continuation", async ()
 		"settled:false",
 	]);
 	expect(status).toMatchObject({ switchCount: 0, blacklistSize: 0 });
+});
+
+it("switches for future input when pending context does not trigger a request", async () => {
+	const { events, status, requestBodies } = await runFallback({
+		pending: "context-only",
+	});
+	expect(events).toEqual(["request:a", "request:a", "settled:false"]);
+	expect(status).toMatchObject({ switchCount: 1, blacklistSize: 1 });
+	expect(session.model?.id).toBe("b");
+	await session.prompt("new input");
+	expect(events.slice(3)).toEqual(["request:b", "settled:false"]);
+	expect(requestBodies.at(-1)?.messages).toContainEqual({
+		role: "user",
+		content: [{ type: "text", text: "context-only" }],
+	});
+});
+
+it("does not switch at settlement over a newer model selection", async () => {
+	const { events, status } = await runFallback({
+		pending: "context-only",
+		pickModelAfterDeferral: true,
+	});
+	expect(events).toEqual(["request:a", "request:a", "settled:false"]);
+	expect(status.switchCount).toBe(0);
+	expect(session.model?.id).toBe("c");
+});
+
+it("discards a deferred failure if a queued follow-up starts another run", async () => {
+	const { events, status } = await runFallback({ pending: "follow-up" });
+	expect(events).toEqual([
+		"request:a",
+		"request:a",
+		"request:a",
+		"settled:false",
+	]);
+	expect(status).toMatchObject({ switchCount: 0, blacklistSize: 0 });
+});
+
+it("suppresses the next request when Escape arrives during an awaited model_select handler", async () => {
+	const { events } = await runFallback({ abortOnModelSelect: true });
+	expect(events).toEqual([
+		"request:a",
+		"request:a",
+		"model-select:waiting",
+		"model-select:released",
+		"continue:b",
+		"settled:true",
+		"abort:returned",
+	]);
+	// Host model selection already committed before its handlers ran.
+	expect(session.model?.id).toBe("b");
 });
 
 it("leaves unrecoverable errors alone", async () => {

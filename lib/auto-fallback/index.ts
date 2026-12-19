@@ -130,6 +130,10 @@ export function createAutoFallback(): AutoFallbackHandle {
 	 * it. Internal retries can replace it but never count as strikes.
 	 */
 	let lastAssistantMessage: AssistantMessageLike | null = null;
+	let deferredSwitch: {
+		failure: AssistantMessageLike;
+		modelKey: string;
+	} | null = null;
 
 	/** Minimal assistant-message shape the settled-time logic needs. */
 	interface AssistantMessageLike {
@@ -641,6 +645,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 			extensionPi.on("session_start", () => {
 				lastUserPrompt = null;
 				lastAssistantMessage = null;
+				deferredSwitch = null;
 				budgetInitialized = false;
 				// A newer cycle owns reconciliation from here; an orphaned
 				// landing reconciles nothing (#576).
@@ -650,6 +655,8 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 			extensionPi.on("agent_start", (_event, ctx) => {
 				lastSeenCtx = ctx;
+				// Queued work started another run, superseding the old failure.
+				deferredSwitch = null;
 			});
 
 			// Capture the user's most recent prompt so we can replay it on
@@ -698,7 +705,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 			// Pi registers arbitrary event names; older hosts simply never emit
 			// this hook. Consume failures here before awaiting anything so the
-			// subsequent notification cannot switch, strike or replay again.
+			// subsequent notification only sees a deliberately deferred switch.
 			extensionPi.on("agent_before_settle", (event, ctx) =>
 				atFallbackBoundary(async () => {
 					lastSeenCtx = ctx;
@@ -709,13 +716,24 @@ export function createAutoFallback(): AutoFallbackHandle {
 					)
 						return;
 					lastAssistantMessage = null;
+					if (event.outcome === "completed" || event.continue) return;
 					if (
-						event.outcome === "completed" ||
-						event.continue ||
 						event.context.pendingMessages.length > 0 ||
 						ctx.hasPendingMessages()
-					)
+					) {
+						// Pending context may flush without requesting a turn. In
+						// that case switch at settlement, but never replay there.
+						const model = ctx.model;
+						if (model)
+							deferredSwitch = {
+								failure: lastAssistant,
+								modelKey: modelKey(model.provider, model.id),
+							};
 						return;
+					}
+					// Pi awaits model_select handlers and offers no cancellable
+					// setModel. Let Pi suppress continuation on abort; racing the
+					// switch could let an outstanding selection land after abort.
 					if (!(await switchAfterFailure(ctx, lastAssistant))) return;
 					if (ctx.hasPendingMessages()) return;
 					if (event.context.canContinue) {
@@ -763,7 +781,17 @@ export function createAutoFallback(): AutoFallbackHandle {
 					lastSeenCtx = ctx;
 					const lastAssistant = lastAssistantMessage;
 					lastAssistantMessage = null;
+					const deferred = deferredSwitch;
+					deferredSwitch = null;
 					if (event.aborted || !isAutoFallbackLive() || !ctx.model) return;
+					if (deferred) {
+						if (
+							deferred.modelKey === modelKey(ctx.model.provider, ctx.model.id)
+						) {
+							await switchAfterFailure(ctx, deferred.failure);
+						}
+						return;
+					}
 					if (
 						lastAssistant != null &&
 						lastAssistant.stopReason !== "error" &&

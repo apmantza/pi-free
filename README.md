@@ -104,7 +104,7 @@ Configuration (`~/.pi/free.json`, all optional, defaults shown):
   "auto_fallback_blacklist_ttl_ms": 600000,      // 10-min soft ban window
   "auto_fallback_blacklist_max": 3,              // strikes → permanent session ban
   "auto_fallback_auto_continue": true,           // continue automatically after a switch
-  "auto_fallback_auto_continue_max": 3,          // budget refilled by a clean run
+  "auto_fallback_auto_continue_max": 3,          // rounded down; a clean run refills it
   "fallback_notify": "toast",                    // "silent" | "toast" | "status_bar" | "both"
   "fallback_restore": "manual"                   // "manual" | "auto_next_turn" | "auto_session_end"
 }
@@ -115,7 +115,8 @@ How it picks the next one: highest Coding Index score among free models not curr
 Caveats:
 
 - The failed response stays in raw session history. Native fallback continues from the existing conversation without inserting an instruction that could outlive cancellation. Older Pi hosts without the actionable boundary retain the legacy post-settlement prompt replay where supported; consumers of the terminal notification can see the failure before that replay runs.
-- The new model stays selected for the session. Recovery can optionally restore the user's pre-fallback pick via `fallback_restore: "auto_next_turn"`.
+- If queued context does not trigger a request, fallback can still switch models for future input at settlement, but does not replay the failed prompt.
+- Escape suppresses the continuation. If model selection is already in progress, Pi waits for it and its `model_select` handlers to finish; the selected model can stay changed. Recovery can optionally restore the user's pre-fallback pick via `fallback_restore: "auto_next_turn"`.
 - Errors are classified by HTTP status (4xx recoverable set: 429/402/408/425; 5xx all) and `errorMessage` regex (mirrors pi-ai's `isRetryableAssistantError`). 401/403/404/422 are *not* recoverable — switching would only burn candidates.
 - All classifications run without reading response bodies (AGENTS.md wire-signature convention).
 
