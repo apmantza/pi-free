@@ -30,6 +30,13 @@ interface TelemetryEntry {
 	model: string;
 	success: boolean;
 	latencyMs: number;
+	/**
+	 * True when this row was paired with a `startModelCall` for the same
+	 * provider request. An unpaired row is an observation (usage arrived with
+	 * no measured call), so it must not be counted as a measured success or
+	 * failure (#729).
+	 */
+	paired: boolean;
 	promptTokens: number;
 	completionTokens: number;
 	totalTokens: number;
@@ -46,6 +53,8 @@ interface TelemetryEntry {
 export interface ModelTelemetry {
 	/** Total calls tracked for this model. */
 	totalCalls: number;
+	/** Rows observed without a paired start (not measured calls, #729). */
+	unpairedCalls: number;
 	/** Successful calls. */
 	successCalls: number;
 	/** Failed calls. */
@@ -197,13 +206,18 @@ function deriveModelTelemetry(entries: TelemetryEntry[]): ModelTelemetry {
 	let totalCompletionTokens = 0;
 	let totalLatencyMs = 0;
 	let totalCost = 0;
+	let pairedCalls = 0;
 
 	for (const e of entries) {
 		totalTokens += e.totalTokens;
 		totalPromptTokens += e.promptTokens;
 		totalCompletionTokens += e.completionTokens;
-		totalLatencyMs += e.latencyMs;
 		totalCost += e.cost;
+		// An unpaired row never measured a call: its latency is a placeholder
+		// and its success verdict is not a provider verdict (#729).
+		if (!e.paired) continue;
+		pairedCalls++;
+		totalLatencyMs += e.latencyMs;
 		if (e.success) {
 			successCalls++;
 			totalTokensFromSuccessful += e.totalTokens;
@@ -211,10 +225,11 @@ function deriveModelTelemetry(entries: TelemetryEntry[]): ModelTelemetry {
 		}
 	}
 
-	const totalCalls = entries.length;
+	const totalCalls = pairedCalls;
 
 	return {
 		totalCalls,
+		unpairedCalls: entries.length - pairedCalls,
 		successCalls,
 		errorCalls: totalCalls - successCalls,
 		totalTokens,
@@ -435,10 +450,12 @@ export async function recordModelCall(
 	const end = performance.now();
 
 	let latencyMs: number;
+	let paired = false;
 	if (callId && _inFlight.has(callId)) {
 		const entry = _inFlight.get(callId)!;
 		latencyMs = Math.round(end - entry.startTime);
 		_inFlight.delete(callId);
+		paired = true;
 	} else {
 		// No matching start — record 0 latency rather than a bogus value.
 		latencyMs = 0;
@@ -476,6 +493,7 @@ export async function recordModelCall(
 		model,
 		success,
 		latencyMs,
+		paired,
 		promptTokens: usage.input,
 		completionTokens: usage.output,
 		totalTokens,
@@ -494,6 +512,7 @@ export async function recordModelCall(
 		totalTokens,
 		tokensPerSecond,
 		success,
+		paired,
 		cost,
 	});
 }

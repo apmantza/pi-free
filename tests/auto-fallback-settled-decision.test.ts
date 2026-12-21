@@ -132,6 +132,39 @@ describe("classifySettledFailure", () => {
 			),
 		).toBeNull();
 	});
+
+	it("treats a watchdog stall abort as a recoverable provider failure", () => {
+		// #728: a silent stream ends as a bare abort with no HTTP status. The
+		// watchdog gives it its own identity, so it is actionable without one.
+		const failure = classifySettledFailure(
+			{
+				role: "assistant",
+				provider: "infron",
+				model: "moonshotai/kimi-k3.1-pro:free",
+				stopReason: "aborted",
+				errorMessage: "Operation aborted",
+			},
+			"infron",
+			"moonshotai/kimi-k3.1-pro:free",
+			noStatus,
+			{ stalled: true },
+		);
+		expect(failure?.reason).toBe("stall");
+		expect(failure?.key).toBe("infron/moonshotai/kimi-k3.1-pro:free");
+	});
+
+	it("keeps a bare abort silent when the watchdog did not trip", () => {
+		// A genuine cancel must stay silent: no stall identity, no switch.
+		expect(
+			classifySettledFailure(
+				{ role: "assistant", stopReason: "aborted" },
+				"kilo",
+				"m",
+				noStatus,
+				{ stalled: false },
+			),
+		).toBeNull();
+	});
 });
 
 describe("buildAutoContinueContent", () => {

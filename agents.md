@@ -160,6 +160,7 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 `lib/auto-fallback/` switches to another free model when the current one errors. **Opt-in** (`auto_fallback: false` by default — a switch rewrites the session's active model).
 
 - `agent_settled` is the SINGLE decision point: clean run recovers (un-ban via `fromKey`, refill budget); failure = ONE strike + `pi.setModel()` + budget-capped auto-continue. Observers (`after_provider_response`, `message_end`) never strike. `before_agent_start` clears armed replays; `model_select` clears the restore marker.
+- `stall-watchdog.ts` arms on `before_provider_request`, restarts on `message_update`, disarms on `message_end`, and aborts a stream that emits nothing for `auto_fallback_stall_timeout_ms` (default 3 min, `0` disables). The trip is this run's identity: `classifySettledFailure(..., { stalled: true })` returns a recoverable `stall` failure even though the message is a bare `aborted` with no HTTP status (#728). A cancel without a trip stays silent.
 - Switch on 402/408/425/429, 5xx, pi-ai retryable text (lazily loaded); never on fatal patterns, 400/401/403/404/422, or user aborts without a 5xx.
 - Blacklist: failures expire after `auto_fallback_blacklist_ttl_ms` (10 min default); `auto_fallback_blacklist_max` strikes (3) in-window = session ban (`/reset-fallback-blacklist` clears).
 - Selection: `auto_fallback_scope` (provider|global|whitelist), exclude current + banned, CI-score order (unscored last).

@@ -96,7 +96,11 @@ describe("telemetry", () => {
 			recordModelCall(undefined, "p", "m", usage, 0, opts),
 		]);
 		const t = getModelTelemetry("p", "m");
-		expect(t?.totalCalls).toBe(3);
+		// The intent is "no entry lost by concurrent writes". These rows carry
+		// no call id, so they are unpaired observations, not measured calls
+		// (#729) — assert the entries survived, not the measured-call count.
+		expect(t?.recentCalls.length).toBe(3);
+		expect(t?.unpairedCalls).toBe(3);
 	});
 
 	it("pairs start and record via call id with correct latency", async () => {
@@ -127,6 +131,45 @@ describe("telemetry", () => {
 
 		const t = getModelTelemetry("x", "y");
 		expect(t?.recentCalls[0]?.latencyMs).toBe(0);
+	});
+
+	it("marks an unpaired observation and keeps it out of the measured counts", async () => {
+		// #729: an unpaired row never measured a call, so its success verdict
+		// must not read as a provider failure. Tokens are still real.
+		const { recordModelCall, getModelTelemetry } =
+			await import("../lib/telemetry.ts");
+		const usage = { input: 5, output: 5, totalTokens: 10 };
+		await recordModelCall(undefined, "unpaired", "m", usage, 0, {
+			success: false,
+		});
+
+		const t = getModelTelemetry("unpaired", "m");
+		expect(t?.recentCalls[0]?.paired).toBe(false);
+		expect(t?.unpairedCalls).toBe(1);
+		expect(t?.totalCalls).toBe(0);
+		expect(t?.errorCalls).toBe(0);
+		expect(t?.successRate).toBe(0);
+		expect(t?.totalTokens).toBe(10);
+	});
+
+	it("counts a paired call as measured", async () => {
+		const { startModelCall, recordModelCall, getModelTelemetry } =
+			await import("../lib/telemetry.ts");
+		const callId = startModelCall("paired", "m");
+		await recordModelCall(
+			callId,
+			"paired",
+			"m",
+			{ input: 1, output: 1, totalTokens: 2 },
+			0,
+			{ success: true },
+		);
+
+		const t = getModelTelemetry("paired", "m");
+		expect(t?.recentCalls[0]?.paired).toBe(true);
+		expect(t?.unpairedCalls).toBe(0);
+		expect(t?.totalCalls).toBe(1);
+		expect(t?.successCalls).toBe(1);
 	});
 
 	it("discards implausibly long latency samples", async () => {

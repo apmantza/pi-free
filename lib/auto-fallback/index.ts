@@ -56,6 +56,10 @@ import {
 	classifySettledFailure,
 	matchesScope,
 } from "./settled-decision.ts";
+import {
+	createStallWatchdog,
+	DEFAULT_STALL_TIMEOUT_MS,
+} from "./stall-watchdog.ts";
 import { registerAutoFallbackCommands, type HistoryEntry } from "./commands.ts";
 
 const _logger = createLogger("auto-fallback");
@@ -132,6 +136,31 @@ export function createAutoFallback(): AutoFallbackHandle {
 	let ownSwitchTarget: { provider: string; modelId: string } | null = null;
 	let lastSeenCtx: ExtensionContext | undefined;
 	let pi: ExtensionAPI | undefined;
+
+	/**
+	 * Stream idle watchdog (#728). A provider stream that emits nothing for the
+	 * configured window is aborted here and recorded as a stall, so the settled
+	 * decision can treat it as a recoverable provider failure instead of
+	 * misreading the bare `aborted` as a user cancel. Armed only while a
+	 * provider request is streaming, so tool execution is never watched.
+	 */
+	const stallWatchdog = createStallWatchdog({
+		timeoutMs: DEFAULT_STALL_TIMEOUT_MS,
+		onStall: () => {
+			const ctx = lastSeenCtx;
+			if (!ctx) return;
+			_logger.info(
+				"auto-fallback: provider stream idle; aborting the run as a stall (#728)",
+			);
+			try {
+				ctx.abort();
+			} catch (error) {
+				_logger.warn("auto-fallback: stall abort failed", {
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		},
+	});
 
 	/**
 	 * The most recent ASSISTANT message observed on `message_end`, kept
@@ -624,6 +653,22 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 			extensionPi.on("agent_start", (_event, ctx) => {
 				lastSeenCtx = ctx;
+				// A new run starts clean: a previous trip belongs to the old run.
+				stallWatchdog.reset();
+			});
+
+			// Watch only the provider stream (#728): arm before the request,
+			// restart on every delta, disarm when the message ends. Tool
+			// execution is never watched, so a slow tool cannot be mistaken
+			// for a stalled stream.
+			extensionPi.on("before_provider_request", (_event, ctx) => {
+				lastSeenCtx = ctx;
+				if (!isAutoFallbackLive()) return;
+				stallWatchdog.arm(getAutoFallbackConfig().stallTimeoutMs);
+			});
+
+			extensionPi.on("message_update", () => {
+				stallWatchdog.touch();
 			});
 
 			// Capture the user's most recent prompt so we can replay it on
@@ -665,6 +710,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 			// violating convention #15: aborts are expected, not failures.)
 			extensionPi.on("message_end", (event, ctx) => {
 				lastSeenCtx = ctx;
+				stallWatchdog.disarm();
 				if (!isAutoFallbackLive()) return;
 				const msg = (
 					event as {
@@ -728,6 +774,10 @@ export function createAutoFallback(): AutoFallbackHandle {
 				// at all — nothing to classify either way.
 				const lastAssistant = lastAssistantMessage;
 				lastAssistantMessage = null;
+				// Read the trip before resetting: it identifies THIS run, and the
+				// next run must start clean.
+				const stalled = stallWatchdog.tripped();
+				stallWatchdog.reset();
 
 				// --- Recovery: only a run that finished CLEANLY un-bans
 				// --- the model it landed on and refills the budget.
@@ -763,6 +813,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 					ctx.model.provider,
 					ctx.model.id,
 					(provider, modelId) => fallbackState.getLastStatus(provider, modelId),
+					{ stalled },
 				);
 				if (!failure) {
 					return; // clean run, user abort, or unrecoverable — nothing to do

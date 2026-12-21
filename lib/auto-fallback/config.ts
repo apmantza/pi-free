@@ -6,8 +6,8 @@
  * (`AUTO_FALLBACK`, `AUTO_FALLBACK_SCOPE`, `AUTO_FALLBACK_PROVIDERS`,
  * `AUTO_FALLBACK_BLACKLIST_TTL_MS`, `AUTO_FALLBACK_BLACKLIST_MAX`,
  * `FALLBACK_NOTIFY`, `FALLBACK_RESTORE`, `AUTO_FALLBACK_AUTO_CONTINUE`,
- * `AUTO_FALLBACK_AUTO_CONTINUE_MAX`), so headless/CI users can configure
- * the feature without touching JSON.
+ * `AUTO_FALLBACK_AUTO_CONTINUE_MAX`, `AUTO_FALLBACK_STALL_TIMEOUT_MS`), so
+ * headless/CI users can configure the feature without touching JSON.
  *
  * Default state is OFF (`enabled: false`): an auto-switching feature that
  * rewrites the user's global default model (pi#1248 — setModel is sticky
@@ -48,6 +48,10 @@ export interface AutoFallbackConfig {
 	/** Max consecutive auto-replays (loop guard) before falling back to manual.
 	 *  Default 3. */
 	autoContinueMax: number;
+	/** Stream idle watchdog window in ms (#728). A provider stream that emits
+	 *  nothing for this long is aborted and treated as a recoverable stall.
+	 *  `0` disables the watchdog. Default 3 minutes. */
+	stallTimeoutMs: number;
 }
 
 const DEFAULTS: AutoFallbackConfig = {
@@ -60,6 +64,7 @@ const DEFAULTS: AutoFallbackConfig = {
 	restoreMode: "manual",
 	autoContinue: true,
 	autoContinueMax: 3,
+	stallTimeoutMs: 3 * 60 * 1000,
 };
 
 /** env > file boolean resolution (same precedence as config.ts resolveBool). */
@@ -87,6 +92,22 @@ function envNumber(
 		if (Number.isFinite(parsed) && parsed > 0) return parsed;
 	}
 	return typeof fileVal === "number" && fileVal > 0 ? fileVal : fallback;
+}
+
+/** env > file number resolution that admits `0` (a meaningful "disabled"). */
+function envNonNegativeNumber(
+	envKey: string,
+	fileVal: number | undefined,
+	fallback: number,
+): number {
+	const raw = process.env[envKey];
+	if (raw !== undefined) {
+		const parsed = Number(raw);
+		if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+	}
+	return typeof fileVal === "number" && Number.isFinite(fileVal) && fileVal >= 0
+		? fileVal
+		: fallback;
 }
 
 /** env > file string resolution. */
@@ -128,6 +149,7 @@ function logDefaultsOnce(_config: AutoFallbackConfig): void {
 		cfg.auto_fallback_blacklist_max !== undefined ||
 		cfg.auto_fallback_auto_continue !== undefined ||
 		cfg.auto_fallback_auto_continue_max !== undefined ||
+		cfg.auto_fallback_stall_timeout_ms !== undefined ||
 		cfg.fallback_notify !== undefined ||
 		cfg.fallback_restore !== undefined;
 	if (hasAny) {
@@ -178,6 +200,11 @@ export function getAutoFallbackConfig(): AutoFallbackConfig {
 			"AUTO_FALLBACK_AUTO_CONTINUE_MAX",
 			cfg.auto_fallback_auto_continue_max,
 			DEFAULTS.autoContinueMax,
+		),
+		stallTimeoutMs: envNonNegativeNumber(
+			"AUTO_FALLBACK_STALL_TIMEOUT_MS",
+			cfg.auto_fallback_stall_timeout_ms,
+			DEFAULTS.stallTimeoutMs,
 		),
 	};
 	logDefaultsOnce(result);

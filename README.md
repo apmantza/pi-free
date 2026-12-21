@@ -103,6 +103,7 @@ Configuration (`~/.pi/free.json`, all optional, defaults shown):
   "auto_fallback_providers": [],                 // only when scopes="whitelist"
   "auto_fallback_blacklist_ttl_ms": 600000,      // 10-min soft ban window
   "auto_fallback_blacklist_max": 3,              // strikes → permanent session ban
+  "auto_fallback_stall_timeout_ms": 180000,     // silent-stream watchdog; 0 disables
   "fallback_notify": "toast",                    // "silent" | "toast" | "status_bar" | "both"
   "fallback_restore": "manual"                   // "manual" | "auto_next_turn" | "auto_session_end"
 }
@@ -115,6 +116,7 @@ Caveats:
 - **Mid-flight switching is not possible from extensions** (Pi does not expose a turn-replay hook; issue #1248, `not_planned`). The failed turn is shown to the user as an error; the *next* turn uses the new model.
 - **`setModel()` rewrites the global default** (issue #1248). Recovery can optionally restore the user's pre-fallback pick via `fallback_restore: "auto_next_turn"`.
 - Errors are classified by HTTP status (4xx recoverable set: 429/402/408/425; 5xx all) and `errorMessage` regex (mirrors pi-ai's `isRetryableAssistantError`). 401/403/404/422 are *not* recoverable — switching would only burn candidates.
+- **A silent stream is a stall, not a cancel.** A provider that emits nothing for `auto_fallback_stall_timeout_ms` (default 3 min) is aborted by pi-free and treated as a recoverable provider failure, so the turn continues on the next model. A genuine cancel (Escape) still stands down. `0` disables the watchdog.
 - All classifications run without reading response bodies (AGENTS.md wire-signature convention).
 
 ## Provider Catalog
