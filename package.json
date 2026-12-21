@@ -75,7 +75,7 @@
 		"@vitest/coverage-v8": "^5.0.0",
 		"@vitest/ui": "^5.0.0",
 		"esbuild": "^0.28.1",
-		"knip": "6.53.0",
+		"knip": "6.56.0",
 		"oxfmt": "0.82.0",
 		"oxlint": "1.97.0",
 		"publint": "0.3.25",
