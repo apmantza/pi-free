@@ -324,6 +324,7 @@ These registered providers exposed **no usable free chat model** on 2026-11-15:
 | Venice AI | 0 / 137 | All models priced; inference requires a positive account balance |
 | B.AI | 0 / 68 | The former "currently free" trio is now priced on docs.b.ai ($0.14–0.60 per million); only a `:free` id would count |
 | InferX | 0 / 13 | No free tier; the catalog publishes no prices |
+| Atlara | 0 / 51 (2026-12-16) | No free tier (prepaid credits); the catalog publishes no prices |
 | Ollama Cloud | 0 / 23 | No free tier (pay-as-you-go) |
 | DeepInfra | 0 / 92 (catalog only) | Chat models are priced; access is via trial credit |
 | Novita | 0 / 82 (catalog only) | Chat models are priced; rows without a published price (including the `nvrouter/*` routers) are not free |
