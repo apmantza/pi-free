@@ -1,5 +1,6 @@
 // Exercise the real Pi boundary and SDK settlement notification; only HTTP is stubbed.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
 import {
 	createAgentSession,
@@ -13,6 +14,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 let home: string | undefined;
 let session: Awaited<ReturnType<typeof createAgentSession>>["session"];
+let httpServer: Server | undefined;
 
 afterEach(async () => {
 	session?.dispose();
@@ -20,6 +22,12 @@ afterEach(async () => {
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
 	if (home) rmSync(home, { recursive: true, force: true });
+	if (httpServer) {
+		await new Promise<void>((done, reject) =>
+			httpServer!.close((error) => (error ? reject(error) : done())),
+		);
+		httpServer = undefined;
+	}
 });
 
 async function runFallback(
@@ -34,6 +42,7 @@ async function runFallback(
 		pending?: "context-only" | "follow-up";
 		pickModelAfterDeferral?: "c" | "back-to-a";
 		abortOnModelSelect?: boolean;
+		abortAfter503?: boolean;
 	} = {},
 ) {
 	vi.resetModules();
@@ -63,75 +72,98 @@ async function runFallback(
 		new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
 			headers: { "content-type": "text/event-stream" },
 		});
+	let localRequestCount = 0;
 	const events: string[] = [];
 	const requestBodies: {
 		model: string;
 		messages: { role: string; content: unknown }[];
 	}[] = [];
-	vi.stubGlobal(
-		"fetch",
-		vi.fn(async (input: unknown, init?: RequestInit) => {
-			const body =
-				input instanceof Request ? await input.text() : String(init?.body);
-			const request = JSON.parse(body) as (typeof requestBodies)[number];
-			requestBodies.push(request);
-			events.push(`request:${request.model}`);
-			if (options.toolBeforeFailure && requestBodies.length === 1) {
-				return completion({
-					id: "fixture-tool",
-					choices: [
-						{
-							index: 0,
-							delta: {
-								tool_calls: [
-									{
-										index: 0,
-										id: "call_fixture",
-										type: "function",
-										function: {
-											name: "read",
-											arguments: JSON.stringify({ path: toolPath }),
-										},
-									},
-								],
-							},
-							finish_reason: "tool_calls",
-						},
-					],
-				});
-			}
-			if (
-				(request.model === "a" &&
-					!events.includes("continue:a") &&
-					!(options.pending === "follow-up" && requestBodies.length > 2)) ||
-				(request.model === "b" && options.secondFails)
-			) {
-				return Response.json(
-					{
-						error: {
-							message:
-								options.firstStatus === 401
-									? "invalid api key"
-									: "rate limit exceeded",
-						},
-					},
-					{
-						status: request.model === "a" ? (options.firstStatus ?? 429) : 429,
-					},
+	let localBaseUrl = "https://fallback-fixture.invalid/v1";
+	if (options.abortAfter503) {
+		httpServer = createServer((request, response) => {
+			localRequestCount++;
+			const chunks: Buffer[] = [];
+			request.on("data", (chunk: Buffer) => chunks.push(chunk));
+			request.on("end", () => {
+				const body = JSON.parse(
+					Buffer.concat(chunks).toString(),
+				) as (typeof requestBodies)[number];
+				requestBodies.push(body);
+				events.push(`request:${body.model}`);
+				response.writeHead(503, { "content-type": "application/json" });
+				response.end(
+					JSON.stringify({ error: { message: "service unavailable" } }),
 				);
-			}
+			});
+		});
+		await new Promise<void>((done) => httpServer!.listen(0, "127.0.0.1", done));
+		const address = httpServer.address();
+		if (!address || typeof address === "string")
+			throw new Error("Local HTTP fixture did not bind a TCP port");
+		localBaseUrl = `http://127.0.0.1:${address.port}/v1`;
+	}
+	const fixtureFetch = vi.fn(async (input: unknown, init?: RequestInit) => {
+		const body =
+			input instanceof Request ? await input.text() : String(init?.body);
+		const request = JSON.parse(body) as (typeof requestBodies)[number];
+		requestBodies.push(request);
+		events.push(`request:${request.model}`);
+		if (options.toolBeforeFailure && requestBodies.length === 1) {
 			return completion({
-				id: "fixture",
+				id: "fixture-tool",
 				choices: [
 					{
 						index: 0,
-						delta: { content: "resumed" },
-						finish_reason: "stop",
+						delta: {
+							tool_calls: [
+								{
+									index: 0,
+									id: "call_fixture",
+									type: "function",
+									function: {
+										name: "read",
+										arguments: JSON.stringify({ path: toolPath }),
+									},
+								},
+							],
+						},
+						finish_reason: "tool_calls",
 					},
 				],
 			});
-		}),
-	);
+		}
+		if (
+			(request.model === "a" &&
+				!events.includes("continue:a") &&
+				!(options.pending === "follow-up" && requestBodies.length > 2)) ||
+			(request.model === "b" && options.secondFails)
+		) {
+			return Response.json(
+				{
+					error: {
+						message:
+							options.firstStatus === 401
+								? "invalid api key"
+								: "rate limit exceeded",
+					},
+				},
+				{
+					status: request.model === "a" ? (options.firstStatus ?? 429) : 429,
+				},
+			);
+		}
+		return completion({
+			id: "fixture",
+			choices: [
+				{
+					index: 0,
+					delta: { content: "resumed" },
+					finish_reason: "stop",
+				},
+			],
+		});
+	});
+	if (!options.abortAfter503) vi.stubGlobal("fetch", fixtureFetch);
 	const { createAutoFallback } = await import("../lib/auto-fallback/index.ts");
 	const { registerWithGlobalToggle } = await import("../lib/registry.ts");
 	const settingsManager = SettingsManager.inMemory({
@@ -158,7 +190,7 @@ async function runFallback(
 		maxTokens: 1024,
 	}));
 	runtime.registerProvider(provider, {
-		baseUrl: "https://fallback-fixture.invalid/v1",
+		baseUrl: localBaseUrl,
 		api: "openai-completions",
 		models,
 	});
@@ -232,6 +264,16 @@ async function runFallback(
 				},
 				(pi) => handle.register(pi),
 				(pi) => {
+					if (!options.abortAfter503) return;
+					pi.on("after_provider_response", async (event) => {
+						if (event.status !== 503 || localRequestCount !== 1) return;
+						events.push("response:503:barrier");
+						markSelectStarted();
+						await modelSelectGate;
+						events.push("response:503:released");
+					});
+				},
+				(pi) => {
 					pi.on("agent_before_settle", async (event, ctx) => {
 						if (
 							options.pickModelAfterDeferral &&
@@ -273,6 +315,18 @@ async function runFallback(
 	);
 	await session.setModel(runtime.getModel(provider, "a")!);
 	const run = session.prompt("finish the task");
+	if (options.abortAfter503) {
+		await Promise.race([
+			selectStarted,
+			run.then(() => {
+				throw new Error("Pi did not reach the HTTP 503 barrier");
+			}),
+		]);
+		const abort = session.abort();
+		releaseModelSelect();
+		await abort;
+		events.push("abort:returned");
+	}
 	if (options.abortOnModelSelect) {
 		await Promise.race([
 			selectStarted,
@@ -301,6 +355,7 @@ async function runFallback(
 		events,
 		requestBodies,
 		status: handle.getStatus(),
+		localRequestCount,
 		async reopen() {
 			const path = session.sessionManager.getSessionFile();
 			expect(path).toBeDefined();
@@ -494,6 +549,22 @@ it("suppresses the next request when Escape arrives during an awaited model_sele
 	]);
 	// Host model selection already committed before its handlers ran.
 	expect(session.model?.id).toBe("b");
+});
+
+it("does not switch or continue when canceled after a real HTTP 503 reaches Pi", async () => {
+	const { events, status, localRequestCount } = await runFallback({
+		abortAfter503: true,
+	});
+	expect(events).toEqual([
+		"request:a",
+		"response:503:barrier",
+		"response:503:released",
+		"settled:true",
+		"abort:returned",
+	]);
+	expect(localRequestCount).toBe(1);
+	expect(status).toMatchObject({ switchCount: 0, blacklistSize: 0 });
+	expect(session.model?.id).toBe("a");
 });
 
 it("leaves unrecoverable errors alone", async () => {
