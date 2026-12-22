@@ -21,6 +21,12 @@ vi.mock("../lib/model-metadata.ts", () => ({
 	safeEnrichModelsWithModelsDev: async <T>(models: T) => models,
 }));
 
+// A personal `hidden_models` setting must not filter these catalog-rule tests.
+vi.mock("../config.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../config.ts")>()),
+	applyHidden: <T>(models: T) => models,
+}));
+
 import { isFreeModel } from "../lib/registry.ts";
 import {
 	fetchAtlaraModels,

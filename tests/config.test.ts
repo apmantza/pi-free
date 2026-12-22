@@ -335,6 +335,7 @@ describe("show-paid getters", () => {
 
 	it("getAtlaraShowPaid reads from file", async () => {
 		vi.stubEnv("HOME", "/tmp");
+		vi.stubEnv("ATLARA_SHOW_PAID", undefined);
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
 		__mockData.set(configPath(), JSON.stringify({ atlara_show_paid: true }));
@@ -441,6 +442,7 @@ describe("API key getters", () => {
 
 	it("getAtlaraApiKey falls back to file value", async () => {
 		vi.stubEnv("HOME", "/tmp");
+		vi.stubEnv("ATLARA_API_KEY", undefined);
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
 		__mockData.set(
