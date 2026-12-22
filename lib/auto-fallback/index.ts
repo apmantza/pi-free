@@ -710,6 +710,9 @@ export function createAutoFallback(): AutoFallbackHandle {
 				atFallbackBoundary(async () => {
 					lastSeenCtx = ctx;
 					const lastAssistant = lastAssistantMessage;
+					// Pi skips this hook if Escape requested a run abort before
+					// settlement. Here, "aborted" describes the assistant message,
+					// not the run's cancellation state.
 					if (
 						lastAssistant?.stopReason !== "error" &&
 						lastAssistant?.stopReason !== "aborted"
