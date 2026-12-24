@@ -46,7 +46,7 @@ index.ts                          ← Extension entry (piFreeEntry)
   ├─ lib/refresh-sync.ts          ← quiet-sync gate for the session-start refresh nudge (TTL/backoff/cross-process lock; adapted from Coral-Bricks sync-policy.ts)
   ├─ lib/provider-compat.ts       ← DeepSeek proxy compat flags
   ├─ lib/util.ts                  ← re-export shim (import focused modules instead)
-  ├─ lib/fetch.ts                 ← retry/timeout/deadline/backoff
+  ├─ lib/fetch.ts                 ← retry/deadline/backoff; `fetchWithTimeout` bounds the whole exchange, body included, by timeout and caller abort (never for chat streams)
   ├─ lib/model-map.ts             ← size parsing + OpenRouter mapping
   ├─ lib/model-metadata.ts        ← models.dev enrichment
   ├─ lib/telemetry.ts             ← local model telemetry

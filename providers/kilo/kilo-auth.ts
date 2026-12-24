@@ -21,9 +21,11 @@ import type {
 } from "@earendil-works/pi-ai/compat";
 import { getKiloApiKey } from "../../config.ts";
 import {
+	DEFAULT_FETCH_TIMEOUT_MS,
 	KILO_POLL_INTERVAL_MS,
 	KILO_TOKEN_EXPIRATION_MS,
 } from "../../constants.ts";
+import { fetchWithTimeout, withSignal } from "../../lib/fetch.ts";
 import { openBrowser } from "../../lib/open-browser.ts";
 
 const KILO_API_BASE = process.env.KILO_API_URL || "https://api.kilo.ai";
@@ -36,12 +38,16 @@ const PROFILE_ENDPOINT = `${KILO_API_BASE}/api/profile`;
 
 export async function fetchKiloBalance(token: string): Promise<number | null> {
 	try {
-		const response = await fetch(`${PROFILE_ENDPOINT}/balance`, {
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"Content-Type": "application/json",
+		const response = await fetchWithTimeout(
+			`${PROFILE_ENDPOINT}/balance`,
+			{
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"Content-Type": "application/json",
+				},
 			},
-		});
+			DEFAULT_FETCH_TIMEOUT_MS,
+		);
 		if (!response.ok) return null;
 		const data = (await response.json()) as { balance?: number };
 		return data.balance ?? null;
@@ -83,11 +89,24 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
 	});
 }
 
-async function initiateDeviceAuth(): Promise<DeviceAuthResponse> {
-	const response = await fetch(DEVICE_AUTH_ENDPOINT, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-	});
+/** Pi shows any other message than this one as a failed login. */
+function asCancellation(signal?: AbortSignal): (error: unknown) => never {
+	return (error) => {
+		throw signal?.aborted ? new Error("Login cancelled") : error;
+	};
+}
+
+async function initiateDeviceAuth(
+	signal?: AbortSignal,
+): Promise<DeviceAuthResponse> {
+	const response = await fetchWithTimeout(
+		DEVICE_AUTH_ENDPOINT,
+		withSignal(
+			{ method: "POST", headers: { "Content-Type": "application/json" } },
+			signal,
+		),
+		DEFAULT_FETCH_TIMEOUT_MS,
+	);
 	if (!response.ok) {
 		throw new Error(
 			response.status === 429
@@ -98,8 +117,15 @@ async function initiateDeviceAuth(): Promise<DeviceAuthResponse> {
 	return (await response.json()) as DeviceAuthResponse;
 }
 
-async function pollDeviceAuth(code: string): Promise<DeviceAuthPollResponse> {
-	const response = await fetch(`${DEVICE_AUTH_ENDPOINT}/${code}`);
+async function pollDeviceAuth(
+	code: string,
+	signal?: AbortSignal,
+): Promise<DeviceAuthPollResponse> {
+	const response = await fetchWithTimeout(
+		`${DEVICE_AUTH_ENDPOINT}/${code}`,
+		withSignal({}, signal),
+		DEFAULT_FETCH_TIMEOUT_MS,
+	);
 	if (response.status === 202) return { status: "pending" };
 	if (response.status === 403) return { status: "denied" };
 	if (response.status === 410) return { status: "expired" };
@@ -120,7 +146,9 @@ export async function loginKilo(
 		type: "progress",
 		message: "Initiating device authorization...",
 	});
-	const { code, verificationUrl, expiresIn } = await initiateDeviceAuth();
+	const { code, verificationUrl, expiresIn } = await initiateDeviceAuth(
+		interaction.signal,
+	).catch(asCancellation(interaction.signal));
 
 	interaction.notify({
 		type: "auth_url",
@@ -144,7 +172,9 @@ export async function loginKilo(
 		// pi-lens-ignore: await-in-loop
 		await abortableSleep(KILO_POLL_INTERVAL_MS, interaction.signal);
 
-		const result = await pollDeviceAuth(code);
+		const result = await pollDeviceAuth(code, interaction.signal).catch(
+			asCancellation(interaction.signal),
+		);
 		if (result.status === "approved") {
 			if (!result.token)
 				throw new Error("Authorization approved but no token received");

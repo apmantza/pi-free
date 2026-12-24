@@ -107,6 +107,8 @@ export const URL_KILO_TOS = "https://kilo.ai/terms";
 // =============================================================================
 
 export const CLINE_AUTH_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+/** Per request to Cline's auth API; the login as a whole has the bound above. */
+export const CLINE_AUTH_REQUEST_TIMEOUT_MS: number = 8_000;
 
 // =============================================================================
 // Timeouts (milliseconds)

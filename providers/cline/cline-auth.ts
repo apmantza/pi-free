@@ -30,10 +30,12 @@ import type {
 import { getClineApiKey } from "../../config.ts";
 import {
 	BASE_URL_CLINE,
+	CLINE_AUTH_REQUEST_TIMEOUT_MS,
 	CLINE_AUTH_TIMEOUT_MS,
 	CLINE_EXTENSION_VERSION,
 	VS_CODE_VERSION,
 } from "../../constants.ts";
+import { fetchWithTimeout, withSignal } from "../../lib/fetch.ts";
 import { createLogger } from "../../lib/logger.ts";
 
 const logger = createLogger("cline-auth");
@@ -242,22 +244,25 @@ async function fetchAuthorizeUrl(
 	authUrl.searchParams.set("callback_url", callbackUrl);
 	authUrl.searchParams.set("redirect_uri", callbackUrl);
 
-	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), 8000);
-
 	try {
 		// pi-lens-ignore: ts-ssrf — false positive: authUrl is built solely from
 		// the compile-time BASE_URL_CLINE constant and its hostname is verified
 		// against ALLOWED_CLINE_AUTH_HOSTS immediately above; callbackUrl only
 		// feeds query parameters, never the request target.
 		// pi-lens-ignore: ts-ssrf
-		const res = await fetch(authUrl.toString(), {
-			method: "GET",
-			redirect: "manual",
-			credentials: "include",
-			headers: buildClineHeaders(),
-			signal: signal ?? controller.signal,
-		});
+		const res = await fetchWithTimeout(
+			authUrl.toString(),
+			withSignal(
+				{
+					method: "GET",
+					redirect: "manual",
+					credentials: "include",
+					headers: buildClineHeaders(),
+				},
+				signal,
+			),
+			CLINE_AUTH_REQUEST_TIMEOUT_MS,
+		);
 
 		if (res.status >= 300 && res.status < 400) {
 			const location = res.headers.get("Location");
@@ -278,8 +283,6 @@ async function fetchAuthorizeUrl(
 			`Authentication request failed: ${error instanceof Error ? error.message : "unknown error"}`,
 			{ cause: error },
 		);
-	} finally {
-		clearTimeout(timeout);
 	}
 }
 
@@ -370,15 +373,18 @@ async function exchangeCodeForTokens(
 		};
 		if (candidate) payload.provider = candidate;
 
-		// RequestInit is lib.dom (no undefined members): omit signal
-		// instead of assigning undefined.
-		const tokenInit: RequestInit = {
-			method: "POST",
-			headers: buildClineHeaders(),
-			body: JSON.stringify(payload),
-		};
-		if (signal) tokenInit.signal = signal;
-		const res = await fetch(`${BASE_URL_CLINE}/auth/token`, tokenInit);
+		const res = await fetchWithTimeout(
+			`${BASE_URL_CLINE}/auth/token`,
+			withSignal(
+				{
+					method: "POST",
+					headers: buildClineHeaders(),
+					body: JSON.stringify(payload),
+				},
+				signal,
+			),
+			CLINE_AUTH_REQUEST_TIMEOUT_MS,
+		);
 
 		if (!res.ok) {
 			lastError = `${res.status}: ${(await res.text().catch(() => "")).slice(0, 120)}`;
@@ -472,15 +478,23 @@ export async function loginCline(
 
 async function attemptClineTokenRefresh(
 	credentials: OAuthCredentials,
+	signal?: AbortSignal,
 ): Promise<OAuthCredentials> {
-	const res = await fetch(`${BASE_URL_CLINE}/auth/refresh`, {
-		method: "POST",
-		headers: buildClineHeaders(),
-		body: JSON.stringify({
-			refreshToken: credentials.refresh,
-			grantType: "refresh_token",
-		}),
-	});
+	const res = await fetchWithTimeout(
+		`${BASE_URL_CLINE}/auth/refresh`,
+		withSignal(
+			{
+				method: "POST",
+				headers: buildClineHeaders(),
+				body: JSON.stringify({
+					refreshToken: credentials.refresh,
+					grantType: "refresh_token",
+				}),
+			},
+			signal,
+		),
+		CLINE_AUTH_REQUEST_TIMEOUT_MS,
+	);
 
 	if (!res.ok) {
 		throw new Error(`Cline token refresh failed with status ${res.status}`);
@@ -506,18 +520,21 @@ async function attemptClineTokenRefresh(
 
 export async function refreshClineToken(
 	credentials: OAuthCredentials,
+	signal?: AbortSignal,
 ): Promise<OAuthCredentials> {
 	if (credentials.expires > Date.now()) return credentials;
 
 	try {
-		return await attemptClineTokenRefresh(credentials);
+		return await attemptClineTokenRefresh(credentials, signal);
 	} catch (firstErr) {
+		// Abort is cancellation, not failure: no retry, no warning.
+		if (signal?.aborted) throw firstErr;
 		logger.warn("Cline token refresh failed, retrying in 1 s", {
 			error: firstErr instanceof Error ? firstErr.message : String(firstErr),
 		});
 		await new Promise((resolve) => setTimeout(resolve, 1000));
 		try {
-			return await attemptClineTokenRefresh(credentials);
+			return await attemptClineTokenRefresh(credentials, signal);
 		} catch (secondErr) {
 			logger.warn("Cline token refresh failed after retry", {
 				error:
@@ -604,9 +621,9 @@ export async function loginClineNative(
  */
 export async function refreshClineCredential(
 	credential: OAuthCredential,
-	_signal?: AbortSignal,
+	signal?: AbortSignal,
 ): Promise<OAuthCredential> {
-	return { ...(await refreshClineToken(credential)), type: "oauth" };
+	return { ...(await refreshClineToken(credential, signal)), type: "oauth" };
 }
 
 // =============================================================================
