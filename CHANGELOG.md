@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **TokenRouter replies keep their code indentation** — the cleanup meant for MiniMax's inline `<think>` tags ran on every TokenRouter model and collapsed each run of spaces and tabs, which flattened code blocks, and a loose match on the word "thinking" moved ordinary prose into a thinking block. Only MiniMax replies that contain a `<think>` tag are now rewritten, and the visible text keeps its whitespace ([#740](https://github.com/apmantza/pi-free/issues/740)).
+
 ## [2.10.0] - 2026-12-14
 
 ### Added

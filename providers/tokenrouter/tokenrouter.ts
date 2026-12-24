@@ -92,33 +92,26 @@ interface ExtractedThinking {
 	thinking: string;
 }
 
-function collapseWhitespace(text: string): string {
-	return text
-		.replace(/\r\n/g, "\n")
-		.replace(/\n{3,}/g, "\n\n")
-		.replace(/[ \t]+/g, " ")
-		.trim();
-}
+const OPEN_TAG = "<think>";
+const CLOSE_TAG = "</think>";
 
-function extractTaggedBlocks(
-	text: string,
-	openTag: string,
-	closeTag: string,
-): ExtractedThinking {
+// Only literal tags count. Bare words such as " thinking" and " response"
+// cannot be told apart from prose, so text without a tag stays visible.
+function extractThinkBlocks(text: string): ExtractedThinking {
 	const thinkingParts: string[] = [];
 	const textParts: string[] = [];
 	let cursor = 0;
 
 	while (cursor < text.length) {
-		const openStart = text.indexOf(openTag, cursor);
+		const openStart = text.indexOf(OPEN_TAG, cursor);
 		if (openStart === -1) {
 			textParts.push(text.slice(cursor));
 			break;
 		}
 
 		textParts.push(text.slice(cursor, openStart));
-		const valueStart = openStart + openTag.length;
-		const closeStart = text.indexOf(closeTag, valueStart);
+		const valueStart = openStart + OPEN_TAG.length;
+		const closeStart = text.indexOf(CLOSE_TAG, valueStart);
 		if (closeStart === -1) {
 			// Unclosed think tag: treat remainder as thinking.
 			thinkingParts.push(text.slice(valueStart));
@@ -126,23 +119,14 @@ function extractTaggedBlocks(
 		}
 
 		thinkingParts.push(text.slice(valueStart, closeStart));
-		cursor = closeStart + closeTag.length;
+		cursor = closeStart + CLOSE_TAG.length;
 	}
 
-	return { text: textParts.join(""), thinking: thinkingParts.join("\n\n") };
-}
-
-function extractThinkBlocks(text: string): ExtractedThinking {
-	// Primary: real <think>…</think> tags. Fallback: the space-prefixed
-	// " thinking … response" variants some MiniMax upstreams emit when the
-	// angle brackets are stripped.
-	let result = extractTaggedBlocks(text, "<think>", "</think>");
-	if (!result.thinking) {
-		result = extractTaggedBlocks(text, " thinking", " response");
-	}
 	return {
-		text: collapseWhitespace(result.text),
-		thinking: collapseWhitespace(result.thinking),
+		// Drop only the blank lines a leading think block leaves behind; all
+		// other whitespace is the model's (code indentation, blank lines).
+		text: textParts.join("").replace(/^(?:[ \t]*\r?\n)+/, ""),
+		thinking: thinkingParts.join("\n\n").trim(),
 	};
 }
 
@@ -150,14 +134,20 @@ export function isTokenRouterMinimaxModel(modelId: string): boolean {
 	return modelId.toLowerCase().includes("minimax");
 }
 
-export function normalizeAssistantMessage(
+/** The message with inline think tags extracted, or undefined if it has none. */
+function extractInlineThinking(
 	message: AssistantMessage,
-): AssistantMessage {
+): AssistantMessage | undefined {
+	const hasTag = message.content.some(
+		(block) => block.type === "text" && block.text.includes(OPEN_TAG),
+	);
+	if (!hasTag) return undefined;
+
 	const newContent: AssistantMessage["content"] = [];
 	let extractedThinking = "";
 
 	for (const block of message.content) {
-		if (block.type !== "text") {
+		if (block.type !== "text" || !block.text.includes(OPEN_TAG)) {
 			newContent.push(block);
 			continue;
 		}
@@ -168,7 +158,7 @@ export function normalizeAssistantMessage(
 				? `${extractedThinking}\n\n${extracted.thinking}`
 				: extracted.thinking;
 		}
-		if (extracted.text) {
+		if (extracted.text.trim()) {
 			newContent.push({ ...block, text: extracted.text });
 		}
 	}
@@ -494,8 +484,10 @@ export default function tokenRouterProvider(pi: ExtensionAPI): Promise<void> {
 	// Extract MiniMax inline `<think> … </think>` tags into thinking blocks.
 	pi.on("message_end", (event, ctx) => {
 		if (ctx.model?.provider !== PROVIDER_TOKENROUTER) return;
+		if (!isTokenRouterMinimaxModel(ctx.model.id)) return;
 		if (event.message.role !== "assistant") return;
-		return { message: normalizeAssistantMessage(event.message) };
+		const message = extractInlineThinking(event.message);
+		return message && { message };
 	});
 
 	return Promise.resolve();
