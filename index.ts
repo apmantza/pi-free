@@ -64,6 +64,7 @@ import {
 } from "./lib/registry.ts";
 import { addOpenCodeFreeGateTools, registerGlobTool } from "./lib/glob-tool.ts";
 import { setupOpenCodeReadiness } from "./lib/opencode-readiness.ts";
+import { saveOrNotify } from "./lib/save-or-notify.ts";
 import {
 	isStaleContextError,
 	type NotifyCtxLike,
@@ -180,21 +181,11 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 		const next = !current;
 		// Save first (this also clears the per-provider choices, #510): views
 		// resolve those choices from disk, so switching without a save would
-		// apply half the toggle. This body runs detached, so a rejection has
-		// no other handler.
-		try {
-			await saveGlobalFreeOnly(next);
-		} catch (error) {
-			_logger.error("/toggle-free: free-only mode not saved", {
-				error: error instanceof Error ? error.message : String(error),
-			});
-			safeNotify(
-				ctx,
-				"Free-only mode not changed: the setting could not be saved (see ~/.pi/free.log)",
-				"error",
-			);
-			return;
-		}
+		// apply half the toggle.
+		const done = await saveOrNotify(ctx, "Free-only mode", () =>
+			saveGlobalFreeOnly(next),
+		);
+		if (!done) return;
 		applyGlobalFilter(next);
 		// Pi's built-in OpenRouter is not in the provider registry (it is
 		// Pi's provider, not a pi-free one); switch its filter-only view too.
@@ -276,11 +267,7 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 	async function setProviderVisibility(
 		args: string,
 		hidden: boolean,
-		ctx: {
-			ui: {
-				notify(message: string, type?: "info" | "warning" | "error"): void;
-			};
-		},
+		ctx: NotifyCtxLike,
 	): Promise<void> {
 		const providerId = args.trim().split(/\s+/u)[0] ?? "";
 		if (!providerId) {
@@ -301,7 +288,10 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			);
 			return;
 		}
-		await setProviderHidden(providerId, hidden);
+		const done = await saveOrNotify(ctx, `${providerId} visibility`, () =>
+			setProviderHidden(providerId, hidden),
+		);
+		if (!done) return;
 		// Re-apply the current view so the change is live: native providers
 		// re-run filterModels (which calls applyHidden) on invalidate.
 		applyGlobalFilter(getGlobalFreeOnly());

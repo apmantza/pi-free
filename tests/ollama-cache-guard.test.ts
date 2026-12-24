@@ -96,6 +96,13 @@ function refreshContext(): {
 	};
 }
 
+const noProbe = {
+	accessible: 0,
+	broken: [],
+	inconclusive: 0,
+	hidden: true,
+};
+
 describe("ollama cache poisoning guard (#607)", () => {
 	it("post-probe refresh retains cache and live list on a shrink", async () => {
 		const { saveProviderCache, loadProviderCache, PROVIDER_OLLAMA } =
@@ -142,11 +149,11 @@ describe("ollama cache poisoning guard (#607)", () => {
 
 		const { runOllamaProbe } = await import("../providers/ollama/ollama.ts");
 		const applyModels = vi.fn();
-		const notFound = await runOllamaProbe("test-key", seeded, applyModels, {
+		const { broken } = await runOllamaProbe("test-key", seeded, applyModels, {
 			useCache: false,
 		});
 
-		expect(notFound).toContain("bad-model");
+		expect(broken).toContain("bad-model");
 		// Pre-fix the 3-model re-fetch poisoned the cache and replaced
 		// the live list.
 		expect(loadProviderCache(PROVIDER_OLLAMA)?.length).toBe(60);
@@ -161,8 +168,8 @@ describe("ollama cache poisoning guard (#607)", () => {
 		const probe = () =>
 			runOllamaProbe("test-key", threeModels(), vi.fn(), { useCache: true });
 
-		expect(await probe()).toEqual([]);
-		expect(await probe()).toEqual([]);
+		expect((await probe()).inconclusive).toBe(3);
+		expect((await probe()).inconclusive).toBe(3);
 		expect(mockFetchWithTimeout).toHaveBeenCalledTimes(6);
 	});
 
@@ -177,7 +184,7 @@ describe("ollama cache poisoning guard (#607)", () => {
 		registerOllamaProvider(pi as never, {
 			fallbackModels: [],
 			fetchModels: async () => threeModels(),
-			probeModels: async () => [],
+			probeModels: async () => noProbe,
 		});
 		const provider = pi.registerProvider.mock.calls[0]![0] as {
 			refreshModels: (context: unknown) => Promise<void>;
@@ -199,7 +206,7 @@ describe("ollama cache poisoning guard (#607)", () => {
 		registerOllamaProvider(pi as never, {
 			fallbackModels: [],
 			fetchModels: async () => threeModels(),
-			probeModels: async () => [],
+			probeModels: async () => noProbe,
 		});
 		const registrationsBefore = pi.registerProvider.mock.calls.length;
 		const command = pi.registerCommand.mock.calls.find(
@@ -251,7 +258,7 @@ describe("ollama cache shrink against a stale entry (#690)", () => {
 		registerOllamaProvider(pi as never, {
 			fallbackModels: [],
 			fetchModels: async () => threeModels(),
-			probeModels: async () => [],
+			probeModels: async () => noProbe,
 		});
 		const provider = pi.registerProvider.mock.calls[0]![0] as {
 			refreshModels: (context: unknown) => Promise<void>;
@@ -273,7 +280,7 @@ describe("ollama cache shrink against a stale entry (#690)", () => {
 		registerOllamaProvider(pi as never, {
 			fallbackModels: [],
 			fetchModels: async () => threeModels(),
-			probeModels: async () => [],
+			probeModels: async () => noProbe,
 		});
 		const registrationsBefore = pi.registerProvider.mock.calls.length;
 		const command = pi.registerCommand.mock.calls.find(

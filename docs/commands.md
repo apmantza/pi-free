@@ -33,7 +33,7 @@ The command never prints error text, payloads, headers or credentials. See [the 
 
 ## Per-Provider Toggles
 
-Run `/toggle-{provider}` to switch between a provider's free/basic view and its full catalog. The preference is saved in `~/.pi/free.json`.
+Run `/toggle-{provider}` to switch between a provider's free/basic view and its full catalog. The preference is saved in `~/.pi/free.json`. If it cannot be saved, the command says so and the view stays as it was; the same holds for `/hide-provider`, `/show-provider` and `/toggle-auto-fallback`.
 
 To remove a provider from the model picker entirely, run `/hide-provider <provider-id>`; `/show-provider <provider-id>` restores it. Hiding writes a `provider-id/*` wildcard into `hidden_models`, so it composes with per-model hiding and takes effect immediately (the current free/all view is re-applied).
 
@@ -102,5 +102,7 @@ Probes test model availability. Automatic checks use a 24-hour probe cache; runn
 | `/probe-deepinfra` | DeepInfra | Test for 404 errors and auto-hide broken models. |
 | `/probe-sambanova` | SambaNova | Test for 404 errors and auto-hide broken models. |
 | `/probe-novita` | Novita AI | Test for 404 errors and auto-hide broken models. |
+
+Each command ends with a count of accessible, hidden and inconclusive models. It says all models are accessible only when every probe got a usable answer, and it says so when newly hidden models could not be saved.
 
 Probes never treat a transient network failure or a 5xx response as proof that a model is broken: the model stays visible and the next check probes it again. Probes also never unhide a model; to restore one hidden earlier, remove its entry from `hidden_models`.
