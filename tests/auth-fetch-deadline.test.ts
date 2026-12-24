@@ -21,6 +21,9 @@ vi.mock("../constants.ts", async (importOriginal) => ({
 	get CLINE_AUTH_REQUEST_TIMEOUT_MS() {
 		return timeouts.ms;
 	},
+	get CLINE_AUTH_REFRESH_TIMEOUT_MS() {
+		return timeouts.ms;
+	},
 }));
 vi.mock("../lib/open-browser.ts", () => ({ openBrowser: vi.fn() }));
 
@@ -147,6 +150,25 @@ describe.each([
 		const result = await outcome(flows[flow]!(controller.signal));
 		expect(result).toMatch(/aborted|cancelled/i);
 	});
+});
+
+// Recurrence: an 8 s limit discarded a slow answer whose refresh token the
+// server had already rotated, and the retry submitted the consumed token.
+it("submits a Cline refresh token once when the answer times out", async () => {
+	stallPath = "/api/v1/auth/refresh";
+	timeouts.ms = SHORT;
+	let submissions = 0;
+	onStall = () => submissions++;
+	const signal = new AbortController().signal;
+	expect(await outcome(flows["cline refresh"]!(signal))).toMatch(/timeout/i);
+	expect(submissions).toBe(1);
+});
+
+it("gives a Cline refresh as long as Pi does", async () => {
+	const real =
+		await vi.importActual<typeof import("../constants.ts")>("../constants.ts");
+	// Pi's DEFAULT_OAUTH_REFRESH_TIMEOUT_MS (pi-ai auth/resolve), not exported.
+	expect(real.CLINE_AUTH_REFRESH_TIMEOUT_MS).toBeGreaterThanOrEqual(15_000);
 });
 
 it("reports a cancelled Kilo request as Pi's own cancellation", async () => {

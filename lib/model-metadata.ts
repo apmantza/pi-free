@@ -17,6 +17,7 @@ import {
 const DEFAULT_CONTEXT_WINDOW = 128_000;
 const DEFAULT_MAX_TOKENS = 16_384;
 const MODELS_DEV_CACHE_TTL_MS = 5 * 60 * 1000;
+const MODELS_DEV_FAILURE_TTL_MS = 60_000;
 const MODELS_DEV_RETRIES = 3;
 const MODELS_DEV_RETRY_DELAY_MS = 250;
 const MODELS_DEV_PROVIDER_ALIASES: Record<string, string> = {
@@ -95,7 +96,9 @@ function getModelsDevCatalogCache(): CatalogCache {
 		indexes: new WeakMap(),
 	};
 	cache.promise = fetchModelsDevCatalog().catch((error) => {
-		if (catalogCache === cache) catalogCache = undefined;
+		// Remembered briefly, so providers refreshing one after another do not
+		// each wait out their own three attempts against a dead models.dev.
+		cache.expiresAt = Date.now() + MODELS_DEV_FAILURE_TTL_MS;
 		_logger.warn("Failed to load models.dev metadata", {
 			error: errorMessage(error),
 		});

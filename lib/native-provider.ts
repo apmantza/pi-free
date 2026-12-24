@@ -1007,13 +1007,18 @@ function finishSyncRound(outcome: "success" | "failure"): void {
  * | ------------------------------------------------ | ------------------- |
  * | complete, some provider fetched a catalog        | success (1h TTL)    |
  * | complete, none fetched and some failed           | failure (5 min)     |
- * | complete, none fetched, none failed (no keys)    | success (1h TTL)    |
+ * | complete, none fetched, none failed              | success (1h TTL)    |
  * | incomplete, attempts left                        | none; retry         |
  * | incomplete, attempts exhausted                   | failure (5 min)     |
  * | provider errors or a thrown refresh              | failure (5 min)     |
  * | superseded, stale ctx, no registry, none in scope | none; lease released |
  *
- * A mixed round is a success: one dead key or one gateway outage must not
+ * "Complete" needs every scoped provider to fetch, retain or fail. Pi skips
+ * the refresh of a provider whose auth does not resolve, so one provider
+ * without a key leaves the round incomplete: it runs all attempts and ends
+ * as a failure, whatever the others fetched.
+ *
+ * A mixed complete round is a success: one dead key or one gateway outage must not
  * make every process refetch every catalog each 5 minutes. With nothing
  * fetched, a failure means "offline" or "every key is bad", and both want
  * the short backoff. Failed providers are never retried inside the round

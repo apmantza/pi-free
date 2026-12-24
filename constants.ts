@@ -109,6 +109,11 @@ export const URL_KILO_TOS = "https://kilo.ai/terms";
 export const CLINE_AUTH_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 /** Per request to Cline's auth API; the login as a whole has the bound above. */
 export const CLINE_AUTH_REQUEST_TIMEOUT_MS: number = 8_000;
+/**
+ * Token refresh only: the limit Pi itself puts on a refresh. A shorter one
+ * discards an answer whose refresh token the server may already have rotated.
+ */
+export const CLINE_AUTH_REFRESH_TIMEOUT_MS: number = 15_000;
 
 // =============================================================================
 // Timeouts (milliseconds)

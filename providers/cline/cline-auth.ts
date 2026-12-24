@@ -30,6 +30,7 @@ import type {
 import { getClineApiKey } from "../../config.ts";
 import {
 	BASE_URL_CLINE,
+	CLINE_AUTH_REFRESH_TIMEOUT_MS,
 	CLINE_AUTH_REQUEST_TIMEOUT_MS,
 	CLINE_AUTH_TIMEOUT_MS,
 	CLINE_EXTENSION_VERSION,
@@ -493,7 +494,7 @@ async function attemptClineTokenRefresh(
 			},
 			signal,
 		),
-		CLINE_AUTH_REQUEST_TIMEOUT_MS,
+		CLINE_AUTH_REFRESH_TIMEOUT_MS,
 	);
 
 	if (!res.ok) {
@@ -529,6 +530,12 @@ export async function refreshClineToken(
 	} catch (firstErr) {
 		// Abort is cancellation, not failure: no retry, no warning.
 		if (signal?.aborted) throw firstErr;
+		// Outcome unknown: the server may have rotated the refresh token, and
+		// submitting a consumed one again can revoke the login.
+		if (firstErr instanceof Error && firstErr.name === "TimeoutError") {
+			logger.warn("Cline token refresh timed out, not resubmitting");
+			throw firstErr;
+		}
 		logger.warn("Cline token refresh failed, retrying in 1 s", {
 			error: firstErr instanceof Error ? firstErr.message : String(firstErr),
 		});
