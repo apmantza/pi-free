@@ -57,11 +57,14 @@ beforeEach(async () => {
 		await import("../lib/startup-timing.ts"));
 });
 
-afterEach(() => {
+afterEach(async () => {
+	// The logger opens ~/.pi/free.log asynchronously. Unflushed, it wrote into
+	// the home while rmSync deleted it and failed CI with ENOTEMPTY (#746).
+	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true });
+	rmSync(home, { recursive: true, force: true, maxRetries: 3 });
 });
 
 async function fireSessionStart(pi: ReturnType<typeof mockPi>, ctx: unknown) {

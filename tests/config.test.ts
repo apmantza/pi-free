@@ -701,7 +701,7 @@ describe("model view overrides", () => {
 		});
 	});
 
-	it("clearModelViewOverrides removes the map and every legacy key", async () => {
+	it("saveGlobalFreeOnly saves the flag and removes the map and every legacy key", async () => {
 		vi.stubEnv("HOME", "/tmp");
 		const fs = await import("node:fs");
 		const { __mockData, writeFileSync } = fs as any;
@@ -716,13 +716,13 @@ describe("model view overrides", () => {
 			}),
 		);
 
-		const { clearModelViewOverrides } = await import("../config.ts");
-		await clearModelViewOverrides();
+		const { saveGlobalFreeOnly } = await import("../config.ts");
+		await saveGlobalFreeOnly(false);
 
 		const lastCall =
 			writeFileSync.mock.calls[writeFileSync.mock.calls.length - 1];
 		const written = parseMockJson(lastCall[1]);
-		expect(written.free_only).toBe(true);
+		expect(written.free_only).toBe(false);
 		expect(written.nvidia_api_key).toBe("keep-me");
 		expect("model_view_overrides" in written).toBe(false);
 		expect("kilo_show_paid" in written).toBe(false);

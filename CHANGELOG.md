@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A gateway outage no longer hides a provider's free models** — the availability probe for DeepInfra, SambaNova, Novita and Routeway read any 5xx as "model broken" and wrote it to `hidden_models`, so one outage at session start hid every free model for good. A 5xx is now inconclusive: nothing is hidden or cached, and the next check probes again; a 404 still hides. The Ollama Cloud probe no longer caches a 5xx as "accessible" for 24 hours. Models already hidden by an outage stay hidden, because the entry looks the same as one you added: remove it from `hidden_models` in `~/.pi/free.json` ([#742](https://github.com/apmantza/pi-free/issues/742)).
+- **Only `/toggle-free` changes the saved free-only mode** — startup and `/hide-provider` or `/show-provider` also saved the running process's mode, which overwrote a `/toggle-free` made in another pi window and made a one-run `PI_FREE_ONLY` permanent. When the setting cannot be saved, `/toggle-free` now says so and leaves the mode unchanged, instead of reporting success or failing silently ([#743](https://github.com/apmantza/pi-free/issues/743)).
 - **TokenRouter replies keep their code indentation** — the cleanup meant for MiniMax's inline `<think>` tags ran on every TokenRouter model and collapsed each run of spaces and tabs, which flattened code blocks, and a loose match on the word "thinking" moved ordinary prose into a thinking block. Only MiniMax replies that contain a `<think>` tag are now rewritten, and the visible text keeps its whitespace ([#740](https://github.com/apmantza/pi-free/issues/740)).
 
 ## [2.10.0] - 2026-12-14

@@ -48,7 +48,7 @@ Some providers list models that are unavailable at request time. pi-free provide
 - native availability probes cover Ollama Cloud, Routeway, DeepInfra, SambaNova, and Novita;
 - probes use a 24-hour result cache for automatic checks, while explicit commands force a fresh check.
 
-Deterministically broken models are hidden in `~/.pi/free.json` using provider-scoped IDs. Transient network failures are not treated as proof that a model is broken.
+Deterministically broken models are hidden in `~/.pi/free.json` using provider-scoped IDs. Transient network failures and 5xx responses are not treated as proof that a model is broken; those models are probed again at the next check.
 
 See [Commands](commands.md#probe-commands) for the command list.
 

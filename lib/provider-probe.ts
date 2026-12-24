@@ -118,9 +118,10 @@ export function createOpenAIAvailabilityProbe(
 					},
 					10_000,
 				);
-				return response.status === 404 || response.status >= 500
-					? "broken"
-					: "ok";
+				// 5xx is the gateway failing, not proof the model is gone: a
+				// "broken" verdict here hides the model until the user unhides it.
+				if (response.status >= 500) return "unknown";
+				return response.status === 404 ? "broken" : "ok";
 			} catch {
 				return "unknown";
 			}
@@ -186,7 +187,9 @@ export function createProviderProbe(
 		await recordModelProbeResults(providerId, cacheableResults);
 
 		if (broken.length === 0) {
-			_logger.info(`[probe] ${providerId}: all models accessible`);
+			_logger.info(
+				`[probe] ${providerId}: no broken models (${cacheableResults.length} of ${probeCandidates.length} probes conclusive)`,
+			);
 			return [];
 		}
 
