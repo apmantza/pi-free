@@ -1159,6 +1159,13 @@ describe("recovery restore vs explicit user selection (#576)", () => {
 			.mockImplementationOnce(async () => true)
 			.mockImplementationOnce(async () => {
 				await restoreGate;
+				// Pi emits model_select for the restore's own landing too.
+				await emit(
+					pi,
+					"model_select",
+					{},
+					buildMockCtx({ provider: "kilo", id: "gpt-4o" }),
+				);
 				return true;
 			})
 			.mockImplementation(async () => true);
@@ -1185,6 +1192,33 @@ describe("recovery restore vs explicit user selection (#576)", () => {
 			provider: "sambanova",
 			id: "llama-3.1-8b",
 		});
+	});
+
+	it("treats a pick of a candidate Pi rejected as a user pick", async () => {
+		// Recurrence: a rejected setModel emits no model_select, so its tag
+		// must not outlive the call. Otherwise the user's later pick of that
+		// model reads as our own switch and recovery restores the older pick.
+		autoRestoreConfig();
+		const pi = buildMockPi({ provider: "kilo", id: "gpt-4o" });
+		register(pi);
+		const user = { provider: "kilo", id: "claude-sonnet" };
+
+		pi.setModel.mockImplementationOnce(async () => false);
+		await failOn(pi, "kilo", "gpt-4o");
+		await emit(pi, "model_select", {}, buildMockCtx(user));
+
+		pi.setModel.mockImplementation(
+			async (model: { provider: string; id: string }) => {
+				await emit(pi, "model_select", {}, buildMockCtx(model));
+				return true;
+			},
+		);
+		await failOn(pi, user.provider, user.id);
+		const landed = lastSetModel(pi);
+		expect(landed.provider).toBe("sambanova");
+		await cleanOn(pi, landed.provider, landed.id);
+		await flushAsyncWork();
+		expect(lastSetModel(pi)).toMatchObject(user);
 	});
 
 	it("restores cleanly with no intervening action (no spurious repair)", async () => {
