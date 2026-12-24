@@ -153,6 +153,19 @@ describe("ollama cache poisoning guard (#607)", () => {
 		expect(applyModels).not.toHaveBeenCalled();
 	});
 
+	it("a 5xx probe is not cached as a verdict, so the next auto-probe retries it", async () => {
+		// Recurrence: an outage answered every probe with 5xx, which was
+		// cached as "ok" for 24h, so a 403 model stayed listed and unprobed.
+		const { runOllamaProbe } = await import("../providers/ollama/ollama.ts");
+		mockFetchWithTimeout.mockResolvedValue({ status: 503 });
+		const probe = () =>
+			runOllamaProbe("test-key", threeModels(), vi.fn(), { useCache: true });
+
+		expect(await probe()).toEqual([]);
+		expect(await probe()).toEqual([]);
+		expect(mockFetchWithTimeout).toHaveBeenCalledTimes(6);
+	});
+
 	it("native refresh retains the cache on a transient shrink", async () => {
 		const { saveProviderCache, loadProviderCache, PROVIDER_OLLAMA } =
 			await loadCacheHarness();

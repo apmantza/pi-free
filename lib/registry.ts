@@ -6,7 +6,7 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { getFreeOnly, getModelViewOverride, saveConfig } from "../config.ts";
+import { getFreeOnly, getModelViewOverride } from "../config.ts";
 import { createLogger } from "./logger.ts";
 
 const _logger = createLogger("pi-free");
@@ -271,9 +271,13 @@ function applyFilterToProvider(providerId: string, entry: ProviderEntry): void {
 	}
 }
 
+/**
+ * Set this process's global view and re-apply it to every provider. Never
+ * writes config: the in-memory flag may come from PI_FREE_ONLY or predate
+ * another process's toggle. Only /toggle-free persists it (saveGlobalFreeOnly).
+ */
 export function applyGlobalFilter(freeOnly: boolean): void {
 	globalFreeOnly = freeOnly;
-	void saveConfig({ free_only: freeOnly });
 
 	for (const [providerId, entry] of providerRegistry) {
 		try {

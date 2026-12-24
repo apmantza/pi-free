@@ -285,10 +285,11 @@ type HttpCall = {
 /**
  * Stub the network boundary: a Routeway-shaped catalog and chat probe.
  * `net.online = false` fails the catalog, so only Pi's store can answer.
+ * `net.chatStatus` is what the chat probe gets.
  */
-function stubRoutewayHttp(): { calls: HttpCall[]; net: { online: boolean } } {
+function stubRoutewayHttp() {
 	const calls: HttpCall[] = [];
-	const net = { online: true };
+	const net = { online: true, chatStatus: 200 };
 	vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {
 		const url = String(input instanceof Request ? input.url : input);
 		const headers = new Headers(init?.headers);
@@ -323,7 +324,7 @@ function stubRoutewayHttp(): { calls: HttpCall[]; net: { online: boolean } } {
 			});
 		}
 		if (url === "https://api.routeway.ai/v1/chat/completions") {
-			return Response.json({ choices: [] });
+			return Response.json({ choices: [] }, { status: net.chatStatus });
 		}
 		return new Response("unavailable", { status: 503 });
 	});
@@ -372,6 +373,43 @@ it("routeway's session-start auto-probe checks the free models fetched or restor
 	expect({ fetched, restored: probesOf(calls) }).toEqual({
 		fetched: ["free-a Bearer env-key"],
 		restored: ["free-a Bearer env-key"],
+	});
+});
+
+it("a gateway outage during the auto-probe hides nothing and is probed again; a 404 still hides", async () => {
+	// Recurrence: createOpenAIAvailabilityProbe read any 5xx as "broken", so
+	// one outage at session start wrote every free model to hidden_models,
+	// which nothing restores.
+	const agentDir = pinHome();
+	vi.stubEnv("ROUTEWAY_API_KEY", "env-key");
+	const { calls, net } = stubRoutewayHttp();
+	const hiddenAfterSession = async (chatStatus: number) => {
+		net.chatStatus = chatStatus;
+		calls.length = 0;
+		vi.resetModules();
+		const { default: routeway } =
+			await import("../providers/routeway/routeway.ts");
+		const { getStartupSummary } = await import("../lib/startup-timing.ts");
+		const runtime = await boot(agentDir, routeway);
+		await runtime.refresh({ allowNetwork: true, providers: ["routeway"] });
+		await vi.waitFor(() =>
+			expect(
+				getStartupSummary().detachedSessionWork.map((task) => task.label),
+			).toContain("routeway-auto-probe-detached"),
+		);
+		const config = JSON.parse(
+			readFileSync(resolve(home as string, ".pi/free.json"), "utf8"),
+		) as { hidden_models?: string[] };
+		return { probes: probesOf(calls).length, hidden: config.hidden_models };
+	};
+
+	const outage = await hiddenAfterSession(503);
+	const nextSession = await hiddenAfterSession(500);
+	const gone = await hiddenAfterSession(404);
+	expect({ outage, nextSession, gone }).toEqual({
+		outage: { probes: 1, hidden: [] },
+		nextSession: { probes: 1, hidden: [] },
+		gone: { probes: 1, hidden: ["routeway/free-a"] },
 	});
 });
 

@@ -24,8 +24,8 @@ import {
 } from "./lib/startup-timing.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-	clearModelViewOverrides,
 	isProviderHidden,
+	saveGlobalFreeOnly,
 	setProviderHidden,
 } from "./config.ts";
 import { setupBuiltInProviderToggles } from "./lib/built-in-toggle.ts";
@@ -178,10 +178,23 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 	): Promise<void> {
 		const current = getGlobalFreeOnly();
 		const next = !current;
-		// Clear per-provider choices first so every provider follows
-		// the new global default — a stale explicit choice must not keep
-		// fighting the global flag on every new session (#510).
-		await clearModelViewOverrides();
+		// Save first (this also clears the per-provider choices, #510): views
+		// resolve those choices from disk, so switching without a save would
+		// apply half the toggle. This body runs detached, so a rejection has
+		// no other handler.
+		try {
+			await saveGlobalFreeOnly(next);
+		} catch (error) {
+			_logger.error("/toggle-free: free-only mode not saved", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+			safeNotify(
+				ctx,
+				"Free-only mode not changed: the setting could not be saved (see ~/.pi/free.log)",
+				"error",
+			);
+			return;
+		}
 		applyGlobalFilter(next);
 		// Pi's built-in OpenRouter is not in the provider registry (it is
 		// Pi's provider, not a pi-free one); switch its filter-only view too.

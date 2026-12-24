@@ -98,9 +98,9 @@ Probes test model availability. Automatic checks use a 24-hour probe cache; runn
 | Command | Provider | What it does |
 | --- | --- | --- |
 | `/probe-ollama` | Ollama Cloud | Test for 403 access-denied models and auto-hide them. |
-| `/probe-routeway` | Routeway | Test for 5xx/404 errors and auto-hide broken models. |
-| `/probe-deepinfra` | DeepInfra | Test for 404/5xx errors and auto-hide broken models. |
-| `/probe-sambanova` | SambaNova | Test for 404/5xx errors and auto-hide broken models. |
-| `/probe-novita` | Novita AI | Test for 404/5xx errors and auto-hide broken models. |
+| `/probe-routeway` | Routeway | Test for 404 errors and auto-hide broken models. |
+| `/probe-deepinfra` | DeepInfra | Test for 404 errors and auto-hide broken models. |
+| `/probe-sambanova` | SambaNova | Test for 404 errors and auto-hide broken models. |
+| `/probe-novita` | Novita AI | Test for 404 errors and auto-hide broken models. |
 
-Probes never treat a transient network failure as proof that a model is broken.
+Probes never treat a transient network failure or a 5xx response as proof that a model is broken: the model stays visible and the next check probes it again. Probes also never unhide a model; to restore one hidden earlier, remove its entry from `hidden_models`.

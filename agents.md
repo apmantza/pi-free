@@ -142,7 +142,7 @@ Adaptive Route A/B detection in `lib/registry.ts`: if ANY model has cost > 0, fr
 One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choice wins, else the global `free_only` default**. No force flags, no preservation branches.
 
 - Explicit choices live in the sparse `model_view_overrides` map (written only by `/toggle-<id>`; absent = follow global). Legacy `{id}_show_paid: true` counts as explicit-"all"; template-materialized `false` keys never count (defect shape 5).
-- `/toggle-free` flips the global flag **and clears all per-provider choices**.
+- `/toggle-free` flips the global flag **and clears all per-provider choices** in one write (`saveGlobalFreeOnly`), and is the only writer of `free_only`: `applyGlobalFilter` never writes config, because the in-memory flag may come from `PI_FREE_ONLY` or predate another process's toggle.
 - Commands flip the *effective* view and persist it; captures/filters resolve live at call time, never frozen (defect shape 2).
 - Strict free views: zero free models = *empty* view (provider hides), never the paid catalog.
 - `lib/toggle-state.ts` provides the generic `createToggleState<T>()` machine; production paths persist through the overrides map.
@@ -284,7 +284,7 @@ Screen against these BEFORE writing code — each one cost a real incident:
 | `/toggle-{provider}` | Per-provider | Flip free↔all view |
 | `/toggle-ollama-cloud` | Ollama Cloud | Flip native free/all catalog view |
 | `/toggle-openrouter` | Pi's OpenRouter | Filter-only free view of Pi's catalog ↔ Pi's untouched provider |
-| `/probe-{deepinfra,novita,ollama,routeway,sambanova}` | Provider | Test all models, auto-hide broken (ollama: 403s) |
+| `/probe-{deepinfra,novita,ollama,routeway,sambanova}` | Provider | Test all models, auto-hide broken (404; ollama: 403). 5xx and network errors are inconclusive: not hidden, not cached |
 | `/login {kilo,cline}` | Kilo/Cline | Start OAuth flow |
 | `/logout {kilo,cline}` | Kilo/Cline | Clear OAuth credentials |
 

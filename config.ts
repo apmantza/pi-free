@@ -96,7 +96,7 @@ const _logger = createLogger("config");
 /**
  * Write-patch for free.json. Unlike Partial, members explicitly accept
  * undefined: assigning undefined ERASES the key (saveConfig's
- * JSON.stringify drop removes it). This is clearModelViewOverrides'
+ * JSON.stringify drop removes it). This is saveGlobalFreeOnly's
  * mechanism — never widen a presence-sensitive READ type to match;
  * omit the key instead.
  */
@@ -686,19 +686,26 @@ export async function setModelViewOverride(
 }
 
 /**
- * Delete every per-provider view choice — the sparse map plus all legacy
- * `{id}_show_paid` keys — so every provider follows the global free-only
- * default again. Used by /toggle-free: without this, a stale explicit
- * choice keeps fighting the global flag on every new session (#510).
+ * Persist /toggle-free's choice: `free_only`, and in the same write delete
+ * every per-provider view choice — the sparse map plus all legacy
+ * `{id}_show_paid` keys — so every provider follows the new global default.
+ * Without the delete, a stale explicit choice keeps fighting the global flag
+ * on every new session (#510).
  * JSON.stringify drops undefined values, so the merged write removes the
  * keys from free.json; the mtime bump invalidates the memoized parse.
+ * Rejects when nothing was saved.
  */
-export async function clearModelViewOverrides(): Promise<void> {
-	const cleared: ConfigPatch = { model_view_overrides: undefined };
+export async function saveGlobalFreeOnly(freeOnly: boolean): Promise<void> {
+	const cleared: ConfigPatch = {
+		free_only: freeOnly,
+		model_view_overrides: undefined,
+	};
 	for (const meta of PROVIDER_META_BY_ID.values()) {
 		cleared[meta.showPaidKey] = undefined;
 	}
-	await saveConfig(cleared);
+	if (!(await saveConfig(cleared))) {
+		throw new Error(`Could not write ${CONFIG_PATH}`);
+	}
 }
 
 // =============================================================================
@@ -1123,7 +1130,11 @@ export async function setProviderHidden(
 	return hidden;
 }
 
-export async function saveConfig(updates: ConfigPatch): Promise<void> {
+/**
+ * Merge `updates` into free.json under the cross-process lock. Resolves false
+ * when the write failed (logged here); rejects when the lock was not acquired.
+ */
+export async function saveConfig(updates: ConfigPatch): Promise<boolean> {
 	return withFileLock(CONFIG_PATH, () => {
 		try {
 			// Read the raw file content — never use loadConfigFile() here because
@@ -1138,7 +1149,7 @@ export async function saveConfig(updates: ConfigPatch): Promise<void> {
 					path: CONFIG_PATH,
 					keys: Object.keys(updates),
 				});
-				return;
+				return true;
 			}
 
 			let base: PiFreeConfig;
@@ -1165,11 +1176,13 @@ export async function saveConfig(updates: ConfigPatch): Promise<void> {
 				path: CONFIG_PATH,
 				keys: Object.keys(updates),
 			});
+			return true;
 		} catch (err) {
 			_logger.error("Failed to save config", {
 				path: CONFIG_PATH,
 				error: err instanceof Error ? err.message : String(err),
 			});
+			return false;
 		}
 	});
 }
