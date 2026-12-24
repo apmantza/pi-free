@@ -34,9 +34,9 @@ interface TelemetryEntry {
 	 * True when this row was paired with a `startModelCall` for the same
 	 * provider request. An unpaired row is an observation (usage arrived with
 	 * no measured call), so it must not be counted as a measured success or
-	 * failure (#729).
+	 * failure (#729). Absent on rows persisted before the field existed.
 	 */
-	paired: boolean;
+	paired?: boolean;
 	promptTokens: number;
 	completionTokens: number;
 	totalTokens: number;
@@ -215,7 +215,9 @@ function deriveModelTelemetry(entries: TelemetryEntry[]): ModelTelemetry {
 		totalCost += e.cost;
 		// An unpaired row never measured a call: its latency is a placeholder
 		// and its success verdict is not a provider verdict (#729).
-		if (!e.paired) continue;
+		// Rows persisted before `paired` existed carry no flag; back then a
+		// measured call is exactly one with a non-zero latency.
+		if (!(e.paired ?? e.latencyMs > 0)) continue;
 		pairedCalls++;
 		totalLatencyMs += e.latencyMs;
 		if (e.success) {

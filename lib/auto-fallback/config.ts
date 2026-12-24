@@ -167,6 +167,13 @@ function logDefaultsOnce(_config: AutoFallbackConfig): void {
 
 export function getAutoFallbackConfig(): AutoFallbackConfig {
 	const cfg = loadConfigFile();
+	const autoContinueMax = Math.floor(
+		envNumber(
+			"AUTO_FALLBACK_AUTO_CONTINUE_MAX",
+			cfg.auto_fallback_auto_continue_max,
+			DEFAULTS.autoContinueMax,
+		),
+	);
 	const result: AutoFallbackConfig = {
 		enabled: envBool("AUTO_FALLBACK", cfg.auto_fallback, DEFAULTS.enabled),
 		scope: parseScope(
@@ -196,11 +203,9 @@ export function getAutoFallbackConfig(): AutoFallbackConfig {
 			cfg.auto_fallback_auto_continue,
 			DEFAULTS.autoContinue,
 		),
-		autoContinueMax: envNumber(
-			"AUTO_FALLBACK_AUTO_CONTINUE_MAX",
-			cfg.auto_fallback_auto_continue_max,
-			DEFAULTS.autoContinueMax,
-		),
+		autoContinueMax: Number.isSafeInteger(autoContinueMax)
+			? autoContinueMax
+			: DEFAULTS.autoContinueMax,
 		stallTimeoutMs: envNonNegativeNumber(
 			"AUTO_FALLBACK_STALL_TIMEOUT_MS",
 			cfg.auto_fallback_stall_timeout_ms,

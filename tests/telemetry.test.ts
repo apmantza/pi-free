@@ -152,6 +152,51 @@ describe("telemetry", () => {
 		expect(t?.totalTokens).toBe(10);
 	});
 
+	it("keeps measured history from files written before `paired` existed", async () => {
+		// #739: treating a missing flag as unpaired would zero every existing
+		// user's call counts and success rate on the first write after upgrade.
+		const legacy = (latencyMs: number, success: boolean) => ({
+			timestamp: 1,
+			provider: "legacy",
+			model: "m",
+			success,
+			latencyMs,
+			promptTokens: 1,
+			completionTokens: 1,
+			totalTokens: 2,
+			tokensPerSecond: 0,
+			cost: 0,
+		});
+		mkdirSync(join(tempDir, ".pi"), { recursive: true });
+		writeFileSync(
+			telemetryFile(),
+			JSON.stringify({
+				models: {
+					"legacy/m": { recentCalls: [legacy(100, true), legacy(0, false)] },
+				},
+				lastUpdated: 1,
+			}),
+		);
+		const { startModelCall, recordModelCall, getModelTelemetry } =
+			await import("../lib/telemetry.ts");
+		await recordModelCall(
+			startModelCall("legacy", "m"),
+			"legacy",
+			"m",
+			{ input: 1, output: 1, totalTokens: 2 },
+			0,
+			{ success: true },
+		);
+		const t = getModelTelemetry("legacy", "m");
+		expect(t?.recentCalls.length).toBe(3);
+		expect(t).toMatchObject({
+			totalCalls: 2,
+			successCalls: 2,
+			errorCalls: 0,
+			unpairedCalls: 1,
+		});
+	});
+
 	it("counts a paired call as measured", async () => {
 		const { startModelCall, recordModelCall, getModelTelemetry } =
 			await import("../lib/telemetry.ts");

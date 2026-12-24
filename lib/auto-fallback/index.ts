@@ -6,19 +6,12 @@
  *
  *   - `after_provider_response` — refresh `fallbackState` with the latest
  *     HTTP status per key. Used by the abort heuristic (Q23 = B).
- *   - `message_end` — when the assistant message has stopReason
- *     "error"/"aborted", update the blacklist with the failure class.
- *     Fast path: blacklist is updated even when Pi will retry, so a
- *     second attempt with the same broken model does not happen needlessly.
- *   - `agent_end` — PRIMARY trigger. When `willRetry === false` AND the
- *     last assistant message was a recoverable failure, run the selector
- *     and `pi.setModel()` to the next candidate. Per Q30 = B this is the
- *     only point at which we actually switch models; everything else is
- *     bookkeeping.
- *   - `agent_settled` — recovery: if the previous switch landed on a
- *     model that subsequently succeeded, clear its blacklist entry and
- *     (per restoreMode) optionally switch back to the user's pre-fallback
- *     model.
+ *   - `message_end` — observe the latest assistant result without striking.
+ *   - `agent_before_settle` — after Pi exhausts retries and compaction,
+ *     switch once per recoverable failure and optionally request a native
+ *     continuation on the new model.
+ *   - `agent_settled` — clean-run recovery; on legacy hosts that lack the
+ *     actionable boundary, also handle failures and replay the last prompt.
  *   - `model_select` — clear the pre-fallback marker if the user has
  *     manually picked another model (so we don't try to "restore" over
  *     their explicit choice).
@@ -27,10 +20,8 @@
  * is OFF. Per Q25 = C, the blacklist is preserved across toggle changes
  * so toggling back on immediately benefits from the existing state.
  *
- * Per Q7 = A and AGENTS.md convention: extension code cannot interrupt
- * an in-flight run. `pi.setModel()` always rewrites the global default
- * (issue #1248, not_planned); we accept the stickiness and document it
- * in the README + the `/pi-free-health` status line.
+ * A fallback selects the session's active model via `pi.setModel()`;
+ * the failed response stays in the transcript.
  */
 
 import type {
@@ -164,14 +155,14 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 	/**
 	 * The most recent ASSISTANT message observed on `message_end`, kept
-	 * until the next `agent_settled`. `agent_settled` carries no payload,
-	 * so the settled-time decisions (recovery / strike / switch) read the
-	 * run's final assistant message from this observer instead. Storing —
-	 * not classifying — here keeps strike accounting in exactly one place
-	 * (the settled handler) so one failed request is one strike no matter
-	 * how many times Pi's internal retries re-emit message events.
+	 * until the actionable failure boundary or terminal recovery consumes
+	 * it. Internal retries can replace it but never count as strikes.
 	 */
 	let lastAssistantMessage: AssistantMessageLike | null = null;
+	let deferredSwitch: {
+		failure: AssistantMessageLike;
+		modelKey: string;
+	} | null = null;
 
 	/** Minimal assistant-message shape the settled-time logic needs. */
 	interface AssistantMessageLike {
@@ -180,19 +171,16 @@ export function createAutoFallback(): AutoFallbackHandle {
 		model?: string;
 		stopReason?: string;
 		errorMessage?: string;
+		timestamp?: number;
 	}
 
-	// Auto-continue: capture the user's most recent prompt so that after a
-	// successful fallback switch we can re-issue it on the new model without
-	// the user having to manually re-send. Pi has no turn-replay hook (issue
-	// #1248, not_planned), so this is the only way to keep a failed turn's
-	// intent moving forward.
+	// Only the legacy path needs the prompt payload. Native continuation
+	// already has the original request, images and tool results in context.
 	interface CapturedPrompt {
 		text: string;
 		images?: unknown[];
 	}
 	let lastUserPrompt: CapturedPrompt | null = null;
-	let pendingAutoContinue: { failureKey: string } | null = null;
 	let autoContinueBudget = 0;
 	let budgetInitialized = false;
 
@@ -254,7 +242,6 @@ export function createAutoFallback(): AutoFallbackHandle {
 	async function performSwitch(
 		ctx: ExtensionContext,
 		failureReason: string,
-		failureKey: string,
 	): Promise<{ switched: boolean; reason: string }> {
 		if (!pi) return { switched: false, reason: "pi-not-registered" };
 		const current = ctx.model;
@@ -265,7 +252,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 			return { switched: false, reason: "no-current-model-identity" };
 		}
 
-		// NO strike here — the settled handler already recorded the ONE
+		// NO strike here — the failure handler already recorded the ONE
 		// strike for this failure against the assistant message's own
 		// provider/model (the correct key even if the user manually
 		// switched models mid-run). Striking again here double-counted
@@ -402,9 +389,6 @@ export function createAutoFallback(): AutoFallbackHandle {
 				`${modelKey(provider, modelId)} → ${modelKey(cand.provider, cand.modelId)} (${failureReason})`,
 			);
 
-			// Mark for auto-continue: agent_settled will replay the captured
-			// prompt on the new model so the user doesn't have to re-send.
-			pendingAutoContinue = { failureKey };
 			return { switched: true, reason: failureReason };
 		}
 
@@ -591,10 +575,8 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 	/**
 	 * Re-issue the captured user prompt on the now-active model. Called from
-	 * `agent_settled` after a successful fallback switch. Pi has no turn-
-	 * replay hook, so this is the only way to keep the conversation moving
-	 * without the user manually re-sending. `expandPromptTemplates` is
-	 * disabled to avoid surprising template expansion on a replay.
+	 * `agent_settled` on legacy hosts after a successful fallback switch.
+	 * Disable `expandPromptTemplates` to avoid expanding the prompt twice.
 	 */
 	function safeSendUserMessage(content: string | unknown[]): void {
 		if (!pi) return;
@@ -629,6 +611,57 @@ export function createAutoFallback(): AutoFallbackHandle {
 		}
 	}
 
+	async function switchAfterFailure(
+		ctx: ExtensionContext,
+		lastAssistant: AssistantMessageLike | null,
+		stalled = false,
+	): Promise<boolean> {
+		if (!lastAssistant || !isAutoFallbackLive() || !ctx.model) return false;
+		const failure = classifySettledFailure(
+			lastAssistant,
+			ctx.model.provider,
+			ctx.model.id,
+			(provider, modelId) => fallbackState.getLastStatus(provider, modelId),
+			{ stalled },
+		);
+		if (!failure) return false;
+		blacklist.recordFailure(failure.key, failure.reason);
+		return (await performSwitch(ctx, failure.reason)).switched;
+	}
+
+	function takeContinuationBudget(): boolean {
+		const cfg = getAutoFallbackConfig();
+		if (!budgetInitialized) {
+			autoContinueBudget = cfg.autoContinueMax;
+			budgetInitialized = true;
+		}
+		if (!cfg.enabled || !cfg.autoContinue || autoContinueBudget <= 0)
+			return false;
+		autoContinueBudget--;
+		_logger.info(
+			`auto-fallback: requesting auto-continuation (budget remaining: ${autoContinueBudget})`,
+		);
+		return true;
+	}
+
+	async function atFallbackBoundary<T>(
+		work: () => Promise<T>,
+	): Promise<T | undefined> {
+		try {
+			return await withRunId(work);
+		} catch (error) {
+			// A replaced/reloaded session invalidates this decision (#509).
+			if (!isStaleContextError(error)) throw error;
+			_logger.info(
+				"auto-fallback: session changed mid-settle; dropping fallback work",
+				{
+					error: error instanceof Error ? error.message : String(error),
+				},
+			);
+			return undefined;
+		}
+	}
+
 	return {
 		register(extensionPi: ExtensionAPI) {
 			pi = extensionPi;
@@ -641,9 +674,9 @@ export function createAutoFallback(): AutoFallbackHandle {
 			});
 
 			extensionPi.on("session_start", () => {
-				pendingAutoContinue = null;
 				lastUserPrompt = null;
 				lastAssistantMessage = null;
+				deferredSwitch = null;
 				budgetInitialized = false;
 				// A newer cycle owns reconciliation from here; an orphaned
 				// landing reconciles nothing (#576).
@@ -655,6 +688,8 @@ export function createAutoFallback(): AutoFallbackHandle {
 				lastSeenCtx = ctx;
 				// A new run starts clean: a previous trip belongs to the old run.
 				stallWatchdog.reset();
+				// Queued work started another run, superseding the old failure.
+				deferredSwitch = null;
 			});
 
 			// Watch only the provider stream (#728): arm before the request,
@@ -675,11 +710,8 @@ export function createAutoFallback(): AutoFallbackHandle {
 			// the new model after an auto-fallback switch (see safeSendUserMessage).
 			extensionPi.on("before_agent_start", (event, ctx) => {
 				lastSeenCtx = ctx;
-				// A genuine user prompt supersedes any armed replay: if the
-				// user typed something between our switch and the next
-				// settle, replaying the old prompt would duplicate a turn
-				// they already handled themselves.
-				pendingAutoContinue = null;
+				// A new run supersedes a legacy replay still awaiting a switch.
+				lastUserPrompt = null;
 				const e = event as { prompt?: string; images?: unknown[] };
 				if (e && typeof e.prompt === "string") {
 					// CapturedPrompt stays Pi-compatible (no undefined
@@ -695,10 +727,8 @@ export function createAutoFallback(): AutoFallbackHandle {
 				const provider = ctx.model?.provider;
 				const modelId = ctx.model?.id;
 				if (!provider || !modelId) return;
-				// Observation only. Strikes are recorded in ONE place — the
-				// agent_settled handler — so a single failed request (which
-				// Pi's internal retries can re-emit here several times)
-				// counts as ONE strike, not three-plus.
+				// Observation only. Pi can emit several attempts before one
+				// fallback decision; only that decision can record a strike.
 				fallbackState.recordResponse(provider, modelId, event.status);
 			});
 
@@ -721,146 +751,143 @@ export function createAutoFallback(): AutoFallbackHandle {
 				lastAssistantMessage = msg;
 			});
 
-			// agent_end fires BEFORE Pi enriches willRetry (enrichment is for
-			// SDK listeners only — agent-session.js emits
-			// `{ ...event, willRetry }` to `this._emit` AFTER
-			// `_emitExtensionEvent`), and its extension payload is just
-			// `{ type, messages }` with no turnIndex. It also fires while
-			// retry/compaction/continuation may still be pending. The
-			// AgentSettledEvent contract is the reliable trigger:
-			// "Fired after an agent run has fully settled and no automatic
-			// retry, compaction, or queued continuation will run."
-			//
-			// This single handler owns ALL decisions (recovery, strikes,
-			// switching, auto-continue) so each settled run is processed
-			// exactly once, in order.
-			// One run tag per settle: clean runs emit no lines (no noise),
-			// failure runs correlate classify → strike → switch → replay.
-			extensionPi.on("agent_settled", async (_event, ctx) => {
-				try {
-					await withRunId(() => handleAgentSettled(ctx));
-				} catch (error) {
-					// Pi surfaces handler throws as a user-visible Extension
-					// error for the current turn. A stale ctx just means the
-					// session was replaced/reloaded mid-settle (#509) — the
-					// fallback work belongs to the dead session, so drop it
-					// quietly instead of alarming the user.
-					if (isStaleContextError(error)) {
-						_logger.info(
-							"auto-fallback: session changed mid-settle; dropping fallback work",
-							{
-								error: error instanceof Error ? error.message : String(error),
-							},
-						);
+			// Pi registers arbitrary event names; older hosts simply never emit
+			// this hook. Consume failures here before awaiting anything so the
+			// subsequent notification only sees a deliberately deferred switch.
+			extensionPi.on("agent_before_settle", (event, ctx) =>
+				atFallbackBoundary(async () => {
+					lastSeenCtx = ctx;
+					const lastAssistant = lastAssistantMessage;
+					// Pi skips this hook if Escape requested a run abort before
+					// settlement. Here, "aborted" describes the assistant message,
+					// not the run's cancellation state.
+					if (
+						lastAssistant?.stopReason !== "error" &&
+						lastAssistant?.stopReason !== "aborted"
+					)
+						return;
+					lastAssistantMessage = null;
+					if (event.outcome === "completed" || event.continue) return;
+					if (
+						event.context.pendingMessages.length > 0 ||
+						ctx.hasPendingMessages()
+					) {
+						// Pending context may flush without requesting a turn. In
+						// that case switch at settlement, but never replay there.
+						const model = ctx.model;
+						if (model)
+							deferredSwitch = {
+								failure: lastAssistant,
+								modelKey: modelKey(model.provider, model.id),
+							};
 						return;
 					}
-					throw error;
-				}
-			});
-
-			/**
-			 * Settled-run orchestration: recovery, strike, switch, auto-continue.
-			 * Extracted so the `agent_settled` registration above can guard the
-			 * whole decision chain against Pi's stale-context throws (#509).
-			 */
-			async function handleAgentSettled(ctx: ExtensionContext): Promise<void> {
-				lastSeenCtx = ctx;
-				if (!isAutoFallbackLive()) return;
-				if (!ctx.model) return;
-
-				// `agent_settled` carries no payload; the run's final
-				// assistant message arrives via the message_end observer
-				// above. Null means the run produced no assistant message
-				// at all — nothing to classify either way.
-				const lastAssistant = lastAssistantMessage;
-				lastAssistantMessage = null;
-				// Read the trip before resetting: it identifies THIS run, and the
-				// next run must start clean.
-				const stalled = stallWatchdog.tripped();
-				stallWatchdog.reset();
-
-				// --- Recovery: only a run that finished CLEANLY un-bans
-				// --- the model it landed on and refills the budget.
-				const runClean =
-					lastAssistant != null &&
-					lastAssistant.stopReason !== "error" &&
-					lastAssistant.stopReason !== "aborted";
-				if (runClean) {
-					autoContinueBudget = getAutoFallbackConfig().autoContinueMax;
-					budgetInitialized = true;
-					const key = modelKey(ctx.model.provider, ctx.model.id);
-					const entry = [...history].reverse().find((h) => h.toKey === key);
-					if (entry && !entry.recovered) {
-						entry.recovered = true;
-						// Un-ban the model that FAILED (the history entry's
-						// fromKey — the only key with strikes). Clearing the
-						// landing key would be a no-op: it was never struck,
-						// which left the failed model banned forever.
-						blacklist.clear(entry.fromKey);
-						getNotifier().clearStatus();
-						maybeRestorePreFallback(ctx);
+					// Pi awaits model_select handlers and offers no cancellable
+					// setModel. Let Pi suppress continuation on abort; racing the
+					// switch could let an outstanding selection land after abort.
+					if (!(await switchAfterFailure(ctx, lastAssistant))) return;
+					if (ctx.hasPendingMessages()) return;
+					if (event.context.canContinue) {
+						return takeContinuationBudget() ? { continue: true } : undefined;
 					}
-				}
 
-				// --- Failure handling: strike + switch FIRST, so an
-				// --- auto-continue (below) never replays the prompt onto a
-				// --- model this very settle just classified as failed.
-				// The decision chain (shape gate → identity → error class →
-				// abort refinement) lives in settled-decision.ts; here we act
-				// on the verdict.
-				const failure = classifySettledFailure(
-					lastAssistant,
-					ctx.model.provider,
-					ctx.model.id,
-					(provider, modelId) => fallbackState.getLastStatus(provider, modelId),
-					{ stalled },
-				);
-				if (!failure) {
-					return; // clean run, user abort, or unrecoverable — nothing to do
-				}
-				const { reason: failureReason, key: failureKey } = failure;
-				// One strike per settled run, recorded in exactly one
-				// place (here — performSwitch does NOT strike). Pi's
-				// internal retries (which re-emit after_provider_response /
-				// message_end per attempt) no longer inflate the count, so
-				// the 10-min TTL soft window is meaningful again.
-				blacklist.recordFailure(failureKey, failureReason);
+					// Like Pi's own retries, omit the final failed assistant
+					// response from model context, but keep it in raw history.
+					// Pi commits drafts even on abort, so never append a prompt.
+					const tail = event.context.llmMessages.at(-1);
+					const parent = event.context.llmMessages.at(-2);
+					if (
+						tail?.role !== "assistant" ||
+						tail.stopReason !== lastAssistant.stopReason ||
+						tail.provider !== lastAssistant.provider ||
+						tail.model !== lastAssistant.model ||
+						tail.timestamp !== lastAssistant.timestamp ||
+						(parent?.role !== "user" && parent?.role !== "toolResult")
+					)
+						return;
+					const failureEntry = event.context.contextEntries.find(
+						({ messages }) => messages.includes(tail),
+					);
+					if (
+						failureEntry?.sourceEntry.type !== "message" ||
+						!takeContinuationBudget()
+					)
+						return;
+					return {
+						entries: [
+							...event.entries,
+							{
+								type: "context_edit" as const,
+								targetId: failureEntry.sourceEntry.id,
+								replacement: null,
+							},
+						],
+						continue: true,
+					};
+				}),
+			);
 
-				// Strike + switch FIRST. performSwitch completed setModel
-				// before returning, and it armed the replay — so the
-				// auto-continue dispatch below fires on the NEW model, never
-				// on the one this settle just failed, and setModel can never
-				// swap models under an in-flight replay run.
-				await performSwitch(ctx, failureReason, failureKey);
-
-				// --- Auto-continue: dispatch an armed replay (if any) on
-				// --- the now-active model. On failure settles this is the
-				// --- just-switched model (preserving the original PR's
-				// --- timing: switch and replay in one settle cycle); on
-				// --- clean settles the arm was already consumed, so this
-				// --- is a no-op.
-				if (pendingAutoContinue) {
-					const cfg = getAutoFallbackConfig();
-					if (!budgetInitialized) {
-						autoContinueBudget = cfg.autoContinueMax;
+			extensionPi.on("agent_settled", (event, ctx) =>
+				atFallbackBoundary(async () => {
+					lastSeenCtx = ctx;
+					const lastAssistant = lastAssistantMessage;
+					lastAssistantMessage = null;
+					const deferred = deferredSwitch;
+					deferredSwitch = null;
+					// Read the trip before resetting: it identifies THIS run.
+					const stalled = stallWatchdog.tripped();
+					stallWatchdog.reset();
+					// The watchdog's own abort is a provider failure, not a cancel
+					// (#728). Pi skips agent_before_settle for aborted runs, so a
+					// stall can only be handled here.
+					if (event.aborted && !stalled) return;
+					if (!isAutoFallbackLive() || !ctx.model) return;
+					if (deferred) {
+						if (
+							deferred.modelKey === modelKey(ctx.model.provider, ctx.model.id)
+						) {
+							await switchAfterFailure(ctx, deferred.failure);
+						}
+						return;
+					}
+					if (
+						lastAssistant != null &&
+						lastAssistant.stopReason !== "error" &&
+						lastAssistant.stopReason !== "aborted"
+					) {
+						autoContinueBudget = getAutoFallbackConfig().autoContinueMax;
 						budgetInitialized = true;
+						const key = modelKey(ctx.model.provider, ctx.model.id);
+						const entry = [...history].reverse().find((h) => h.toKey === key);
+						if (entry && !entry.recovered) {
+							entry.recovered = true;
+							// The failed model, not the landing model, has strikes.
+							blacklist.clear(entry.fromKey);
+							getNotifier().clearStatus();
+							maybeRestorePreFallback(ctx);
+						}
+						return;
 					}
-					const content = buildAutoContinueContent(lastUserPrompt);
-					if (cfg.autoContinue && autoContinueBudget > 0 && content) {
-						autoContinueBudget--;
-						_logger.info(
-							`auto-fallback: auto-continuing on ${ctx.model.provider}/${ctx.model.id} (budget remaining: ${autoContinueBudget})`,
-						);
-						pendingAutoContinue = null;
+
+					// Legacy host or stall abort: no actionable boundary consumed
+					// this failure.
+					const prompt = lastUserPrompt;
+					if (!(await switchAfterFailure(ctx, lastAssistant, stalled))) return;
+					const content = buildAutoContinueContent(prompt);
+					if (
+						prompt === lastUserPrompt &&
+						content &&
+						takeContinuationBudget()
+					) {
 						safeSendUserMessage(content);
-					} else {
-						pendingAutoContinue = null;
 					}
-				}
-			}
+				}),
+			);
 
 			extensionPi.on("model_select", (_event, ctx) => {
 				lastSeenCtx = ctx;
+				// A later selection supersedes the failure even if its model key matches.
+				deferredSwitch = null;
 				const picked = ctx.model
 					? { provider: ctx.model.provider, modelId: ctx.model.id }
 					: null;

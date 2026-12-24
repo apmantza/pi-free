@@ -674,7 +674,8 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 	// runtime replaces them), but pi.on() is additive with no unsubscribe API,
 	// so we skip the registration block when this runner already has them.
 	startPhase("global-handlers");
-	if (handlersRegisteredFor === pi) {
+	const registerHandlers = handlersRegisteredFor !== pi;
+	if (!registerHandlers) {
 		_logger.info(
 			"[pi-free] Skipping global handler registration (already registered for this runner)",
 		);
@@ -704,9 +705,6 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 
 		// Setup model telemetry (tracks real-world performance)
 		setupTelemetry(pi);
-
-		// Setup auto-fallback (event-driven model switching on errors)
-		setupAutoFallback(pi);
 
 		// Start the OpenCode relay, or warn, when a free OpenCode model is selected.
 		setupOpenCodeReadiness(pi);
@@ -738,6 +736,9 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 	});
 
 	await Promise.allSettled(providerSetups);
+	// Let provider-specific recovery (Infron's timed continuation) propose
+	// work before generic fallback inspects the same actionable boundary.
+	if (registerHandlers) setupAutoFallback(pi);
 	endPhase("providers");
 
 	// Setup toggles for pi's built-in providers (e.g., OpenCode)
