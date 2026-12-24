@@ -14,7 +14,7 @@
  *     actionable boundary, also handle failures and replay the last prompt.
  *   - `model_select` — clear the pre-fallback marker if the user has
  *     manually picked another model (so we don't try to "restore" over
- *     their explicit choice).
+ *     their explicit choice). Our own switches and restores leave it alone.
  *
  * Per Q2, every callback early-returns when the global free-only toggle
  * is OFF. Per Q25 = C, the blacklist is preserved across toggle changes
@@ -106,8 +106,20 @@ export interface AutoFallbackHandle {
 
 export function createAutoFallback(): AutoFallbackHandle {
 	// Fresh state on each createAutoFallback() call (extension reload).
-	const blacklist: Blacklist = createBlacklist();
+	// The limits resolve live, like scope, restore mode and the stall timeout.
+	const blacklist: Blacklist = createBlacklist({
+		get ttlMs() {
+			return getAutoFallbackConfig().blacklistTtlMs;
+		},
+		get maxStrikes() {
+			return getAutoFallbackConfig().blacklistMaxStrikes;
+		},
+	});
 	const history: HistoryEntry[] = [];
+	/**
+	 * The user's own pick, kept across chained fallbacks. Armed by the first
+	 * switch; cleared only by a genuine user pick or by a restore finishing.
+	 */
 	let preFallbackModel: { provider: string; modelId: string } | null = null;
 	/**
 	 * Outstanding recovery-restore flight, if any (generation tag, #576).
@@ -345,6 +357,12 @@ export function createAutoFallback(): AutoFallbackHandle {
 			// Tag our own switch so model_select can tell it apart from an
 			// explicit user pick (Pi emits model_select for both, #576).
 			ownSwitchTarget = { provider: cand.provider, modelId: cand.modelId };
+			// Remember the user's original pick so we can (optionally) restore
+			// it later. Arm before the call: a user pick landing while Pi awaits
+			// model_select handlers must clear the marker, not be overwritten by
+			// it. If Pi rejects the switch the marker names the current model,
+			// which restores nothing.
+			preFallbackModel ??= { provider, modelId };
 			const ok = await safeSetModel(newModel);
 			if (
 				ownSwitchTarget &&
@@ -360,12 +378,6 @@ export function createAutoFallback(): AutoFallbackHandle {
 				);
 				tried++;
 				continue;
-			}
-
-			// Success: remember the user's original pick so we can
-			// (optionally) restore it later.
-			if (!preFallbackModel) {
-				preFallbackModel = { provider, modelId };
 			}
 
 			recordHistory({
@@ -888,37 +900,26 @@ export function createAutoFallback(): AutoFallbackHandle {
 				lastSeenCtx = ctx;
 				// A later selection supersedes the failure even if its model key matches.
 				deferredSwitch = null;
-				const picked = ctx.model
-					? { provider: ctx.model.provider, modelId: ctx.model.id }
-					: null;
-				if (
-					picked &&
-					ownSwitchTarget &&
-					picked.provider === ownSwitchTarget.provider &&
-					picked.modelId === ownSwitchTarget.modelId
-				) {
-					// Our own switch landing: consume the tag. Marker logic
-					// below runs unchanged.
+				if (!ctx.model) return;
+				const picked = { provider: ctx.model.provider, modelId: ctx.model.id };
+				const isPicked = (
+					model: { provider: string; modelId: string } | null | undefined,
+				) =>
+					model?.provider === picked.provider &&
+					model.modelId === picked.modelId;
+				if (isPicked(ownSwitchTarget)) {
+					// Our own switch landing: consume the tag. The marker keeps
+					// naming the user's pick across chained fallbacks.
 					ownSwitchTarget = null;
-				} else if (
-					picked &&
-					activeRestore &&
-					(picked.provider !== activeRestore.target.provider ||
-						picked.modelId !== activeRestore.target.modelId)
-				) {
-					// Genuine user pick during a restore flight (own emits
-					// self-exclude by tag or by matching the target):
-					// reconcile at landing instead of losing the race (#576).
-					activeRestore.userPick = picked;
+					return;
 				}
-				if (preFallbackModel && ctx.model) {
-					if (
-						ctx.model.provider !== preFallbackModel.provider ||
-						ctx.model.id !== preFallbackModel.modelId
-					) {
-						preFallbackModel = null;
-					}
-				}
+				// Our own restore landing: its continuation owns the marker,
+				// which may already belong to a newer episode (#576).
+				if (isPicked(activeRestore?.target)) return;
+				// Genuine user pick. During a restore flight, reconcile at
+				// landing instead of losing the race (#576).
+				if (activeRestore) activeRestore.userPick = picked;
+				if (!isPicked(preFallbackModel)) preFallbackModel = null;
 			});
 		},
 

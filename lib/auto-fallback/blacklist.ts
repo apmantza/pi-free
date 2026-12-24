@@ -40,6 +40,10 @@ interface BlacklistEntry {
 	reasons: string[];
 }
 
+/**
+ * The limits are read on every check, never copied, so a caller can pass
+ * getters over live config and a settings change applies to existing entries.
+ */
 export interface BlacklistOptions {
 	/** Failure TTL window in ms. Default 10 minutes. */
 	ttlMs?: number;
@@ -58,14 +62,22 @@ export interface BlacklistOptions {
  */
 class BlacklistState {
 	private readonly entries = new Map<string, BlacklistEntry>();
-	private readonly ttlMs: number;
-	private readonly maxStrikes: number;
-	private readonly maxReasons: number;
+	private readonly options: BlacklistOptions;
 
-	constructor(options: BlacklistOptions = {}) {
-		this.ttlMs = options.ttlMs ?? 10 * 60 * 1000;
-		this.maxStrikes = options.maxStrikes ?? 3;
-		this.maxReasons = options.maxReasons ?? 5;
+	constructor(options: BlacklistOptions) {
+		this.options = options;
+	}
+
+	private get ttlMs(): number {
+		return this.options.ttlMs ?? 10 * 60 * 1000;
+	}
+
+	private get maxStrikes(): number {
+		return this.options.maxStrikes ?? 3;
+	}
+
+	private get maxReasons(): number {
+		return this.options.maxReasons ?? 5;
 	}
 
 	/**
@@ -82,9 +94,14 @@ class BlacklistState {
 		now: number = Date.now(),
 	): BlacklistEntry | null {
 		const existing = this.entries.get(key);
-		if (existing && now - existing.windowStart > this.ttlMs) {
+		if (
+			existing &&
+			existing.count < this.maxStrikes &&
+			now - existing.windowStart > this.ttlMs
+		) {
 			// TTL window expired — reset the streak so a single stale
-			// failure does not haunt a now-working model.
+			// failure does not haunt a now-working model. A hard ban keeps
+			// its count: it lasts for the session.
 			this.entries.delete(key);
 		}
 		const current = this.entries.get(key);
