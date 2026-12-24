@@ -558,18 +558,28 @@ function setupTelemetry(pi: ExtensionAPI) {
 		);
 
 		if (!isFreeModel(ctx.model as any)) return;
-		const provider = ctx.model?.provider;
-		const model = ctx.model?.id;
-		if (provider && model) {
-			try {
-				const callId = startModelCall(provider, model);
-				pendingCallIds.set(`${provider}/${model}`, callId);
-			} catch (err) {
-				// Telemetry is best-effort — never break the agent flow
-				_logger.warn("telemetry startModelCall failed", {
-					error: err instanceof Error ? err.message : String(err),
-				});
-			}
+	});
+
+	// Pair per provider request, not per agent start (#729): one agent run can
+	// span many assistant turns, so a call id minted at `before_agent_start`
+	// was consumed by the first turn and every later turn recorded an unpaired
+	// row (latencyMs 0, spurious success:false). `before_provider_request`
+	// fires once per request, including retries, so the last id before
+	// `turn_end` is the attempt that actually produced the message.
+	pi.on("before_provider_request", (_event, ctx) => {
+		if (!ctx.model) return;
+		if (!isFreeModel(ctx.model as any)) return;
+		const provider = ctx.model.provider;
+		const model = ctx.model.id;
+		if (!provider || !model) return;
+		try {
+			const callId = startModelCall(provider, model);
+			pendingCallIds.set(`${provider}/${model}`, callId);
+		} catch (err) {
+			// Telemetry is best-effort — never break the agent flow
+			_logger.warn("telemetry startModelCall failed", {
+				error: err instanceof Error ? err.message : String(err),
+			});
 		}
 	});
 

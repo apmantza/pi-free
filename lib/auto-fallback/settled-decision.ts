@@ -30,6 +30,19 @@ export interface SettledFailure {
 }
 
 /**
+ * Runtime facts the settled-time decision needs but cannot read from the
+ * assistant message alone.
+ */
+export interface SettledDecisionContext {
+	/**
+	 * True when the stream idle watchdog aborted this run because the provider
+	 * went silent (#728). That abort is provider-side, so it is recoverable
+	 * even though it carries no classifiable error and no HTTP status.
+	 */
+	stalled?: boolean;
+}
+
+/**
  * Scope predicate shared by candidate enumeration and exhaustion checks.
  * Extracted so both agree by construction instead of duplicating the
  * provider/whitelist branches (they previously drifted independently).
@@ -62,6 +75,7 @@ export function classifySettledFailure(
 	currentProvider: string | undefined,
 	currentModelId: string | undefined,
 	getLastStatus: (provider: string, modelId: string) => number | undefined,
+	context: SettledDecisionContext = {},
 ): SettledFailure | null {
 	const isFailure =
 		lastAssistant != null &&
@@ -78,15 +92,25 @@ export function classifySettledFailure(
 		lastAssistant.stopReason,
 		lastAssistant.errorMessage,
 	);
-	if (!classified) return null;
 	if (classified === "unrecoverable") return null;
 
 	if (lastAssistant.stopReason === "aborted") {
-		const lastStatus = getLastStatus(failingProvider, failingModelId);
-		const abortKind = classifyAbort(lastStatus);
-		if (!abortKind) return null;
-		if (abortKind === "unrecoverable") return null;
-		failureReason = `abort+http:${lastStatus ?? "?"}`;
+		if (context.stalled) {
+			// The watchdog aborted a silent stream. That is a provider-side
+			// failure with its own identity, so it needs neither a classifiable
+			// errorMessage nor an HTTP status to be actionable (#728).
+			failureReason = "stall";
+		} else {
+			// A bare abort with no known error class is a user cancel (Q23).
+			if (!classified) return null;
+			const lastStatus = getLastStatus(failingProvider, failingModelId);
+			const abortKind = classifyAbort(lastStatus);
+			if (!abortKind) return null;
+			if (abortKind === "unrecoverable") return null;
+			failureReason = `abort+http:${lastStatus ?? "?"}`;
+		}
+	} else if (!classified) {
+		return null;
 	}
 
 	return {

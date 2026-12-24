@@ -43,6 +43,7 @@ async function runFallback(
 		pickModelAfterDeferral?: "c" | "back-to-a";
 		abortOnModelSelect?: boolean;
 		abortAfter503?: boolean;
+		stall?: "watchdog" | "escape";
 	} = {},
 ) {
 	vi.resetModules();
@@ -62,6 +63,10 @@ async function runFallback(
 	);
 	vi.stubEnv("AUTO_FALLBACK_AUTO_CONTINUE_MAX", String(options.budget ?? 3));
 	vi.stubEnv("FALLBACK_NOTIFY", "silent");
+	vi.stubEnv(
+		"AUTO_FALLBACK_STALL_TIMEOUT_MS",
+		options.stall === "watchdog" ? "50" : "0",
+	);
 	vi.stubEnv("FALLBACK_RESTORE", "manual");
 	const provider = "fallback-fixture";
 	writeFileSync(resolve(home, ".pi/free.json"), "{}");
@@ -108,6 +113,27 @@ async function runFallback(
 		const request = JSON.parse(body) as (typeof requestBodies)[number];
 		requestBodies.push(request);
 		events.push(`request:${request.model}`);
+		if (options.stall && request.model === "a") {
+			// First delta arrives, then the stream goes silent until aborted.
+			const signal = input instanceof Request ? input.signal : init?.signal;
+			const chunk = {
+				id: "fixture-stall",
+				choices: [{ index: 0, delta: { content: "partial" } }],
+			};
+			return new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(
+							new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`),
+						);
+						signal?.addEventListener("abort", () =>
+							controller.error(signal.reason),
+						);
+					},
+				}),
+				{ headers: { "content-type": "text/event-stream" } },
+			);
+		}
 		if (options.toolBeforeFailure && requestBodies.length === 1) {
 			return completion({
 				id: "fixture-tool",
@@ -306,6 +332,14 @@ async function runFallback(
 		session.subscribe((event) => {
 			if (event.type === "agent_settled")
 				events.push(`settled:${event.aborted}`);
+			if (
+				options.stall === "escape" &&
+				event.type === "message_update" &&
+				!events.includes("escape")
+			) {
+				events.push("escape");
+				void session.abort();
+			}
 		});
 		return handle;
 	}
@@ -571,4 +605,27 @@ it("leaves unrecoverable errors alone", async () => {
 	const { events, status } = await runFallback({ firstStatus: 401 });
 	expect(events).toEqual(["request:a", "settled:false"]);
 	expect(status.switchCount).toBe(0);
+});
+
+// #728 + #737: the watchdog aborts the RUN, so Pi skips agent_before_settle and
+// reports settlement as aborted. Ignoring every aborted settlement would drop
+// the stall fallback silently.
+it("falls back when the stall watchdog aborts a silent stream", async () => {
+	const { events, status } = await runFallback({ stall: "watchdog" });
+	await vi.waitFor(() => expect(events).toContain("settled:false"));
+	expect(events).toEqual([
+		"request:a",
+		"settled:true",
+		"request:b",
+		"settled:false",
+	]);
+	expect(status).toMatchObject({ switchCount: 1, lastSwitchReason: "stall" });
+	expect(session.model?.id).toBe("b");
+});
+
+it("stays silent when the user cancels a streaming response", async () => {
+	const { events, status } = await runFallback({ stall: "escape" });
+	expect(events).toEqual(["request:a", "escape", "settled:true"]);
+	expect(status).toMatchObject({ switchCount: 0, blacklistSize: 0 });
+	expect(session.model?.id).toBe("a");
 });
