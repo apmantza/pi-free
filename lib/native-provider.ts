@@ -1011,7 +1011,9 @@ function finishSyncRound(outcome: "success" | "failure"): void {
  * after Pi resolves the auth live. Live resolution is not free: it runs a
  * models.json `!command` key again and renews an expired OAuth token, so
  * providers the snapshot already calls configured are not asked.
- * A throw, or a host without the status method, counts as "has auth" (retry).
+ * A live check that throws, or a host without the status method, counts as
+ * "has auth" (retry). On Pi 0.86 that includes a stored key that does not
+ * resolve, so such a round still retries and records a failure there.
  */
 async function providersWithoutAuth(
 	registry: ExtensionContext["modelRegistry"] | undefined,
