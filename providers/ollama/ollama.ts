@@ -656,7 +656,9 @@ export async function runOllamaProbe(
 	await recordModelProbeResults(PROVIDER_OLLAMA, cacheableResults);
 
 	if (notFound.length === 0) {
-		_logger.info("Auto-probe: all checked Ollama models are accessible");
+		_logger.info(
+			`Auto-probe: no broken Ollama models (${cacheableResults.length} of ${probeCandidates.length} probes conclusive)`,
+		);
 		return [];
 	}
 
@@ -722,7 +724,8 @@ export default function ollamaProvider(pi: ExtensionAPI): Promise<void> {
 
 /**
  * Probe a single Ollama model with a minimal chat request.
- * Returns "broken" only for deterministic 403s; network errors are unknown.
+ * Returns "broken" only for deterministic 403s; network errors and 5xx are
+ * unknown.
  */
 async function probeOllamaModel(
 	apiKey: string,
@@ -746,6 +749,8 @@ async function probeOllamaModel(
 			},
 			10000,
 		);
+		// 5xx = the gateway failed; caching "ok" would skip the retry for 24h
+		if (response.status >= 500) return "unknown";
 		// 403 = access denied (model not provisioned)
 		// 200/400/401/etc = at least accessible
 		return response.status === 403 ? "broken" : "ok";

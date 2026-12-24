@@ -24,8 +24,8 @@ import {
 } from "./lib/startup-timing.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-	clearModelViewOverrides,
 	isProviderHidden,
+	saveGlobalFreeOnly,
 	setProviderHidden,
 } from "./config.ts";
 import { setupBuiltInProviderToggles } from "./lib/built-in-toggle.ts";
@@ -178,10 +178,23 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 	): Promise<void> {
 		const current = getGlobalFreeOnly();
 		const next = !current;
-		// Clear per-provider choices first so every provider follows
-		// the new global default — a stale explicit choice must not keep
-		// fighting the global flag on every new session (#510).
-		await clearModelViewOverrides();
+		// Save first (this also clears the per-provider choices, #510): views
+		// resolve those choices from disk, so switching without a save would
+		// apply half the toggle. This body runs detached, so a rejection has
+		// no other handler.
+		try {
+			await saveGlobalFreeOnly(next);
+		} catch (error) {
+			_logger.error("/toggle-free: free-only mode not saved", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+			safeNotify(
+				ctx,
+				"Free-only mode not changed: the setting could not be saved (see ~/.pi/free.log)",
+				"error",
+			);
+			return;
+		}
 		applyGlobalFilter(next);
 		// Pi's built-in OpenRouter is not in the provider registry (it is
 		// Pi's provider, not a pi-free one); switch its filter-only view too.
@@ -545,18 +558,28 @@ function setupTelemetry(pi: ExtensionAPI) {
 		);
 
 		if (!isFreeModel(ctx.model as any)) return;
-		const provider = ctx.model?.provider;
-		const model = ctx.model?.id;
-		if (provider && model) {
-			try {
-				const callId = startModelCall(provider, model);
-				pendingCallIds.set(`${provider}/${model}`, callId);
-			} catch (err) {
-				// Telemetry is best-effort — never break the agent flow
-				_logger.warn("telemetry startModelCall failed", {
-					error: err instanceof Error ? err.message : String(err),
-				});
-			}
+	});
+
+	// Pair per provider request, not per agent start (#729): one agent run can
+	// span many assistant turns, so a call id minted at `before_agent_start`
+	// was consumed by the first turn and every later turn recorded an unpaired
+	// row (latencyMs 0, spurious success:false). `before_provider_request`
+	// fires once per request, including retries, so the last id before
+	// `turn_end` is the attempt that actually produced the message.
+	pi.on("before_provider_request", (_event, ctx) => {
+		if (!ctx.model) return;
+		if (!isFreeModel(ctx.model as any)) return;
+		const provider = ctx.model.provider;
+		const model = ctx.model.id;
+		if (!provider || !model) return;
+		try {
+			const callId = startModelCall(provider, model);
+			pendingCallIds.set(`${provider}/${model}`, callId);
+		} catch (err) {
+			// Telemetry is best-effort — never break the agent flow
+			_logger.warn("telemetry startModelCall failed", {
+				error: err instanceof Error ? err.message : String(err),
+			});
 		}
 	});
 

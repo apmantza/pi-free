@@ -14,7 +14,7 @@
  *     actionable boundary, also handle failures and replay the last prompt.
  *   - `model_select` — clear the pre-fallback marker if the user has
  *     manually picked another model (so we don't try to "restore" over
- *     their explicit choice).
+ *     their explicit choice). Our own switches and restores leave it alone.
  *
  * Per Q2, every callback early-returns when the global free-only toggle
  * is OFF. Per Q25 = C, the blacklist is preserved across toggle changes
@@ -47,6 +47,10 @@ import {
 	classifySettledFailure,
 	matchesScope,
 } from "./settled-decision.ts";
+import {
+	createStallWatchdog,
+	DEFAULT_STALL_TIMEOUT_MS,
+} from "./stall-watchdog.ts";
 import { registerAutoFallbackCommands, type HistoryEntry } from "./commands.ts";
 
 const _logger = createLogger("auto-fallback");
@@ -102,8 +106,20 @@ export interface AutoFallbackHandle {
 
 export function createAutoFallback(): AutoFallbackHandle {
 	// Fresh state on each createAutoFallback() call (extension reload).
-	const blacklist: Blacklist = createBlacklist();
+	// The limits resolve live, like scope, restore mode and the stall timeout.
+	const blacklist: Blacklist = createBlacklist({
+		get ttlMs() {
+			return getAutoFallbackConfig().blacklistTtlMs;
+		},
+		get maxStrikes() {
+			return getAutoFallbackConfig().blacklistMaxStrikes;
+		},
+	});
 	const history: HistoryEntry[] = [];
+	/**
+	 * The user's own pick, kept across chained fallbacks. Armed by the first
+	 * switch; cleared only by a genuine user pick or by a restore finishing.
+	 */
 	let preFallbackModel: { provider: string; modelId: string } | null = null;
 	/**
 	 * Outstanding recovery-restore flight, if any (generation tag, #576).
@@ -123,6 +139,31 @@ export function createAutoFallback(): AutoFallbackHandle {
 	let ownSwitchTarget: { provider: string; modelId: string } | null = null;
 	let lastSeenCtx: ExtensionContext | undefined;
 	let pi: ExtensionAPI | undefined;
+
+	/**
+	 * Stream idle watchdog (#728). A provider stream that emits nothing for the
+	 * configured window is aborted here and recorded as a stall, so the settled
+	 * decision can treat it as a recoverable provider failure instead of
+	 * misreading the bare `aborted` as a user cancel. Armed only while a
+	 * provider request is streaming, so tool execution is never watched.
+	 */
+	const stallWatchdog = createStallWatchdog({
+		timeoutMs: DEFAULT_STALL_TIMEOUT_MS,
+		onStall: () => {
+			const ctx = lastSeenCtx;
+			if (!ctx) return;
+			_logger.info(
+				"auto-fallback: provider stream idle; aborting the run as a stall (#728)",
+			);
+			try {
+				ctx.abort();
+			} catch (error) {
+				_logger.warn("auto-fallback: stall abort failed", {
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		},
+	});
 
 	/**
 	 * The most recent ASSISTANT message observed on `message_end`, kept
@@ -316,6 +357,12 @@ export function createAutoFallback(): AutoFallbackHandle {
 			// Tag our own switch so model_select can tell it apart from an
 			// explicit user pick (Pi emits model_select for both, #576).
 			ownSwitchTarget = { provider: cand.provider, modelId: cand.modelId };
+			// Remember the user's original pick so we can (optionally) restore
+			// it later. Arm before the call: a user pick landing while Pi awaits
+			// model_select handlers must clear the marker, not be overwritten by
+			// it. If Pi rejects the switch the marker names the current model,
+			// which restores nothing.
+			preFallbackModel ??= { provider, modelId };
 			const ok = await safeSetModel(newModel);
 			if (
 				ownSwitchTarget &&
@@ -331,12 +378,6 @@ export function createAutoFallback(): AutoFallbackHandle {
 				);
 				tried++;
 				continue;
-			}
-
-			// Success: remember the user's original pick so we can
-			// (optionally) restore it later.
-			if (!preFallbackModel) {
-				preFallbackModel = { provider, modelId };
 			}
 
 			recordHistory({
@@ -585,6 +626,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 	async function switchAfterFailure(
 		ctx: ExtensionContext,
 		lastAssistant: AssistantMessageLike | null,
+		stalled = false,
 	): Promise<boolean> {
 		if (!lastAssistant || !isAutoFallbackLive() || !ctx.model) return false;
 		const failure = classifySettledFailure(
@@ -592,6 +634,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 			ctx.model.provider,
 			ctx.model.id,
 			(provider, modelId) => fallbackState.getLastStatus(provider, modelId),
+			{ stalled },
 		);
 		if (!failure) return false;
 		blacklist.recordFailure(failure.key, failure.reason);
@@ -655,8 +698,24 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 			extensionPi.on("agent_start", (_event, ctx) => {
 				lastSeenCtx = ctx;
+				// A new run starts clean: a previous trip belongs to the old run.
+				stallWatchdog.reset();
 				// Queued work started another run, superseding the old failure.
 				deferredSwitch = null;
+			});
+
+			// Watch only the provider stream (#728): arm before the request,
+			// restart on every delta, disarm when the message ends. Tool
+			// execution is never watched, so a slow tool cannot be mistaken
+			// for a stalled stream.
+			extensionPi.on("before_provider_request", (_event, ctx) => {
+				lastSeenCtx = ctx;
+				if (!isAutoFallbackLive()) return;
+				stallWatchdog.arm(getAutoFallbackConfig().stallTimeoutMs);
+			});
+
+			extensionPi.on("message_update", () => {
+				stallWatchdog.touch();
 			});
 
 			// Capture the user's most recent prompt so we can replay it on
@@ -693,6 +752,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 			// violating convention #15: aborts are expected, not failures.)
 			extensionPi.on("message_end", (event, ctx) => {
 				lastSeenCtx = ctx;
+				stallWatchdog.disarm();
 				if (!isAutoFallbackLive()) return;
 				const msg = (
 					event as {
@@ -786,7 +846,14 @@ export function createAutoFallback(): AutoFallbackHandle {
 					lastAssistantMessage = null;
 					const deferred = deferredSwitch;
 					deferredSwitch = null;
-					if (event.aborted || !isAutoFallbackLive() || !ctx.model) return;
+					// Read the trip before resetting: it identifies THIS run.
+					const stalled = stallWatchdog.tripped();
+					stallWatchdog.reset();
+					// The watchdog's own abort is a provider failure, not a cancel
+					// (#728). Pi skips agent_before_settle for aborted runs, so a
+					// stall can only be handled here.
+					if (event.aborted && !stalled) return;
+					if (!isAutoFallbackLive() || !ctx.model) return;
 					if (deferred) {
 						if (
 							deferred.modelKey === modelKey(ctx.model.provider, ctx.model.id)
@@ -814,9 +881,10 @@ export function createAutoFallback(): AutoFallbackHandle {
 						return;
 					}
 
-					// Legacy host: no actionable boundary consumed this failure.
+					// Legacy host or stall abort: no actionable boundary consumed
+					// this failure.
 					const prompt = lastUserPrompt;
-					if (!(await switchAfterFailure(ctx, lastAssistant))) return;
+					if (!(await switchAfterFailure(ctx, lastAssistant, stalled))) return;
 					const content = buildAutoContinueContent(prompt);
 					if (
 						prompt === lastUserPrompt &&
@@ -832,37 +900,26 @@ export function createAutoFallback(): AutoFallbackHandle {
 				lastSeenCtx = ctx;
 				// A later selection supersedes the failure even if its model key matches.
 				deferredSwitch = null;
-				const picked = ctx.model
-					? { provider: ctx.model.provider, modelId: ctx.model.id }
-					: null;
-				if (
-					picked &&
-					ownSwitchTarget &&
-					picked.provider === ownSwitchTarget.provider &&
-					picked.modelId === ownSwitchTarget.modelId
-				) {
-					// Our own switch landing: consume the tag. Marker logic
-					// below runs unchanged.
+				if (!ctx.model) return;
+				const picked = { provider: ctx.model.provider, modelId: ctx.model.id };
+				const isPicked = (
+					model: { provider: string; modelId: string } | null | undefined,
+				) =>
+					model?.provider === picked.provider &&
+					model.modelId === picked.modelId;
+				if (isPicked(ownSwitchTarget)) {
+					// Our own switch landing: consume the tag. The marker keeps
+					// naming the user's pick across chained fallbacks.
 					ownSwitchTarget = null;
-				} else if (
-					picked &&
-					activeRestore &&
-					(picked.provider !== activeRestore.target.provider ||
-						picked.modelId !== activeRestore.target.modelId)
-				) {
-					// Genuine user pick during a restore flight (own emits
-					// self-exclude by tag or by matching the target):
-					// reconcile at landing instead of losing the race (#576).
-					activeRestore.userPick = picked;
+					return;
 				}
-				if (preFallbackModel && ctx.model) {
-					if (
-						ctx.model.provider !== preFallbackModel.provider ||
-						ctx.model.id !== preFallbackModel.modelId
-					) {
-						preFallbackModel = null;
-					}
-				}
+				// Our own restore landing: its continuation owns the marker,
+				// which may already belong to a newer episode (#576).
+				if (isPicked(activeRestore?.target)) return;
+				// Genuine user pick. During a restore flight, reconcile at
+				// landing instead of losing the race (#576).
+				if (activeRestore) activeRestore.userPick = picked;
+				if (!isPicked(preFallbackModel)) preFallbackModel = null;
 			});
 		},
 

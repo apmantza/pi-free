@@ -37,6 +37,16 @@ describe("createBlacklist", () => {
 		expect(bl.isBlacklisted("kilo/x", 9_999_999)).toBe(true);
 	});
 
+	// Recurrence: a hard-banned model the user picked again and that failed
+	// after the TTL had its count reset, which silently lifted the session ban.
+	it("keeps the hard ban when the model fails again after the TTL", () => {
+		const bl = createBlacklist({ ttlMs: 1000, maxStrikes: 2 });
+		bl.recordFailure("kilo/x", "429", 0);
+		bl.recordFailure("kilo/x", "429", 100);
+		bl.recordFailure("kilo/x", "429", 5000);
+		expect(bl.isBlacklisted("kilo/x", 9_999_999)).toBe(true);
+	});
+
 	it("isolates keys (kilo/x vs sambanova/x)", () => {
 		const bl = createBlacklist({ ttlMs: 1000, maxStrikes: 3 });
 		bl.recordFailure("kilo/x", "429", 0);

@@ -19,6 +19,7 @@ let httpServer: Server | undefined;
 afterEach(async () => {
 	session?.dispose();
 	(await import("../lib/logger.ts")).flushLogsSync();
+	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
 	if (home) rmSync(home, { recursive: true, force: true });
@@ -43,6 +44,16 @@ async function runFallback(
 		pickModelAfterDeferral?: "c" | "back-to-a";
 		abortOnModelSelect?: boolean;
 		abortAfter503?: boolean;
+		stall?: "watchdog" | "escape";
+		restore?: "manual" | "auto_next_turn";
+		/** Models that answer 429 besides `a`. */
+		alsoFails?: string[];
+		/** `free.json` contents. */
+		config?: Record<string, unknown>;
+		/** Runs before each model request, e.g. to move the clock. */
+		onRequest?: (model: string) => void;
+		/** Pick `c` from inside the host's model_select for our switch to `b`. */
+		pickDuringSwitch?: boolean;
 	} = {},
 ) {
 	vi.resetModules();
@@ -62,9 +73,16 @@ async function runFallback(
 	);
 	vi.stubEnv("AUTO_FALLBACK_AUTO_CONTINUE_MAX", String(options.budget ?? 3));
 	vi.stubEnv("FALLBACK_NOTIFY", "silent");
-	vi.stubEnv("FALLBACK_RESTORE", "manual");
+	vi.stubEnv(
+		"AUTO_FALLBACK_STALL_TIMEOUT_MS",
+		options.stall === "watchdog" ? "50" : "0",
+	);
+	vi.stubEnv("FALLBACK_RESTORE", options.restore ?? "manual");
 	const provider = "fallback-fixture";
-	writeFileSync(resolve(home, ".pi/free.json"), "{}");
+	writeFileSync(
+		resolve(home, ".pi/free.json"),
+		JSON.stringify(options.config ?? {}),
+	);
 	const toolPath = resolve(cwd, "tool-fixture.txt");
 	if (options.toolBeforeFailure)
 		writeFileSync(toolPath, "tool result to preserve");
@@ -108,6 +126,28 @@ async function runFallback(
 		const request = JSON.parse(body) as (typeof requestBodies)[number];
 		requestBodies.push(request);
 		events.push(`request:${request.model}`);
+		options.onRequest?.(request.model);
+		if (options.stall && request.model === "a") {
+			// First delta arrives, then the stream goes silent until aborted.
+			const signal = input instanceof Request ? input.signal : init?.signal;
+			const chunk = {
+				id: "fixture-stall",
+				choices: [{ index: 0, delta: { content: "partial" } }],
+			};
+			return new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(
+							new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`),
+						);
+						signal?.addEventListener("abort", () =>
+							controller.error(signal.reason),
+						);
+					},
+				}),
+				{ headers: { "content-type": "text/event-stream" } },
+			);
+		}
 		if (options.toolBeforeFailure && requestBodies.length === 1) {
 			return completion({
 				id: "fixture-tool",
@@ -136,7 +176,8 @@ async function runFallback(
 			(request.model === "a" &&
 				!events.includes("continue:a") &&
 				!(options.pending === "follow-up" && requestBodies.length > 2)) ||
-			(request.model === "b" && options.secondFails)
+			(request.model === "b" && options.secondFails) ||
+			options.alsoFails?.includes(request.model)
 		) {
 			return Response.json(
 				{
@@ -211,6 +252,7 @@ async function runFallback(
 	});
 	let boundarySignal: AbortSignal | undefined;
 	let pendingSent = false;
+	let pickedDuringSwitch = false;
 	async function boot(sessionManager: SessionManager) {
 		const handle = createAutoFallback();
 		const resourceLoader = new DefaultResourceLoader({
@@ -223,6 +265,16 @@ async function runFallback(
 			noThemes: true,
 			extensionFactories: [
 				(pi) => {
+					pi.on("model_select", async (event) => {
+						if (
+							!options.pickDuringSwitch ||
+							pickedDuringSwitch ||
+							event.model.id !== "b"
+						)
+							return;
+						pickedDuringSwitch = true;
+						await pi.setModel(runtime.getModel(provider, "c")!);
+					});
 					pi.on("model_select", async (event, ctx) => {
 						if (!options.abortOnModelSelect || event.model.id !== "b") return;
 						boundarySignal = ctx.signal;
@@ -306,6 +358,14 @@ async function runFallback(
 		session.subscribe((event) => {
 			if (event.type === "agent_settled")
 				events.push(`settled:${event.aborted}`);
+			if (
+				options.stall === "escape" &&
+				event.type === "message_update" &&
+				!events.includes("escape")
+			) {
+				events.push("escape");
+				void session.abort();
+			}
 		});
 		return handle;
 	}
@@ -356,6 +416,7 @@ async function runFallback(
 		requestBodies,
 		status: handle.getStatus(),
 		localRequestCount,
+		pick: (id: string) => session.setModel(runtime.getModel(provider, id)!),
 		async reopen() {
 			const path = session.sessionManager.getSessionFile();
 			expect(path).toBeDefined();
@@ -571,4 +632,121 @@ it("leaves unrecoverable errors alone", async () => {
 	const { events, status } = await runFallback({ firstStatus: 401 });
 	expect(events).toEqual(["request:a", "settled:false"]);
 	expect(status.switchCount).toBe(0);
+});
+
+// #728 + #737: the watchdog aborts the RUN, so Pi skips agent_before_settle and
+// reports settlement as aborted. Ignoring every aborted settlement would drop
+// the stall fallback silently.
+it("falls back when the stall watchdog aborts a silent stream", async () => {
+	const { events, status } = await runFallback({ stall: "watchdog" });
+	await vi.waitFor(() => expect(events).toContain("settled:false"));
+	expect(events).toEqual([
+		"request:a",
+		"settled:true",
+		"request:b",
+		"settled:false",
+	]);
+	expect(status).toMatchObject({ switchCount: 1, lastSwitchReason: "stall" });
+	expect(session.model?.id).toBe("b");
+});
+
+it("stays silent when the user cancels a streaming response", async () => {
+	const { events, status } = await runFallback({ stall: "escape" });
+	expect(events).toEqual(["request:a", "escape", "settled:true"]);
+	expect(status).toMatchObject({ switchCount: 0, blacklistSize: 0 });
+	expect(session.model?.id).toBe("a");
+});
+
+/** Move the wall clock forward without waiting. */
+function advanceClock(ms: number) {
+	const realNow = Date.now.bind(Date);
+	vi.spyOn(Date, "now").mockImplementation(() => realNow() + ms);
+}
+
+// Recurrence: createBlacklist() ran without options, so both blacklist settings
+// were parsed and documented but the 10 min / 3 strike defaults always applied.
+// `a` fails, then `b` fails after the clock moves; whether `a` is eligible again
+// shows which limits the running extension used.
+it("applies a blacklist TTL changed while the session is running", async () => {
+	let moved = false;
+	const { events } = await runFallback({
+		budget: 1,
+		secondFails: true,
+		onRequest: (model) => {
+			if (model !== "b" || moved) return;
+			moved = true;
+			vi.stubEnv("AUTO_FALLBACK_BLACKLIST_TTL_MS", "30000");
+			advanceClock(60_000);
+		},
+	});
+	expect(events).toContain("request:b");
+	expect(session.model?.id).toBe("a");
+});
+
+it("bans a model for the session at the configured strike count", async () => {
+	let moved = false;
+	const { events } = await runFallback({
+		budget: 1,
+		secondFails: true,
+		config: { auto_fallback_blacklist_max: 1 },
+		onRequest: (model) => {
+			if (model !== "b" || moved) return;
+			moved = true;
+			advanceClock(11 * 60_000); // past the default TTL
+		},
+	});
+	expect(events).toContain("request:b");
+	expect(session.model?.id).toBe("c");
+});
+
+// Recurrence: our own second switch looked like a user pick and cleared the
+// marker, so recovery restored `b`, the model that had just failed.
+it("restores the user's original pick after a chained fallback", async () => {
+	const { events, status } = await runFallback({
+		restore: "auto_next_turn",
+		secondFails: true,
+	});
+	expect(events.slice(-3)).toEqual([
+		"continue:c",
+		"request:c",
+		"settled:false",
+	]);
+	expect(status.switchCount).toBe(2);
+	await vi.waitFor(() => expect(session.model?.id).not.toBe("c"));
+	expect(session.model?.id).toBe("a");
+});
+
+// Recurrence guard for that fix: if user picks stop clearing the marker,
+// recovery drags the user back to a model they left on purpose.
+it("restores the user's newer pick, not the one before it", async () => {
+	const { pick } = await runFallback({
+		restore: "auto_next_turn",
+		autoContinue: false,
+		alsoFails: ["c"],
+	});
+	expect(session.model?.id).toBe("b");
+	await pick("c");
+	await session.prompt("fails on c");
+	expect(session.model?.id).toBe("b");
+	await session.prompt("succeeds on b");
+	await vi.waitFor(() => expect(session.model?.id).not.toBe("b"));
+	expect(session.model?.id).toBe("c");
+});
+
+// Recurrence guard: Pi awaits model_select handlers inside setModel, so a pick
+// can land before our switch returns. Arming the marker after the switch would
+// overwrite that pick with the model that failed before it.
+it("keeps a user pick made while our own switch is still landing", async () => {
+	const { events } = await runFallback({
+		restore: "auto_next_turn",
+		pickDuringSwitch: true,
+		alsoFails: ["c"],
+	});
+	expect(events.slice(-3)).toEqual([
+		"continue:b",
+		"request:b",
+		"settled:false",
+	]);
+	await vi.waitFor(() => expect(session.model?.id).not.toBe("b"));
+	expect(session.model?.id).toBe("c");
 });
