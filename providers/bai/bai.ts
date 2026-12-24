@@ -33,6 +33,7 @@ import {
 	PROVIDER_BAI,
 } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
 	getProxyModelCompat,
@@ -163,6 +164,7 @@ async function fetchBaiModels(
 	} catch (error) {
 		// Pi may abort a superseded refresh; cancellation is not a provider error.
 		if (signal?.aborted) return [];
+		recordNetworkFetch(PROVIDER_BAI, undefined, false);
 		_logger.error("[bai] Failed to fetch models", {
 			error: error instanceof Error ? error.message : String(error),
 		});

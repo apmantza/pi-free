@@ -31,6 +31,62 @@ describe("models.dev metadata enrichment", () => {
 		vi.restoreAllMocks();
 	});
 
+	// Recurrence: the fetcher answered {} after its last failed attempt, so
+	// the cache kept "no metadata" as a good catalog for 5 minutes and every
+	// provider refreshed in that window lost its limits, reasoning and compat.
+	it.each([
+		["network error", () => Promise.reject(new TypeError("fetch failed"))],
+		["HTTP 503", () => Promise.resolve(new Response("down", { status: 503 }))],
+	])(
+		"forgets a failed catalog fetch after a minute (%s)",
+		async (_name, fail) => {
+			const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(fail);
+
+			// Callers still degrade to their own metadata instead of throwing.
+			await expect(
+				enrichModelsWithModelsDev([baseModel], { providerId: "deepinfra" }),
+			).resolves.toEqual([baseModel]);
+			expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+			// A provider asking later in the same outage does not wait again.
+			await enrichModelsWithModelsDev([baseModel], { providerId: "novita" });
+			expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+			const later = Date.now() + 60_001;
+			vi.spyOn(Date, "now").mockReturnValue(later);
+			mockModelsDev({
+				deepinfra: {
+					id: "deepinfra",
+					models: {
+						"opaque/model-id": {
+							id: "opaque/model-id",
+							name: "Opaque Model",
+							limit: { context: 262_144, output: 32_768 },
+						},
+					},
+				},
+			});
+			const [recovered] = await enrichModelsWithModelsDev([baseModel], {
+				providerId: "deepinfra",
+			});
+			expect(recovered?.contextWindow).toBe(262_144);
+		},
+	);
+
+	it("shares one failing fetch between concurrent callers", async () => {
+		// Guards the outage cost: providers refresh in parallel, and each must
+		// not run its own three attempts against a dead models.dev.
+		const fetchSpy = vi
+			.spyOn(globalThis, "fetch")
+			.mockRejectedValue(new TypeError("fetch failed"));
+		await Promise.all(
+			["deepinfra", "novita", "bai"].map((providerId) =>
+				enrichModelsWithModelsDev([baseModel], { providerId }),
+			),
+		);
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
+	});
+
 	it("enriches fallback limits, modalities, reasoning, thinking map, compat, and CI hints", async () => {
 		mockModelsDev({
 			deepinfra: {

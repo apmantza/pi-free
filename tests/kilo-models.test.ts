@@ -107,4 +107,27 @@ describe("Kilo catalog: abort signal (#676, convention 15)", () => {
 		expect(seen).toHaveLength(1);
 		expect(seen[0]?.aborted).toBe(true);
 	}, 2_000);
+
+	// Recurrence it guards against: a failure recorded for a superseded
+	// refresh reads as "completed" to the session-start nudge, which then
+	// skips the retry that would have loaded the catalog.
+	it("records no network failure when aborted during the free-only retry", async () => {
+		const { getStartupSummary } = await import("../lib/startup-timing.ts");
+		const failures = () =>
+			getStartupSummary().cacheNetwork.find((e) => e.provider === "kilo")
+				?.networkFailures ?? 0;
+		const before = failures();
+		const controller = new AbortController();
+		const fetchStub = vi
+			.fn()
+			.mockResolvedValueOnce(new Response("", { status: 404 }))
+			.mockImplementation(async () => {
+				controller.abort();
+				throw controller.signal.reason;
+			});
+		vi.stubGlobal("fetch", fetchStub);
+		await fetchKiloCatalog({ signal: controller.signal });
+		expect(fetchStub).toHaveBeenCalledTimes(2);
+		expect(failures()).toBe(before);
+	});
 });

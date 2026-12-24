@@ -50,35 +50,29 @@ export function logWarning(
 }
 
 /**
- * Fetch with timeout using AbortController
+ * Fetch bounded by `timeoutMs` and the caller's signal. Both cover the
+ * whole exchange, the body included: headers can arrive promptly from a
+ * gateway that then stalls mid-body, and `response.json()` has no bound of
+ * its own. A body nobody reads is closed at the deadline.
+ *
+ * Total deadline, not an idle one: use it for catalogs, probes and auth
+ * calls, never for a chat stream.
+ *
+ * The platform signals hold no listener on the caller's signal and an
+ * unref'd timer, so there is nothing to clean up when the body ends.
  */
 export async function fetchWithTimeout(
 	url: string,
 	options: RequestInit,
 	timeoutMs = 30000,
 ): Promise<Response> {
-	const controller = new AbortController();
-	const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-	const upstreamSignal = options.signal;
-	const abortFromUpstream = () => controller.abort(upstreamSignal?.reason);
-
-	if (upstreamSignal?.aborted) {
-		abortFromUpstream();
-	} else {
-		upstreamSignal?.addEventListener("abort", abortFromUpstream, {
-			once: true,
-		});
-	}
-
-	try {
-		return await fetch(url, {
-			...options,
-			signal: controller.signal,
-		});
-	} finally {
-		clearTimeout(timeoutId);
-		upstreamSignal?.removeEventListener("abort", abortFromUpstream);
-	}
+	const deadline = AbortSignal.timeout(timeoutMs);
+	return fetch(url, {
+		...options,
+		signal: options.signal
+			? AbortSignal.any([options.signal, deadline])
+			: deadline,
+	});
 }
 
 /**
@@ -116,7 +110,10 @@ export function computeRetryBackoffMs(
 }
 
 /**
- * Fetch with retry logic and timeout
+ * Fetch with retry logic and timeout. Network errors and 5xx retry with
+ * jittered backoff; a 429 throws at once, because retrying is what the
+ * gateway just asked us not to do. `timeoutMs` bounds each attempt,
+ * including the returned body's read (see `fetchWithTimeout`).
  */
 export async function fetchWithRetry(
 	url: string,
@@ -128,34 +125,23 @@ export async function fetchWithRetry(
 	let lastError: unknown;
 
 	for (let i = 0; i < retries; i++) {
+		if (i > 0) await sleep(computeRetryBackoffMs(i - 1, delayMs));
+		let response: Response;
 		try {
-			const response = await fetchWithTimeout(url, options, timeoutMs);
-			if (response.ok) return response;
-
-			// If it's a rate limit, throw immediately
-			if (response.status === 429) {
-				throw new Error(`Rate limited (429)`);
-			}
-
-			// For server errors, retry with jittered exponential backoff.
-			if (response.status >= 500) {
-				lastError = new Error(`Server error ${response.status}`);
-				if (i < retries - 1) {
-					await sleep(computeRetryBackoffMs(i, delayMs));
-					continue;
-				}
-				// Last retry exhausted - throw the error
-				throw lastError;
-			}
-
-			return response; // Return non-ok but non-retryable responses
+			response = await fetchWithTimeout(url, options, timeoutMs);
 		} catch (error) {
-			lastError = error;
 			if (options.signal?.aborted) throw error;
-			if (i < retries - 1) {
-				await sleep(computeRetryBackoffMs(i, delayMs));
-			}
+			lastError = error;
+			continue;
 		}
+		// Judged outside the try: a verdict on an answered request must not
+		// be caught and retried as if the request had failed.
+		if (response.status === 429) throw new Error(`Rate limited (429)`);
+		if (response.status >= 500) {
+			lastError = new Error(`Server error ${response.status}`);
+			continue;
+		}
+		return response; // ok, or non-ok but non-retryable
 	}
 
 	throw lastError;

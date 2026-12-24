@@ -106,5 +106,5 @@ export default async function llm7Provider(pi: ExtensionAPI) {
 		});
 	});
 
-	registerNativeProviderRefresh(pi, PROVIDER_LLM7);
+	registerNativeProviderRefresh(pi, PROVIDER_LLM7, { staticCatalog: true });
 }

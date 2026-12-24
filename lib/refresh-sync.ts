@@ -58,7 +58,8 @@ export interface RefreshSyncState {
 	version: 1;
 	/** Epoch ms of the last completed successful catalog round. */
 	lastSuccessAt: number | null;
-	/** Epoch ms of the last failed round (after retries exhausted). */
+	/** Epoch ms of the last failed round: retries exhausted, a refresh
+	 * error, or complete with nothing fetched (`completedRoundOutcome`). */
 	lastFailureAt: number | null;
 }
 

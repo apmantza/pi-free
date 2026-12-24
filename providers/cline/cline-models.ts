@@ -20,6 +20,7 @@ import {
 import { isFreeModel } from "../../lib/registry.ts";
 import { withGatewayCompat } from "../../lib/native-provider.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	isChatModelConfig,
@@ -307,6 +308,7 @@ export async function fetchClineCatalog(options?: {
 		if (options?.signal?.aborted) return { all: [], free: [] };
 		// Genuine fetch failures must stay diagnosable — log and retain via
 		// empty arrays.
+		recordNetworkFetch(PROVIDER_CLINE, undefined, false);
 		_logger.warn("Cline catalog fetch failed; retaining previous list", {
 			error: error instanceof Error ? error.message : String(error),
 		});

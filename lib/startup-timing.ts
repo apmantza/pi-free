@@ -400,7 +400,12 @@ export function recordCacheHit(provider?: string): void {
 	}
 }
 
-/** Record an attempted provider model-list network fetch, including failures. */
+/**
+ * Record an attempted provider model-list network fetch, including failures.
+ * A fetcher that answers a failed request with an empty catalog must record
+ * the failure here: its caller sees only "0 models", and the refresh nudge
+ * would take an outage for a provider with nothing to offer.
+ */
 export function recordNetworkFetch(
 	provider?: string,
 	durationMs?: number,
