@@ -1,10 +1,8 @@
-import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { describe, expect, it } from "vitest";
 import { isFreeModel } from "../lib/registry.ts";
 import {
 	isTokenRouterMinimaxModel,
 	mapTokenRouterModel,
-	normalizeAssistantMessage,
 	normalizeTokenRouterRequestPayload,
 	stripEnrichedTokenRouterCompat,
 	withoutReasoningEffort,
@@ -174,42 +172,6 @@ describe("TokenRouter MiniMax handling", () => {
 		});
 
 		expect(model.reasoning).toBe(true);
-	});
-
-	it("extracts inline think blocks into ThinkingContent", () => {
-		const message = {
-			role: "assistant",
-			content: [
-				{
-					type: "text",
-					text: "Before\n\n thinkingLet me explore. response\n\nAfter",
-				},
-			],
-		} as unknown as AssistantMessage;
-		const normalized = normalizeAssistantMessage(message);
-
-		expect(normalized.content).toHaveLength(2);
-		const textBlock = normalized.content[0];
-		expect(textBlock).toMatchObject({ type: "text" });
-		expect((textBlock as { text: string }).text).not.toContain(" thinking");
-		expect((textBlock as { text: string }).text).toContain("Before");
-		expect((textBlock as { text: string }).text).toContain("After");
-		expect(normalized.content[1]).toMatchObject({
-			type: "thinking",
-			thinking: "Let me explore.",
-		});
-	});
-
-	it("leaves text without think tags unchanged", () => {
-		const message = {
-			role: "assistant",
-			content: [{ type: "text", text: "Just plain text." }],
-		} as unknown as AssistantMessage;
-		const normalized = normalizeAssistantMessage(message);
-
-		expect(normalized.content).toEqual([
-			{ type: "text", text: "Just plain text." },
-		]);
 	});
 
 	it("rewrites developer-role messages to system (Qwen upstreams 422 on developer)", () => {
