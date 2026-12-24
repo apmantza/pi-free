@@ -592,9 +592,9 @@ function mapOpenAIEntry(
 	};
 }
 
-/** Deadline for reading a rejection body: headers already arrived, so
- * fetchWithTimeout's timer is gone — without our own bound a server that
- * stalls mid-body parks the refresh indefinitely (CodeRabbit review). */
+/** Deadline for reading a rejection body: fetchWithTimeout bounds the whole
+ * exchange, but a diagnostic phrase is not worth waiting out the rest of
+ * that budget on a server that stalls mid-body (CodeRabbit review). */
 const UPSTREAM_ERROR_BODY_DEADLINE_MS = 1_000;
 /** Byte cap on the rejection-body read, applied while streaming. */
 const UPSTREAM_ERROR_BODY_MAX_BYTES = 8_192;
