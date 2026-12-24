@@ -8,7 +8,13 @@
  * Mocks stop at honest seams (ExtensionAPI surface, modelRegistry.refresh);
  * Pi's refresh orchestration itself is covered by the RPC session check.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -318,6 +324,143 @@ describe("nudge completion check (TLC RefreshB)", () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		// Only epoch 2's retry fires; epoch 1's is obsolete.
 		expect(mockRefresh).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe("round outcome shared across processes (lib/refresh-sync.ts)", () => {
+	function syncState(): { lastSuccessAt: unknown; lastFailureAt: unknown } {
+		return JSON.parse(
+			readFileSync(join(home, ".pi", "free-refresh-sync.json"), "utf8"),
+		);
+	}
+
+	/** One round in which each provider ends with the given ledger record. */
+	async function runRound(
+		outcomes: Record<string, "ok" | "empty" | "failed">,
+	): Promise<ReturnType<typeof mockPi>> {
+		const { recordNativeEmptyRetain } =
+			await import("../lib/startup-timing.ts");
+		const record = {
+			ok: (id: string) => recordNativeRefreshOk(id, 3),
+			empty: (id: string) => recordNativeEmptyRetain(id),
+			failed: (id: string) => recordNetworkFetch(id, undefined, false),
+		};
+		const pi = mockPi();
+		for (const id of Object.keys(outcomes)) {
+			registerNativeProviderRefresh(pi as never, id);
+		}
+		mockRefresh.mockImplementation(async () => {
+			for (const [id, outcome] of Object.entries(outcomes)) record[outcome](id);
+			return { aborted: false, errors: new Map() };
+		});
+		await fireSessionStart(pi, mockCtx());
+		return pi;
+	}
+
+	// Recurrence: a swallowed network failure completes its provider (#708),
+	// and a completed round was always recorded as a success, so one start
+	// without network silenced refreshes in every process for an hour.
+	it("records failure when no provider fetched a catalog and one failed", async () => {
+		// An empty retain (no credential) says nothing about the network.
+		const pi = await runRound({ "round-a": "failed", "round-b": "empty" });
+		expect(syncState()).toMatchObject({
+			lastSuccessAt: null,
+			lastFailureAt: expect.any(Number),
+		});
+
+		// #708 still holds: no retry inside the round.
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(mockRefresh).toHaveBeenCalledTimes(1);
+		// Documented 5-minute backoff, not the 1-hour TTL.
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		await fireSessionStart(pi, mockCtx());
+		expect(mockRefresh).toHaveBeenCalledTimes(2);
+	});
+
+	it("records success for a mixed round", async () => {
+		// Guards the other direction: one provider with a dead key must not
+		// make every process refetch every catalog each 5 minutes.
+		await runRound({ "round-a": "failed", "round-b": "ok" });
+		expect(syncState()).toMatchObject({
+			lastSuccessAt: expect.any(Number),
+			lastFailureAt: null,
+		});
+	});
+
+	it("records success when nothing failed", async () => {
+		// No credentials anywhere: nothing to retry in five minutes.
+		await runRound({ "round-a": "empty", "round-b": "empty" });
+		expect(syncState()).toMatchObject({ lastFailureAt: null });
+	});
+
+	// Recurrence: with the real providers the ledger itself hid the outage.
+	// These fetchers answer [] for a failed request, which was recorded only
+	// as an empty retain, and LLM7 publishes a static catalog, which was
+	// recorded as a good refresh while the machine was offline.
+	it("records failure for a real offline start", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => {
+				throw new TypeError("fetch failed");
+			}),
+		);
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const providers = new Map<
+			string,
+			{ refreshModels: (context: unknown) => Promise<void> }
+		>();
+		const pi = {
+			...mockPi(),
+			registerCommand: vi.fn(),
+			registerProvider: (provider: { id: string }) =>
+				providers.set(provider.id, provider as never),
+		};
+		const sessionStarts: Function[] = [];
+		pi.on = vi.fn((event: string, handler: Function) => {
+			if (event === "session_start") sessionStarts.push(handler);
+		});
+		for (const { default: register } of [
+			await import("../providers/kilo/kilo.ts"),
+			await import("../providers/cline/cline.ts"),
+			await import("../providers/zenmux/zenmux.ts"),
+			await import("../providers/llm7/llm7.ts"),
+			await import("../providers/routeway/routeway.ts"),
+			await import("../providers/novita/novita.ts"),
+			await import("../providers/bai/bai.ts"),
+			await import("../providers/sambanova/sambanova.ts"),
+		]) {
+			await register(pi as never);
+		}
+		mockRefresh.mockImplementation(async ({ providers: ids }) => {
+			await Promise.all(
+				(ids as string[]).map((id) =>
+					providers.get(id)?.refreshModels({
+						allowNetwork: true,
+						credential: { type: "api_key", key: "test" },
+						signal: new AbortController().signal,
+						publish: async ({ update }: { update?: () => void }) => {
+							update?.();
+							return true;
+						},
+					}),
+				),
+			);
+			return { aborted: false, errors: new Map() };
+		});
+
+		for (const handler of sessionStarts) await handler({}, mockCtx());
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		const { getStartupSummary } = await import("../lib/startup-timing.ts");
+		const unrecorded = getStartupSummary()
+			.cacheNetwork.filter((entry) => entry.networkFailures === 0)
+			.map((entry) => entry.provider);
+		expect(unrecorded).toEqual(["llm7"]);
+		expect(syncState()).toMatchObject({
+			lastSuccessAt: null,
+			lastFailureAt: expect.any(Number),
+		});
 	});
 });
 

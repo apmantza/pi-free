@@ -851,20 +851,25 @@ const NUDGE_RETRY_DELAYS_MS = [5_000, 15_000, 30_000];
  */
 let nudgeEpoch = 0;
 
-/** Fallback nonce so an unreadable ledger reads as "no progress" (retry
- * direction), never as false completion. getStartupSummary is pure
- * in-memory and never throws in practice. */
-let completionSnapshotNonce = 0;
+interface CompletionCounts {
+	refreshOks: number;
+	emptyRetains: number;
+	networkFailures: number;
+}
 
 /**
- * Completion stamp per in-scope provider: refresh-ok and empty-retain
- * counters from the startup-timing ledger. A provider whose stamp is
- * unchanged across a refresh() call published nothing — Pi swallows
- * per-provider aborts, so a clean result alone proves nothing (TLC
- * NoFalseClean). An empty-retain counts as completion: the provider ran a
- * full network generation and genuinely found nothing (e.g. no token).
+ * Completion counters per in-scope provider, from the startup-timing
+ * ledger. A provider whose counters are unchanged across a refresh() call
+ * published nothing — Pi swallows per-provider aborts, so a clean result
+ * alone proves nothing (TLC NoFalseClean). An empty-retain counts as
+ * completion: the provider ran a full network generation and genuinely
+ * found nothing (e.g. no token). So does a network failure (#708).
+ * An unreadable ledger yields no entries, which reads as "no progress"
+ * (retry direction), never as false completion.
  */
-function nativeCompletionSnapshot(ids: readonly string[]): Map<string, string> {
+function nativeCompletionSnapshot(
+	ids: readonly string[],
+): Map<string, CompletionCounts> {
 	try {
 		const entries = getStartupSummary().cacheNetwork;
 		const known = new Map(entries.map((entry) => [entry.provider, entry]));
@@ -873,15 +878,33 @@ function nativeCompletionSnapshot(ids: readonly string[]): Map<string, string> {
 				const entry = known.get(id);
 				return [
 					id,
-					`${entry?.refreshOks ?? 0}:${entry?.emptyRetains ?? 0}:${entry?.networkFailures ?? 0}`,
+					{
+						refreshOks: entry?.refreshOks ?? 0,
+						emptyRetains: entry?.emptyRetains ?? 0,
+						networkFailures: entry?.networkFailures ?? 0,
+					},
 				];
 			}),
 		);
 	} catch {
-		return new Map(
-			ids.map((id) => [id, `unknown-${completionSnapshotNonce++}`]),
-		);
+		return new Map();
 	}
+}
+
+/** Providers for which one of `counters` moved between two snapshots. */
+function providersThatMoved(
+	before: Map<string, CompletionCounts>,
+	after: Map<string, CompletionCounts>,
+	...counters: (keyof CompletionCounts)[]
+): Set<string> {
+	const moved = new Set<string>();
+	for (const [id, counts] of after) {
+		const previous = before.get(id);
+		if (previous && counters.some((key) => counts[key] !== previous[key])) {
+			moved.add(id);
+		}
+	}
+	return moved;
 }
 
 /**
@@ -894,6 +917,9 @@ function nativeCompletionSnapshot(ids: readonly string[]): Map<string, string> {
  * to registration order.
  */
 const nudgeProviderIds = new Set<string>();
+
+/** Opted-in providers whose refresh never touches the network (LLM7). */
+const staticCatalogIds = new Set<string>();
 
 /**
  * Nudge Pi's model refresh once per extension session, scoped to the
@@ -921,7 +947,13 @@ const nativeRefreshRegistrations = new WeakSet<object>();
 export function registerNativeProviderRefresh(
 	pi: ExtensionAPI,
 	providerId: string,
+	options: {
+		/** The catalog is built locally, so a good refresh of it is no
+		 * evidence that the network works (see `completedRoundOutcome`). */
+		staticCatalog?: boolean;
+	} = {},
 ): void {
+	if (options.staticCatalog) staticCatalogIds.add(providerId);
 	// The opt-in id must land before the once-per-runner guard below: every
 	// provider registers through here on the same `pi`, so returning early
 	// before adding would leave only the first provider (kilo) in the nudge
@@ -965,6 +997,38 @@ function finishSyncRound(outcome: "success" | "failure"): void {
 		lastFailureAt: outcome === "failure" ? now : state.lastFailureAt,
 	});
 	releaseSyncLeaseUnmarked();
+}
+
+/**
+ * What a round in which every scoped provider completed tells the other
+ * processes. How each way a round can end maps onto the shared state:
+ *
+ * | round ends with                                  | shared state        |
+ * | ------------------------------------------------ | ------------------- |
+ * | complete, some provider fetched a catalog        | success (1h TTL)    |
+ * | complete, none fetched and some failed           | failure (5 min)     |
+ * | complete, none fetched, none failed (no keys)    | success (1h TTL)    |
+ * | incomplete, attempts left                        | none; retry         |
+ * | incomplete, attempts exhausted                   | failure (5 min)     |
+ * | provider errors or a thrown refresh              | failure (5 min)     |
+ * | superseded, stale ctx, no registry, none in scope | none; lease released |
+ *
+ * A mixed round is a success: one dead key or one gateway outage must not
+ * make every process refetch every catalog each 5 minutes. With nothing
+ * fetched, a failure means "offline" or "every key is bad", and both want
+ * the short backoff. Failed providers are never retried inside the round
+ * (#708). The final attempt decides; each attempt covers the whole scope.
+ */
+function completedRoundOutcome(
+	before: Map<string, CompletionCounts>,
+	after: Map<string, CompletionCounts>,
+): "success" | "failure" {
+	const fetched = [...providersThatMoved(before, after, "refreshOks")].some(
+		(id) => !staticCatalogIds.has(id),
+	);
+	if (fetched) return "success";
+	const failed = providersThatMoved(before, after, "networkFailures");
+	return failed.size > 0 ? "failure" : "success";
 }
 
 /**
@@ -1045,18 +1109,25 @@ async function runRefreshNudge(
 		// that anything published: retry while scoped providers show no
 		// completion stamp (TLC RefreshB).
 		const after = nativeCompletionSnapshot(scopedIds);
-		const incomplete = scopedIds.filter(
-			(id) => after.get(id) === before.get(id),
+		const completed = providersThatMoved(
+			before,
+			after,
+			"refreshOks",
+			"emptyRetains",
+			"networkFailures",
 		);
+		const incomplete = scopedIds.filter((id) => !completed.has(id));
 		if (incomplete.length === 0) {
-			finishSyncRound("success");
+			const outcome = completedRoundOutcome(before, after);
+			finishSyncRound(outcome);
 			trackDetachedSessionStart(
 				"native-model-refresh",
 				Promise.resolve(),
 				undefined,
 			);
 			_logger.debug(
-				`[native-model-refresh] refreshed ${scopedIds.length} provider(s) clean`,
+				`[native-model-refresh] ${scopedIds.length} provider(s) completed`,
+				{ outcome },
 			);
 			return;
 		}

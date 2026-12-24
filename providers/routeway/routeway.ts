@@ -29,6 +29,7 @@ import {
 	PROVIDER_ROUTEWAY,
 } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import {
 	keepToolCallingModels,
 	perMillionFromPerToken,
@@ -186,6 +187,7 @@ export async function fetchRoutewayModels(
 	} catch (error) {
 		// Pi may abort a superseded refresh; cancellation is not a provider error.
 		if (signal?.aborted) return [];
+		recordNetworkFetch(PROVIDER_ROUTEWAY, undefined, false);
 		_logger.error("[routeway] Failed to fetch models", {
 			error: error instanceof Error ? error.message : String(error),
 		});

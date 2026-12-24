@@ -14,6 +14,7 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "./provider-compat.ts";
+import { recordNetworkFetch } from "./startup-timing.ts";
 import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { ChatModelConfig, ProviderModelConfig } from "./types.ts";
 
@@ -748,6 +749,7 @@ export async function fetchOpenAICompatibleModels(
 		if (signal?.aborted) {
 			return [];
 		}
+		recordNetworkFetch(providerId, undefined, false);
 		logger.error(`[${providerId}] Failed to fetch models:`, {
 			error: error instanceof Error ? error.message : String(error),
 			...(keySource ? { keySource } : {}),

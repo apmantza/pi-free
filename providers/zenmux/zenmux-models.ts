@@ -13,6 +13,7 @@ import { getProxyModelCompat } from "../../lib/provider-compat.ts";
 import { isFreeModel } from "../../lib/registry.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 
 const _logger = createLogger("zenmux-models");
 
@@ -151,6 +152,7 @@ export async function fetchZenmuxCatalog(options: {
 		if (options.signal?.aborted) {
 			return { all: [], free: [] };
 		}
+		recordNetworkFetch(PROVIDER_ZENMUX, undefined, false);
 		_logger.error("Failed to fetch ZenMux models", {
 			error: error instanceof Error ? error.message : String(error),
 		});

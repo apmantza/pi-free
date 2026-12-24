@@ -32,6 +32,7 @@ import {
 	PROVIDER_NOVITA,
 } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import { keepToolCallingModels } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
@@ -212,6 +213,7 @@ export async function fetchNovitaModels(
 	} catch (error) {
 		// Pi may abort a superseded refresh; cancellation is not a provider error.
 		if (signal?.aborted) return [];
+		recordNetworkFetch(PROVIDER_NOVITA, undefined, false);
 		_logger.error("[novita] Failed to fetch models:", {
 			error: error instanceof Error ? error.message : String(error),
 		});
