@@ -188,6 +188,10 @@ interface PiFreeConfig {
 	// switch (loop-bounded by `auto_fallback_auto_continue_max`).
 	auto_fallback_auto_continue?: boolean;
 	auto_fallback_auto_continue_max?: number;
+	// Stream idle watchdog window in ms (#728): a provider stream that emits
+	// nothing for this long is aborted and treated as a recoverable stall.
+	// `0` disables the watchdog.
+	auto_fallback_stall_timeout_ms?: number;
 
 	// Legacy-host bridge (Oh My Pi and other hosts without native Provider
 	// registration): force registration via the two-argument
