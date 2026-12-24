@@ -8,14 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	getModelViewOverride: vi.fn(),
-	saveConfig: vi.fn(),
 }));
 
 vi.mock("../config.ts", () => ({
 	getFreeOnly: () => true,
 	getModelViewOverride: (providerId: string) =>
 		mocks.getModelViewOverride(providerId),
-	saveConfig: (...args: unknown[]) => mocks.saveConfig(...args),
 }));
 
 const freeModel: ProviderModelConfig = {
