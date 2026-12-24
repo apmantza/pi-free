@@ -19,6 +19,7 @@ import {
 	readLog,
 	REFUSED_LOCK,
 	REFUSED_SAVES,
+	settledWrites,
 } from "./helpers/pi-session.ts";
 
 afterEach(disposePiSession);
@@ -125,6 +126,67 @@ it("/probe-routeway with no models to probe does not claim they are accessible",
 	]);
 });
 
+/** Ollama's catalog, which it restores from its cache at startup. */
+const ollamaCache = () => ({
+	providers: {
+		"ollama-cloud": {
+			provider: "ollama-cloud",
+			models: ["a", "b", "c"].map((id) => ({
+				id,
+				name: id,
+				reasoning: false,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 32_000,
+				maxTokens: 4_096,
+			})),
+			fetchedAt: new Date().toISOString(),
+		},
+	},
+});
+
+describe("Ollama's session-start probe", () => {
+	// Recurrence: /reload while it ran made the re-register throw Pi's
+	// stale-context error, and a finished probe was recorded as failed.
+	it("is not recorded as failed when the session is reloaded meanwhile", async () => {
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const answers: ProbeAnswers = { b: 403 };
+		vi.stubEnv("OLLAMA_API_KEY", "fixture");
+		stubHttp(answers);
+		const answer = globalThis.fetch;
+		let probes = 0;
+		vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {
+			if (String(input).endsWith("/chat/completions")) {
+				probes++;
+				await gate;
+			}
+			return answer(input as string, init);
+		});
+		const { session } = await bootPiSession({
+			config: { free_only: false, hidden_models: [] },
+			files: { "provider-cache.json": ollamaCache() },
+		});
+		await vi.waitFor(() => expect(probes).toBe(3));
+		await session.reload();
+		release();
+		await vi.waitFor(async () =>
+			expect(await readLog()).toContain("session ended before re-register"),
+		);
+		await settledWrites();
+		const { getStartupSummary } = await import("../lib/startup-timing.ts");
+		await vi.waitFor(() =>
+			expect(
+				getStartupSummary().detachedSessionWork.map((task) => task.label),
+			).toContain("ollama-cloud-probe"),
+		);
+		expect(readConfig().hidden_models).toEqual(["ollama-cloud/b"]);
+		expect(getStartupSummary().sessionStartFailures).toEqual([]);
+	});
+});
+
 describe.each([
 	{ provider: "routeway", command: "/probe-routeway", label: "Routeway" },
 	{ provider: "ollama-cloud", command: "/probe-ollama", label: "Ollama" },
@@ -140,23 +202,7 @@ describe.each([
 		const { session, runtime, notices } = await bootPiSession({
 			config: { free_only: false, hidden_models: [] },
 			files: {
-				"provider-cache.json": {
-					providers: {
-						"ollama-cloud": {
-							provider: "ollama-cloud",
-							models: ["a", "b", "c"].map((id) => ({
-								id,
-								name: id,
-								reasoning: false,
-								input: ["text"],
-								cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-								contextWindow: 32_000,
-								maxTokens: 4_096,
-							})),
-							fetchedAt: new Date().toISOString(),
-						},
-					},
-				},
+				"provider-cache.json": ollamaCache(),
 			},
 		});
 		if (provider === "routeway") {
@@ -195,7 +241,7 @@ describe.each([
 		const { probe, visible } = await probeSession();
 		expect(await probe({})).toBe(`All ${label} models are accessible ✅`);
 		expect(await probe({ a: 503, b: "down", c: 500 })).toBe(
-			`${label} probe: 0 accessible, 0 hidden, 3 inconclusive\nInconclusive models stay visible: the server did not give a usable answer.`,
+			`${label} probe: 0 accessible, 0 hidden, 3 inconclusive\nInconclusive models were left unchanged: the server did not give a usable answer.`,
 		);
 		expect(await probe({ a: 200, b: "down", c: 200 })).toContain(
 			`${label} probe: 2 accessible, 0 hidden, 1 inconclusive`,
@@ -207,7 +253,7 @@ describe.each([
 	it("counts accessible, hidden and inconclusive, and hides only the broken one", async () => {
 		const { probe, visible } = await probeSession();
 		expect(await probe({ a: 200, b: gone, c: 503 })).toBe(
-			`${label} probe: 1 accessible, 1 hidden, 1 inconclusive\nHidden:\nb\nInconclusive models stay visible: the server did not give a usable answer.`,
+			`${label} probe: 1 accessible, 1 hidden, 1 inconclusive\nHidden:\nb\nInconclusive models were left unchanged: the server did not give a usable answer.`,
 		);
 		expect(readConfig().hidden_models).toEqual([`${provider}/b`]);
 		expect(visible()).toEqual(["a", "c"]);
@@ -219,7 +265,7 @@ describe.each([
 			const { probe, visible } = await probeSession();
 			breakSave();
 			expect(await probe({ b: gone, c: 503 })).toBe(
-				`${label} probe: 1 accessible, 0 hidden, 1 inconclusive\nNot hidden: the setting could not be saved (see ~/.pi/free.log):\nb\nInconclusive models stay visible: the server did not give a usable answer.`,
+				`${label} probe: 1 accessible, 0 hidden, 1 inconclusive\nNot hidden: the setting could not be saved (see ~/.pi/free.log):\nb\nInconclusive models were left unchanged: the server did not give a usable answer.`,
 			);
 			expect(visible()).toEqual(["a", "b", "c"]);
 		},
@@ -233,6 +279,10 @@ describe.each([
 			REFUSED_LOCK[1]();
 			expect(await probe({ b: gone })).toBe(
 				`${label} probe: 2 accessible, 1 hidden, 0 inconclusive\nHidden:\nb`,
+			);
+			// Only the model whose hide was refused is reported as not hidden.
+			expect(await probe({ b: gone, c: gone })).toBe(
+				`${label} probe: 1 accessible, 1 hidden, 0 inconclusive\nHidden:\nb\nNot hidden: the setting could not be saved (see ~/.pi/free.log):\nc`,
 			);
 		},
 	);

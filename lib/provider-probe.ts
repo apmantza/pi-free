@@ -21,10 +21,14 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { hideModels } from "../config.ts";
+import { applyHidden, hideModels } from "../config.ts";
 import { createLogger } from "./logger.ts";
 import { NOT_SAVED } from "./save-or-notify.ts";
-import { type NotifyCtxLike, safeNotify } from "./stale-ctx.ts";
+import {
+	isStaleContextError,
+	type NotifyCtxLike,
+	safeNotify,
+} from "./stale-ctx.ts";
 import { fetchWithTimeout } from "./util.ts";
 import {
 	areAllModelsFresh,
@@ -60,8 +64,8 @@ export interface ProbeSummary {
 	broken: string[];
 	/** Models the probe could not judge (5xx, timeout, network): never hidden. */
 	inconclusive: number;
-	/** False when `broken` could not be saved, so those models stay visible. */
-	hidden: boolean;
+	/** The part of `broken` that could not be saved as hidden. */
+	notHidden: string[];
 }
 
 export interface ProviderProbe {
@@ -163,7 +167,7 @@ export function createProviderProbe(
 
 		if (probeCandidates.length === 0) {
 			_logger.info(`[probe] ${providerId}: probe cache is fresh`);
-			return { accessible: 0, broken: [], inconclusive: 0, hidden: true };
+			return { accessible: 0, broken: [], inconclusive: 0, notHidden: [] };
 		}
 
 		_logger.info(
@@ -199,25 +203,38 @@ export function createProviderProbe(
 			});
 		}
 
-		let hidden = true;
+		let notHidden: string[] = [];
 		if (broken.length > 0) {
 			try {
 				await hideModels(providerId, broken);
 			} catch (error) {
-				hidden = false;
+				// Models hidden before this run are still hidden.
+				notHidden = applyHidden(
+					broken.map((id) => ({ id })),
+					providerId,
+				).map((model) => model.id);
 				_logger.error(`[probe] ${providerId}: broken models not hidden`, {
 					error: error instanceof Error ? error.message : String(error),
 				});
 			}
 		}
 
-		if (hidden && broken.length > 0) onHidden?.();
+		if (broken.length > 0 && notHidden.length === 0) {
+			try {
+				onHidden?.();
+			} catch (error) {
+				// The session was replaced mid-probe: the hide is saved, and the
+				// new session reads it. Not a failed probe.
+				if (!isStaleContextError(error)) throw error;
+				_logger.info(`[probe] ${providerId}: session ended before re-register`);
+			}
+		}
 
 		const summary: ProbeSummary = {
 			accessible: cacheableResults.length - broken.length,
 			broken,
 			inconclusive: probeCandidates.length - cacheableResults.length,
-			hidden,
+			notHidden,
 		};
 		_logger.info(`[probe] ${providerId}: finished`, { ...summary });
 		return summary;
@@ -267,21 +284,23 @@ export function notifyProbeSummary(
 	label: string,
 	summary: ProbeSummary,
 ): void {
-	const { accessible, broken, inconclusive, hidden } = summary;
+	const { accessible, broken, inconclusive, notHidden } = summary;
+	const hidden = broken.filter((id) => !notHidden.includes(id));
 	if (accessible > 0 && broken.length === 0 && inconclusive === 0) {
 		safeNotify(ctx, `All ${label} models are accessible ✅`, "info");
 		return;
 	}
 	const lines = [
-		`${label} probe: ${accessible} accessible, ${hidden ? broken.length : 0} hidden, ${inconclusive} inconclusive`,
+		`${label} probe: ${accessible} accessible, ${hidden.length} hidden, ${inconclusive} inconclusive`,
 	];
-	if (broken.length > 0) {
-		lines.push(hidden ? "Hidden:" : `Not hidden: ${NOT_SAVED}:`, ...broken);
+	if (hidden.length > 0) lines.push("Hidden:", ...hidden);
+	if (notHidden.length > 0) {
+		lines.push(`Not hidden: ${NOT_SAVED}:`, ...notHidden);
 	}
 	if (inconclusive > 0) {
 		lines.push(
-			"Inconclusive models stay visible: the server did not give a usable answer.",
+			"Inconclusive models were left unchanged: the server did not give a usable answer.",
 		);
 	}
-	safeNotify(ctx, lines.join("\n"), hidden ? "warning" : "error");
+	safeNotify(ctx, lines.join("\n"), notHidden.length > 0 ? "error" : "warning");
 }

@@ -100,7 +100,7 @@ const noProbe = {
 	accessible: 0,
 	broken: [],
 	inconclusive: 0,
-	hidden: true,
+	notHidden: [],
 };
 
 describe("ollama cache poisoning guard (#607)", () => {

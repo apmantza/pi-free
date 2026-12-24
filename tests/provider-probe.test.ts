@@ -196,7 +196,10 @@ describe("a probe that finds a broken model", () => {
 				providerId: "test-hide",
 				probeModel: async () => "broken",
 			}).run("key", [makeModel("a")], { onHidden });
-			expect(summary).toMatchObject({ broken: ["a"], hidden: saved });
+			expect(summary).toMatchObject({
+				broken: ["a"],
+				notHidden: saved ? [] : ["a"],
+			});
 			expect(onHidden).toHaveBeenCalledTimes(saved ? 1 : 0);
 		},
 	);
