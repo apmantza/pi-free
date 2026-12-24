@@ -37,9 +37,7 @@ const http = useCatalogHttp("api.tokenrouter.com", () => CATALOG, [
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
-async function setup(): Promise<{
-	send: (id: string, reasoning?: string) => Promise<Record<string, unknown>>;
-}> {
+async function registerExtension() {
 	const mod = await import("../providers/tokenrouter/tokenrouter.ts");
 	const handlers = new Map<string, Handler>();
 	const pi = {
@@ -48,6 +46,13 @@ async function setup(): Promise<{
 		on: (event: string, handler: Handler) => handlers.set(event, handler),
 	} as unknown as ExtensionAPI;
 	await mod.default(pi);
+	return { mod, handlers };
+}
+
+async function setup(): Promise<{
+	send: (id: string, reasoning?: string) => Promise<Record<string, unknown>>;
+}> {
+	const { mod, handlers } = await registerExtension();
 	const onRequest = handlers.get("before_provider_request");
 	expect(onRequest).toBeDefined();
 	const { all } = await refreshNativeCatalog(mod.tokenRouterProviderOptions);
@@ -99,5 +104,114 @@ describe("TokenRouter wire payloads", () => {
 			high: "xhigh",
 			xhigh: "xhigh",
 		});
+	});
+});
+
+/**
+ * Replacement content the registered `message_end` hook returns for a reply,
+ * or undefined when it leaves the message alone.
+ */
+async function replacedContent(modelId: string, ...texts: string[]) {
+	const { handlers } = await registerExtension();
+	const result = handlers.get("message_end")!(
+		{
+			type: "message_end",
+			message: {
+				role: "assistant",
+				provider: "tokenrouter",
+				model: modelId,
+				content: texts.map((text) => ({ type: "text", text })),
+			},
+		},
+		{ model: { provider: "tokenrouter", id: modelId } },
+	) as { message: { content: unknown[] } } | undefined;
+	return result?.message.content;
+}
+
+const CODE =
+	"Use this:\n\n```py\ndef f():\n    if x:\n\treturn  1\n\n\n\ndef g(): ...\n```\n";
+
+describe("TokenRouter message_end", () => {
+	// Recurrence (#243 onwards): the MiniMax cleanup ran on every TokenRouter
+	// model, so a DeepSeek or Claude reply lost its code indentation.
+	it("leaves non-MiniMax replies alone, tags included", async () => {
+		expect(await replacedContent("deepseek-v4-flash", CODE)).toBeUndefined();
+		expect(
+			await replacedContent(
+				"deepseek-v4-flash",
+				"<think>shown by the model on purpose</think>ok",
+			),
+		).toBeUndefined();
+	});
+
+	// Recurrence (#243 onwards): runs of spaces and tabs were collapsed even
+	// in replies that carried no reasoning tag.
+	it("leaves untagged MiniMax replies alone", async () => {
+		expect(await replacedContent("MiniMax-M3", CODE)).toBeUndefined();
+	});
+
+	// Recurrence (654d579): a " thinking"/" response" tag pair matched ordinary
+	// English and moved the rest of the reply into a thinking block.
+	it("keeps prose containing 'thinking' visible", async () => {
+		for (const text of [
+			"I was thinking about it. The fix is below.",
+			"I was thinking of a response that works.",
+			" thinking about the response time, use a cache.",
+		]) {
+			expect(await replacedContent("MiniMax-M3", text)).toBeUndefined();
+		}
+	});
+
+	// Recurrence (#243): MiniMax-M3 reasoning leaked into the visible reply as
+	// inline <think> tags; extraction must not reformat the code around them.
+	it("extracts MiniMax <think> tags and preserves visible whitespace", async () => {
+		expect(
+			await replacedContent(
+				"MiniMax-M3",
+				`<think>\nLet me explore.\n</think>\n\n${CODE}`,
+			),
+		).toEqual([
+			{ type: "text", text: CODE },
+			{ type: "thinking", thinking: "Let me explore." },
+		]);
+		// The first visible line keeps its own indentation.
+		expect(
+			await replacedContent("MiniMax-M3", "<think>a</think>\n    indented\n"),
+		).toEqual([
+			{ type: "text", text: "    indented\n" },
+			{ type: "thinking", thinking: "a" },
+		]);
+	});
+
+	// Recurrence: one tagged block must not reformat its untagged siblings,
+	// which the pre-fix rewrite collapsed along with it.
+	it("leaves untagged blocks of a tagged MiniMax reply alone", async () => {
+		expect(
+			await replacedContent("MiniMax-M3", "\n\n  kept", "<think>a</think>b"),
+		).toEqual([
+			{ type: "text", text: "\n\n  kept" },
+			{ type: "text", text: "b" },
+			{ type: "thinking", thinking: "a" },
+		]);
+	});
+
+	// Recurrence (#243): several blocks, an unclosed tag, and an empty pair all
+	// reached the user as raw tags.
+	it("handles multiple, unclosed and empty MiniMax think tags", async () => {
+		expect(
+			await replacedContent(
+				"MiniMax-M3",
+				"<think>first</think>text<think>second</think>",
+			),
+		).toEqual([
+			{ type: "text", text: "text" },
+			{ type: "thinking", thinking: "first\n\nsecond" },
+		]);
+		expect(await replacedContent("MiniMax-M3", "<think>dangling")).toEqual([
+			{ type: "thinking", thinking: "dangling" },
+		]);
+		expect(
+			await replacedContent("MiniMax-M3", "<think>\n</think>\n\nHi"),
+		).toEqual([{ type: "text", text: "Hi" }]);
 	});
 });
