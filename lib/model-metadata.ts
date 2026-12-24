@@ -78,10 +78,9 @@ async function fetchModelsDevCatalog(): Promise<
 		}
 	}
 
-	_logger.warn("Failed to fetch models.dev metadata", {
-		error: errorMessage(lastError),
-	});
-	return {};
+	// Thrown, not answered as {}: the cache below must be able to tell a
+	// failure from an empty catalog. It logs and degrades for its callers.
+	throw lastError;
 }
 
 function getModelsDevCatalogCache(): CatalogCache {
