@@ -1,12 +1,6 @@
 // #646: UI retry summaries are not assistant errors. Drive real HTTP failures,
 // Pi retries, settlement and active-run cancellation; only HTTP is replaced.
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
 	createAgentSession,
@@ -18,6 +12,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 /** Body Infron actually returns for a TPM limit, as an HTTP 429 JSON error. */
 function tpmError(seconds: number) {
@@ -201,11 +196,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	await owner?.dispose();
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 /**

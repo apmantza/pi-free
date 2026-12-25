@@ -40,17 +40,16 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string | undefined;
 const sessions: { dispose(): void }[] = [];
 
 afterEach(async () => {
 	for (const session of sessions.splice(0)) session.dispose();
-	const { flushLogsSync } = await import("../lib/logger.ts");
-	flushLogsSync();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 	home = undefined;
 });
 

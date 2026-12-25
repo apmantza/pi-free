@@ -1,5 +1,5 @@
 // Exercise the real Pi boundary and SDK settlement notification; only HTTP is stubbed.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
 	type ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string | undefined;
 let session: Awaited<ReturnType<typeof createAgentSession>>["session"];
@@ -18,11 +19,10 @@ let httpServer: Server | undefined;
 
 afterEach(async () => {
 	session?.dispose();
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 	if (httpServer) {
 		await new Promise<void>((done, reject) =>
 			httpServer!.close((error) => (error ? reject(error) : done())),
