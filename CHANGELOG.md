@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`/free-telemetry` no longer counts Pi's $0-listed paid plans as free** — only providers with a pi-free free view are recorded (#785)
 - **Auto-fallback honors its blacklist settings** — `auto_fallback_blacklist_ttl_ms`, `auto_fallback_blacklist_max` and their env vars were parsed but never used, so the 10-minute / 3-strike defaults always applied. Both now take effect, including changes made during a session, and a session ban no longer lifts when the banned model fails again after the TTL.
 - **Recovery after chained fallbacks restores your original model** — with `fallback_restore: "auto_next_turn"`, falling back twice restored the model that had just failed instead of the one you picked.
 - **Two quick `/toggle-free` or `/toggle-auto-fallback` calls switch there and back** — both read the mode before either had saved it, so both switched the same way ([#756](https://github.com/apmantza/pi-free/issues/756)).
