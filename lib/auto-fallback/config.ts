@@ -18,7 +18,7 @@
  * the same value without a cache-invalidation step.
  */
 
-import { loadConfigFile } from "../../config.ts";
+import { loadConfigFile, updateConfig } from "../../config.ts";
 import { createLogger } from "../logger.ts";
 
 const _logger = createLogger("auto-fallback");
@@ -163,6 +163,20 @@ function logDefaultsOnce(_config: AutoFallbackConfig): void {
 		);
 		defaultsLogged = true;
 	}
+}
+
+/**
+ * Flip the on/off switch and return the new state. The flip is resolved from
+ * the locked read, so two quick calls are two flips (#756), like
+ * `toggleModelViewOverride` in config.ts. Rejects when nothing was saved.
+ */
+export async function toggleAutoFallback(): Promise<boolean> {
+	let next = !DEFAULTS.enabled;
+	await updateConfig((current) => {
+		next = !envBool("AUTO_FALLBACK", current.auto_fallback, DEFAULTS.enabled);
+		return { auto_fallback: next };
+	});
+	return next;
 }
 
 export function getAutoFallbackConfig(): AutoFallbackConfig {

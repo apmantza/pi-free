@@ -976,6 +976,8 @@ export function registerNativeProviderRefresh(
  * file lock only arbitrates *across* processes (fan-out children): when
  * this process already holds the lease, a new session's nudge proceeds
  * under epoch rules instead of being locked out by its predecessor.
+ * The lease then belongs to the newer round: only the round of the current
+ * epoch may release it or record an outcome.
  */
 let syncLeaseHeld = false;
 
@@ -1046,7 +1048,8 @@ async function providersWithoutAuth(
  * | incomplete, attempts left                        | none; retry         |
  * | incomplete, attempts exhausted                   | failure (5 min)     |
  * | provider errors or a thrown refresh              | failure (5 min)     |
- * | superseded, stale ctx, no registry, none in scope | none; lease released |
+ * | superseded, however it ends                      | none; lease stays with the newer round |
+ * | stale ctx, no registry, none in scope            | none; lease released |
  *
  * "Complete" needs every scoped provider to fetch, retain or fail, except
  * those whose auth does not resolve (#749):
@@ -1154,12 +1157,8 @@ async function runRefreshNudge(
 		const unkeyed = await providersWithoutAuth(registry, silent);
 		const incomplete = silent.filter((id) => !unkeyed.has(id));
 		// A newer session started mid-refresh: its nudge owns the next attempt.
-		// Release unmarked: this round neither succeeded nor failed — the
-		// superseding round decides the outcome.
-		if (epoch !== nudgeEpoch) {
-			releaseSyncLeaseUnmarked();
-			return;
-		}
+		// The lease is that round's too now, and so is the outcome (#757).
+		if (epoch !== nudgeEpoch) return;
 		if (!result) {
 			releaseSyncLeaseUnmarked();
 			_logger.debug(
@@ -1225,10 +1224,11 @@ async function runRefreshNudge(
 		}, delay);
 		return;
 	} catch (err) {
+		const superseded = epoch !== nudgeEpoch;
 		// A replaced session invalidates the captured ctx mid-nudge (#509) —
 		// routine, not a warning.
 		if (isStaleContextError(err)) {
-			releaseSyncLeaseUnmarked();
+			if (!superseded) releaseSyncLeaseUnmarked();
 			_logger.info(
 				"[native-model-refresh] session changed mid-nudge; dropping",
 				{
@@ -1237,7 +1237,7 @@ async function runRefreshNudge(
 			);
 			return;
 		}
-		finishSyncRound("failure");
+		if (!superseded) finishSyncRound("failure");
 		logRefreshFailure(err);
 	}
 }

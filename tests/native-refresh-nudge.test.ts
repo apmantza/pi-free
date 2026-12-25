@@ -389,6 +389,93 @@ describe("nudge completion check (TLC RefreshB)", () => {
 	});
 });
 
+describe("a round superseded by a newer session (#757)", () => {
+	// Recurrence: the old round deleted the lock the new one runs under, so
+	// another process could fetch every catalog at the same time.
+	type Deferred = {
+		promise: Promise<unknown>;
+		resolve: (value: unknown) => void;
+		reject: (error: Error) => void;
+	};
+	function deferred(): Deferred {
+		const settle = {} as Omit<Deferred, "promise">;
+		const promise = new Promise((resolve, reject) => {
+			Object.assign(settle, { resolve, reject });
+		});
+		return { promise, ...settle };
+	}
+	const lock = () => existsSync(join(home, ".pi", "free-refresh-sync.lock"));
+	const state = () => existsSync(join(home, ".pi", "free-refresh-sync.json"));
+
+	it.each([
+		[
+			"finishes",
+			(old: Deferred) => old.resolve({ aborted: true, errors: new Map() }),
+		],
+		["fails", (old: Deferred) => old.reject(new Error("offline"))],
+		[
+			"finds its session replaced",
+			(old: Deferred) =>
+				old.reject(
+					new Error(
+						"This extension ctx is stale after session replacement or reload.",
+					),
+				),
+		],
+	])(
+		"leaves the lock and the outcome to it when it %s",
+		async (_label, end) => {
+			const pi = mockPi();
+			registerNativeProviderRefresh(pi as never, "kilo");
+			const [older, newer] = [deferred(), deferred()];
+			mockRefresh.mockReturnValueOnce(older.promise);
+			mockRefresh.mockReturnValueOnce(newer.promise);
+			await fireSessionStart(pi, mockCtx());
+			await fireSessionStart(pi, mockCtx());
+			expect(mockRefresh).toHaveBeenCalledTimes(2);
+
+			end(older);
+			await vi.advanceTimersByTimeAsync(0);
+			expect({ lock: lock(), state: state() }).toEqual({
+				lock: true,
+				state: false,
+			});
+
+			recordNativeRefreshOk("kilo", 1);
+			newer.resolve({ aborted: false, errors: new Map() });
+			await vi.advanceTimersByTimeAsync(0);
+			expect({ lock: lock(), state: state() }).toEqual({
+				lock: false,
+				state: true,
+			});
+		},
+	);
+
+	it.each([
+		["fails", "offline", true],
+		[
+			"finds its session replaced",
+			"This extension ctx is stale after session replacement or reload.",
+			false,
+		],
+	])(
+		"a round nothing superseded gives up the lock when it %s",
+		async (_label, message, recorded) => {
+			// Recurrence this would catch: a leaked lock stops every pi window
+			// from refreshing until it goes stale.
+			const pi = mockPi();
+			registerNativeProviderRefresh(pi as never, "kilo");
+			mockRefresh.mockRejectedValueOnce(new Error(message));
+			await fireSessionStart(pi, mockCtx());
+			await vi.advanceTimersByTimeAsync(0);
+			expect({ lock: lock(), state: state() }).toEqual({
+				lock: false,
+				state: recorded,
+			});
+		},
+	);
+});
+
 describe("round outcome shared across processes (lib/refresh-sync.ts)", () => {
 	function syncState(): { lastSuccessAt: unknown; lastFailureAt: unknown } {
 		return JSON.parse(

@@ -182,9 +182,12 @@ function telemetryKey(provider: string, model: string): string {
 // Debounce disk writes so a chatty session does not perform one synchronous
 // writeFileSync per turn_end. The in-memory cache stays fresh (load() returns
 // the latest state immediately), so /free-telemetry always shows current data;
-// only the disk flush is coalesced. clearTelemetry() calls flush() to make the
-// explicit user action durable right away.
+// only the disk flush is coalesced, and flushTelemetry() ends the wait when the
+// session does. clearTelemetry() calls flush() to make the explicit user action
+// durable right away.
 const TELEMETRY_WRITE_DEBOUNCE_MS = 1500;
+/** The longest a stuck lock may delay quitting, /new or /reload. */
+const SESSION_END_FLUSH_MS = 1500;
 const _store = createJSONStore<TelemetryStore>(
 	TELEMETRY_FILE,
 	{ models: {}, lastUpdated: Date.now() },
@@ -264,9 +267,10 @@ async function addEntry(entry: TelemetryEntry): Promise<void> {
 	await _store.update((store) => {
 		const modelKey = telemetryKey(entry.provider, entry.model);
 
-		const existing: TelemetryEntry[] =
-			store.models[modelKey]?.recentCalls ?? [];
-		existing.push(entry);
+		const existing: TelemetryEntry[] = [
+			...(store.models[modelKey]?.recentCalls ?? []),
+			entry,
+		];
 
 		// Keep only last MAX_RECENT_CALLS * 2 in raw storage (we derive stats from these)
 		const pruned = existing.slice(-MAX_RECENT_CALLS * 2);
@@ -517,6 +521,22 @@ export async function recordModelCall(
 		paired,
 		cost,
 	});
+}
+
+/** Write the calls still waiting for the debounce, before the process exits. */
+export async function flushTelemetry(): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("telemetry file stayed locked")),
+			SESSION_END_FLUSH_MS,
+		);
+	});
+	try {
+		await Promise.race([_store.flush(), deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**
