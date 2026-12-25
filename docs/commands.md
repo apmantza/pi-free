@@ -12,6 +12,7 @@ All slash commands provided by pi-free.
 | `/free-providers` | Show the current free/paid model view for registered providers. |
 | `/pi-free-health` | Show a credential-free health report, startup/session issues, registered-provider count, the diagnostic log path, and pi-ai resolution (which copy the bare specifier resolves vs. which one serves the entries). |
 | `/free-startup` | Show the latest startup timing summary, including provider timings, cache/network activity, session-start handlers, and detached work. |
+| `/free-usage` | Show requests and input, cached and output tokens per provider: this session, the last 24 hours and the last 30 days. Free models are listed one by one, everything else as one `(not free)` line per provider. |
 | `/free-telemetry` | Show optional real-world performance data for free models, plus the pi-ai resolution block (same formatter as `/pi-free-health`). |
 | `/clear-free-telemetry` | Clear stored telemetry data. |
 
