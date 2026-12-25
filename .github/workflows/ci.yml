@@ -1,13 +1,24 @@
 name: CI
 
+# PRs run every lane except macOS, whose machines are scarce. A merge repeats
+# only the cheap ones, because the PR may not have contained the latest master.
+# The nightly run covers all lanes, macOS included, on master (#821).
 on:
   push:
     branches: [master]
   pull_request:
     branches: [master]
+  schedule:
+    - cron: "0 5 * * *" # nightly 05:00 UTC
+  workflow_dispatch: {}
 
 permissions:
   contents: read
+
+# A new push to a PR replaces its older run. Every other run has its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   lint-and-typecheck:
@@ -78,6 +89,7 @@ jobs:
 
   source-install-build:
     name: Production source install
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
 
     steps:
@@ -158,6 +170,7 @@ jobs:
 
   managed-install-build:
     name: Managed-install build (pi flags)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
 
     steps:
@@ -204,7 +217,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(github.event_name == 'push'
+          && '["ubuntu-latest"]'
+          || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -230,6 +246,7 @@ jobs:
 
   windows-opencode-relay:
     name: Windows OpenCode Bun relay smoke
+    if: github.event_name != 'push'
     runs-on: windows-latest
     timeout-minutes: 10
     env:
@@ -267,12 +284,16 @@ jobs:
 
   install-test:
     name: Install test (${{ matrix.os }})
+    if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
     needs: [lint-and-typecheck, test]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["ubuntu-latest", "windows-latest"]'
+          || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
