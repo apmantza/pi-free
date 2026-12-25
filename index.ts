@@ -22,7 +22,12 @@ import {
 	startPhase,
 	timeProvider,
 } from "./lib/startup-timing.ts";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai/compat";
+import type {
+	ExtensionAPI,
+	ProviderModelConfig,
+} from "@earendil-works/pi-coding-agent";
+import { PROVIDER_OPENROUTER } from "./constants.ts";
 import {
 	applyHidden,
 	isProviderHidden,
@@ -32,6 +37,7 @@ import {
 import { setupBuiltInProviderToggles } from "./lib/built-in-toggle.ts";
 import {
 	applyOpenRouterView,
+	isOpenRouterFreeModel,
 	type OpenRouterCatalogSource,
 	setupOpenRouterFreeView,
 } from "./lib/openrouter-free-view.ts";
@@ -544,13 +550,26 @@ function setupQuotaMonitoring(pi: ExtensionAPI) {
 // Model Telemetry
 // =============================================================================
 
+/**
+ * The free view's verdict on a selected model. Judged against the provider's
+ * catalog: alone, a model whose provider publishes no prices looks like $0.
+ */
+function isShownAsFree(model: Model<Api>): boolean {
+	if (model.provider === PROVIDER_OPENROUTER) {
+		return isOpenRouterFreeModel(model);
+	}
+	return isFreeModel(
+		model as unknown as ProviderModelConfig,
+		getProviderRegistry().get(model.provider)?.stored.all,
+	);
+}
+
 function setupTelemetry(pi: ExtensionAPI) {
 	// Tracks the most recent call id per provider/model so turn_end can
 	// pair with the correct startModelCall. Calls are serialized per model
 	// in practice, so the last id is the correct one.
 	const pendingCallIds = new Map<string, string>();
 
-	// Only track telemetry for FREE models (uses same isFreeModel logic as model filtering)
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	(pi as any).on("before_agent_start", (_event: any, ctx: any) => {
 		if (!ctx.model) return;
@@ -563,8 +582,6 @@ function setupTelemetry(pi: ExtensionAPI) {
 		logWireSignature(ctx.model, (providerId) =>
 			ctx.modelRegistry?.getProvider?.(providerId),
 		);
-
-		if (!isFreeModel(ctx.model as any)) return;
 	});
 
 	// Pair per provider request, not per agent start (#729): one agent run can
@@ -575,7 +592,7 @@ function setupTelemetry(pi: ExtensionAPI) {
 	// `turn_end` is the attempt that actually produced the message.
 	pi.on("before_provider_request", (_event, ctx) => {
 		if (!ctx.model) return;
-		if (!isFreeModel(ctx.model as any)) return;
+		if (!isShownAsFree(ctx.model)) return;
 		const provider = ctx.model.provider;
 		const model = ctx.model.id;
 		if (!provider || !model) return;
@@ -603,7 +620,7 @@ function setupTelemetry(pi: ExtensionAPI) {
 	// Record telemetry when a turn completes
 	pi.on("turn_end", async (event, ctx) => {
 		if (!ctx.model) return;
-		if (!isFreeModel(ctx.model as any)) return;
+		if (!isShownAsFree(ctx.model)) return;
 
 		const msg = (
 			event as {
