@@ -14,7 +14,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getOpengatewayApiKey } from "../../config.ts";
 import {
 	BASE_URL_OPENGATEWAY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -28,7 +27,6 @@ import {
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { opengatewayAuth } from "./opengateway-auth.ts";
 
 const _logger = createLogger("opengateway");
 const DEFAULT_CONTEXT_WINDOW = 128_000;
@@ -284,8 +282,6 @@ export function createOpengatewayProviderOptions() {
 		providerId: PROVIDER_OPENGATEWAY,
 		name: "OpenGateway",
 		baseUrl: BASE_URL_OPENGATEWAY,
-		auth: opengatewayAuth,
-		getApiKey: getOpengatewayApiKey,
 		initialModels: getInitialOpenGatewayModels(),
 		fetchModels: (apiKey: string, signal?: AbortSignal) =>
 			fetchOpenGatewayModels(apiKey, signal),

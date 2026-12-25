@@ -14,13 +14,11 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getAmdTokenlabApiKey } from "../../config.ts";
 import {
 	BASE_URL_AMD_TOKENLAB,
 	PROVIDER_AMD_TOKENLAB,
 } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { amdTokenlabAuth } from "./amd-tokenlab-auth.ts";
 import { fetchAmdTokenlabModels } from "./amd-tokenlab-models.ts";
 
 /** Everything Pi registers for Token Lab; tests drive the same object. */
@@ -28,8 +26,6 @@ export const amdTokenlabProviderOptions = {
 	providerId: PROVIDER_AMD_TOKENLAB,
 	name: "AMD Token Lab",
 	baseUrl: BASE_URL_AMD_TOKENLAB,
-	auth: amdTokenlabAuth,
-	getApiKey: getAmdTokenlabApiKey,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchAmdTokenlabModels(apiKey, signal),
 };

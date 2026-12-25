@@ -32,14 +32,12 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Api, Model, ProviderStreams } from "@earendil-works/pi-ai/compat";
-import { getCommandCodeApiKey } from "../../config.ts";
 import { BASE_URL_COMMANDCODE, PROVIDER_COMMANDCODE } from "../../constants.ts";
 import {
 	lazyAnthropicMessagesApi,
 	lazyOpenAICompletionsApi,
 } from "../../lib/lazy-compat.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { commandCodeAuth } from "./commandcode-auth.ts";
 import { fetchCommandCodeModels, apiForModel } from "./commandcode-models.ts";
 
 // Both bridges load lazily on first use of their respective transport; a
@@ -93,8 +91,6 @@ export default function commandCodeProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_COMMANDCODE,
 		name: "CommandCode",
 		baseUrl: BASE_URL_COMMANDCODE,
-		auth: commandCodeAuth,
-		getApiKey: getCommandCodeApiKey,
 		fetchModels: (apiKey, signal) => fetchCommandCodeModels(apiKey, signal),
 		apiForModel,
 		streams: dualTransportStreams,
