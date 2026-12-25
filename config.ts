@@ -833,42 +833,6 @@ export function getLlm7ApiKey(): string | undefined {
 	return resolve("LLM7_API_KEY", loadConfigFile().llm7_api_key);
 }
 
-export function getDeepinfraApiKey(): string | undefined {
-	return resolve("DEEPINFRA_TOKEN", loadConfigFile().deepinfra_api_key);
-}
-
-export function getSambanovaApiKey(): string | undefined {
-	return resolve("SAMBANOVA_API_KEY", loadConfigFile().sambanova_api_key);
-}
-
-export function getNovitaApiKey(): string | undefined {
-	return resolve("NOVITA_API_KEY", loadConfigFile().novita_api_key);
-}
-
-export function getVeniceApiKey(): string | undefined {
-	return resolve("VENICE_API_KEY", loadConfigFile().venice_api_key);
-}
-
-export function getInfronApiKey(): string | undefined {
-	return resolve("INFRON_API_KEY", loadConfigFile().infron_api_key);
-}
-
-export function getMergeApiKey(): string | undefined {
-	return resolve("MERGE_API_KEY", loadConfigFile().merge_api_key);
-}
-
-export function getRoutewayApiKey(): string | undefined {
-	return resolve("ROUTEWAY_API_KEY", loadConfigFile().routeway_api_key);
-}
-
-export function getOpengatewayApiKey(): string | undefined {
-	return resolve("OPENGATEWAY_API_KEY", loadConfigFile().opengateway_api_key);
-}
-
-export function getRequestyApiKey(): string | undefined {
-	return resolve("REQUESTY_API_KEY", loadConfigFile().requesty_api_key);
-}
-
 /** The configured key of a provider in PROVIDER_META: env var, then file. */
 export function getProviderApiKey(providerId: string): string | undefined {
 	const key = PROVIDER_META_BY_ID.get(providerId)?.apiKey;
@@ -878,26 +842,6 @@ export function getProviderApiKey(providerId: string): string | undefined {
 /** The env var a provider's API key is read from. */
 export function getProviderApiKeyEnv(providerId: string): string | undefined {
 	return PROVIDER_META_BY_ID.get(providerId)?.apiKey?.env;
-}
-
-export function getTokenrouterApiKey(): string | undefined {
-	return resolve("TOKENROUTER_API_KEY", loadConfigFile().tokenrouter_api_key);
-}
-
-export function getAnyapiApiKey(): string | undefined {
-	return resolve("ANYAPI_API_KEY", loadConfigFile().anyapi_api_key);
-}
-
-export function getBaiApiKey(): string | undefined {
-	return resolve("BAI_API_KEY", loadConfigFile().bai_api_key);
-}
-
-export function getOrcarouterApiKey(): string | undefined {
-	return resolve("ORCAROUTER_API_KEY", loadConfigFile().orcarouter_api_key);
-}
-
-export function getXkiroApiKey(): string | undefined {
-	return resolve("XKIRO_API_KEY", loadConfigFile().xkiro_api_key);
 }
 
 export function getKiloApiKey(): string | undefined {

@@ -26,7 +26,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getBaiApiKey } from "../../config.ts";
 import {
 	BASE_URL_BAI,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -41,7 +40,6 @@ import {
 } from "../../lib/provider-compat.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
 import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { baiAuth } from "./bai-auth.ts";
 
 const _logger = createLogger("bai");
 
@@ -181,8 +179,6 @@ export const baiProviderOptions = {
 	providerId: PROVIDER_BAI,
 	name: "B.AI",
 	baseUrl: BASE_URL_BAI,
-	auth: baiAuth,
-	getApiKey: getBaiApiKey,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchBaiModels(apiKey, signal),
 	tosUrl: "https://b.ai/",

@@ -27,7 +27,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getXkiroApiKey } from "../../config.ts";
 import {
 	BASE_URL_XKIRO,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -47,7 +46,6 @@ import {
 	registerNativeOpenAIProvider,
 	type NativeOpenAIProviderOptions,
 } from "../../lib/native-provider.ts";
-import { xkiroAuth } from "./xkiro-auth.ts";
 
 const _logger = createLogger("xkiro");
 
@@ -233,8 +231,6 @@ export const xkiroProviderOptions: NativeOpenAIProviderOptions = {
 	providerId: PROVIDER_XKIRO,
 	name: "Xkiro",
 	baseUrl: BASE_URL_XKIRO,
-	auth: xkiroAuth,
-	getApiKey: getXkiroApiKey,
 	fetchModels: (apiKey, signal) => fetchXkiroModels(apiKey, signal),
 	tosUrl: "https://xkiro.com/terms",
 	suppressTosWhenKey: true,

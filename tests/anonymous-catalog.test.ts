@@ -14,17 +14,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../config.ts", () => ({
-	getDeepinfraApiKey: () => undefined,
-	getNovitaApiKey: () => undefined,
-	getRoutewayApiKey: () => undefined,
-	getSambanovaApiKey: () => undefined,
-	getInfronApiKey: () => undefined,
-	getVeniceApiKey: () => undefined,
-	getAnyapiApiKey: () => undefined,
-	getBaiApiKey: () => undefined,
-	getOpengatewayApiKey: () => undefined,
 	getKiloApiKey: () => undefined,
-	getRequestyApiKey: () => undefined,
 	getZenmuxApiKey: () => undefined,
 	getClineApiKey: () => undefined,
 	getLlm7ApiKey: () => undefined,
@@ -34,17 +24,7 @@ vi.mock("../config.ts", () => ({
 	applyHidden: (models: unknown[]) => models,
 }));
 
-import { deepinfraAuth } from "../providers/deepinfra/deepinfra-auth.ts";
-import { novitaAuth } from "../providers/novita/novita-auth.ts";
-import { routewayAuth } from "../providers/routeway/routeway-auth.ts";
-import { sambanovaAuth } from "../providers/sambanova/sambanova-auth.ts";
-import { infronAuth } from "../providers/infron/infron-auth.ts";
-import { veniceAuth } from "../providers/venice/venice-auth.ts";
-import { anyapiAuth } from "../providers/anyapi/anyapi-auth.ts";
-import { baiAuth } from "../providers/bai/bai-auth.ts";
-import { opengatewayAuth } from "../providers/opengateway/opengateway-auth.ts";
 import { kiloApiKeyAuth } from "../providers/kilo/kilo-auth.ts";
-import { requestyAuth } from "../providers/requesty/requesty-auth.ts";
 import { zenmuxAuth } from "../providers/zenmux/zenmux-auth.ts";
 import { clineApiKeyAuth } from "../providers/cline/cline-auth.ts";
 import { llm7Auth } from "../providers/llm7/llm7-auth.ts";
@@ -58,26 +38,9 @@ function resolveInput() {
 	} as never;
 }
 
-describe("shared-factory providers hide without a key (#530)", () => {
-	it.each([
-		["deepinfra", deepinfraAuth],
-		["novita", novitaAuth],
-		["routeway", routewayAuth],
-		["sambanova", sambanovaAuth],
-		["infron", infronAuth],
-		["venice", veniceAuth],
-		["anyapi", anyapiAuth],
-		["bai", baiAuth],
-		["opengateway", opengatewayAuth],
-	])("%s resolves undefined without a key", async (_name, auth) => {
-		expect(await auth.apiKey?.resolve(resolveInput())).toBeUndefined();
-	});
-});
-
 describe("custom-resolver providers hide without a key (#530)", () => {
 	it.each([
 		["kilo", { apiKey: kiloApiKeyAuth }],
-		["requesty", requestyAuth],
 		["zenmux", zenmuxAuth],
 		["cline", { apiKey: clineApiKeyAuth }],
 	])("%s resolves undefined without a key", async (_name, auth) => {

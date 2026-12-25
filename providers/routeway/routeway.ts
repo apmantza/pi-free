@@ -18,7 +18,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getRoutewayApiKey } from "../../config.ts";
 import {
 	BASE_URL_ROUTEWAY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -41,7 +40,6 @@ import {
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
 import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { routewayAuth } from "./routeway-auth.ts";
 
 const _logger = createLogger("routeway");
 
@@ -200,8 +198,6 @@ export default function routewayProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_ROUTEWAY,
 		name: "Routeway",
 		baseUrl: BASE_URL_ROUTEWAY,
-		auth: routewayAuth,
-		getApiKey: getRoutewayApiKey,
 		fetchModels: (apiKey, signal) => fetchRoutewayModels(apiKey, signal),
 		tosUrl: "https://routeway.ai/terms",
 	});
@@ -211,7 +207,6 @@ export default function routewayProvider(pi: ExtensionAPI): Promise<void> {
 	registerNativeAvailabilityProbe(pi, {
 		providerId: PROVIDER_ROUTEWAY,
 		label: "Routeway",
-		getApiKey: getRoutewayApiKey,
 		probe: createOpenAIAvailabilityProbe(PROVIDER_ROUTEWAY, BASE_URL_ROUTEWAY),
 		handle,
 	});

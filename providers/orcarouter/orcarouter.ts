@@ -23,7 +23,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getOrcarouterApiKey } from "../../config.ts";
 import {
 	BASE_URL_ORCAROUTER,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -41,7 +40,6 @@ import {
 	withSignal,
 } from "../../lib/util.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { orcarouterAuth } from "./orcarouter-auth.ts";
 
 const _logger = createLogger("orcarouter");
 
@@ -271,8 +269,6 @@ export const orcarouterProviderOptions = {
 	providerId: PROVIDER_ORCAROUTER,
 	name: "OrcaRouter",
 	baseUrl: BASE_URL_ORCAROUTER,
-	auth: orcarouterAuth,
-	getApiKey: getOrcarouterApiKey,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchOrcaRouterModels(apiKey, signal),
 	tosUrl: "https://orcarouter.ai/terms",

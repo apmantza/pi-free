@@ -277,20 +277,6 @@ describe("API key getters", () => {
 		expect(getProviderApiKey("gmi")).toBeUndefined();
 	});
 
-	it("getOpengatewayApiKey prefers the environment", async () => {
-		vi.stubEnv("OPENGATEWAY_API_KEY", "env-key");
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(
-			configPath(),
-			JSON.stringify({ opengateway_api_key: "file-key" }),
-		);
-
-		const { getOpengatewayApiKey } = await import("../config.ts");
-		expect(getOpengatewayApiKey()).toBe("env-key");
-	});
-
 	it("getProviderApiKey prefers the environment over file", async () => {
 		vi.stubEnv("TRUSTEDROUTER_API_KEY", "tr-env-key");
 		vi.stubEnv("HOME", "/tmp");
