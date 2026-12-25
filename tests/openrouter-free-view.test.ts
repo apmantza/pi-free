@@ -461,7 +461,11 @@ it("says it on Oh My Pi too, whose session start gives no reason", async () => {
 		{ type: "session_start" },
 		{
 			ui: { notify },
-			modelRegistry: { getAll: () => [paid], getAvailable: () => [paid] },
+			modelRegistry: {
+				getAll: () => [paid],
+				getAvailable: () => [paid],
+				refreshDiscoverableProviders: async () => {},
+			},
 		},
 	);
 	await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
