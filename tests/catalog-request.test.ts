@@ -101,15 +101,21 @@ it("records one failure when the answer holds no model list", async () => {
 			"amd-tokenlab",
 			"trustedrouter",
 			"merge",
+			"kilo",
+			"cline",
+			"zenmux",
+			"ollama-cloud",
 		]),
 	).toEqual([]);
 });
 
 it("does not also record a failed catalog as an empty one", async () => {
 	// The shared fetcher logged a failure and then answered "no models", so
-	// StepFun, SambaNova, GMI, InferX and Agnes counted as both.
+	// StepFun, SambaNova, GMI, InferX and Agnes counted as both. Kilo, Cline
+	// and ZenMux did the same in their own fetchers.
 	answer = () => Response.json({ error: "bad key" }, { status: 401 });
-	const ids = ["stepfun", "sambanova", "gmi", "inferx", "agnes", "merge"];
+	const ids = ["stepfun", "sambanova", "gmi", "inferx", "agnes"];
+	ids.push("merge", "kilo", "cline", "zenmux");
 	expect(await unrecorded(ids)).toEqual([]);
 	expect(ids.filter((id) => entry(id)?.emptyRetains)).toEqual([]);
 });

@@ -332,7 +332,7 @@ Screen against these BEFORE writing code — each one cost a real incident:
 
 1. `constants.ts`: provider id and base URL.
 2. `config.ts`: `{id}_api_key` and `{id}_show_paid` in `PiFreeConfig` and `CONFIG_TEMPLATE` (T), and a `PROVIDER_META` entry with the env var and both keys (T).
-3. `providers/{id}/{id}.ts`: `registerNativeOpenAIProvider({ providerId, name, baseUrl, fetchModels })`. It builds the login and key lookup from `PROVIDER_META`; pass `auth` and `getApiKey` only for OAuth, keyless or otherwise special logins. StepFun is the smallest example.
+3. `providers/{id}/{id}.ts`: `registerNativeOpenAIProvider({ providerId, name, baseUrl, fetchModels })`. It builds the login and key lookup from `PROVIDER_META`; pass `auth` and `getApiKey` only for OAuth, keyless or otherwise special logins. Request the catalog with `fetchCatalogRows` (or a shared fetcher built on it) and let it throw: a caught failure answered with `[]` reads as "no models" (#768). StepFun is the smallest example.
 4. `index.ts`: import it and add it to the provider list (T).
 5. Docs: `docs/configuration.md` key row (T), `docs/providers.md` section (T), `docs/commands.md` toggle (T), `docs/free_models.md` or `docs/catalog-audit.md` with what the live catalog says about free models, the category table above, CHANGELOG.
 6. Tests for the provider's own rules: which rows are free, which are chat models with tool support, and unknown prices staying paid.

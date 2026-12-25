@@ -1,20 +1,12 @@
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_ZENMUX,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_ZENMUX,
-} from "../../constants.ts";
+import { BASE_URL_ZENMUX, PROVIDER_ZENMUX } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { firstPositiveLimit } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import { withGatewayCompat } from "../../lib/native-provider.ts";
 import { getProxyModelCompat } from "../../lib/provider-compat.ts";
 import { isFreeModel } from "../../lib/registry.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { createLogger } from "../../lib/logger.ts";
-import { recordNetworkFetch } from "../../lib/startup-timing.ts";
-
-const _logger = createLogger("zenmux-models");
 
 interface ZenMuxModel {
 	id: string;
@@ -84,82 +76,49 @@ export async function fetchZenmuxCatalog(options: {
 	token?: string | undefined;
 	signal?: AbortSignal;
 }): Promise<{ all: ProviderModelConfig[]; free: ProviderModelConfig[] }> {
-	if (options.signal?.aborted) {
-		return { all: [], free: [] };
-	}
+	const rows = await fetchCatalogRows<ZenMuxModel>({
+		providerId: PROVIDER_ZENMUX,
+		url: `${BASE_URL_ZENMUX}/models`,
+		apiKey: options.token,
+		signal: options.signal,
+	});
+	// Chat entries only; see isChatModel.
+	const chatModels = rows.filter(isChatModel);
+	const mapped = chatModels.map((model) => {
+		const inputPrice = zenmuxPrice(model.pricings, "prompt");
+		const outputPrice = zenmuxPrice(model.pricings, "completion");
+		return {
+			id: model.id,
+			name: model.display_name || model.id,
+			reasoning: model.capabilities?.reasoning ?? false,
+			input: model.input_modalities?.includes("image")
+				? ["text", "image"]
+				: ["text"],
+			cost: {
+				input: inputPrice ?? 0,
+				output: outputPrice ?? 0,
+				cacheRead: zenmuxPrice(model.pricings, "input_cache_read") ?? 0,
+				cacheWrite: zenmuxCacheWritePrice(model.pricings),
+			},
+			contextWindow: model.context_length || 128000,
+			// The catalog's output limit; half the window only where none is
+			// listed (3 live text models on 2026-11-15, e.g. openai/o4-mini).
+			maxTokens:
+				firstPositiveLimit(model.max_tokens) ??
+				(model.context_length ? Math.floor(model.context_length / 2) : 4096),
+			compat: getProxyModelCompat(model),
+			// Other prices (audio, search) do not make a missing token price $0.
+			_pricingKnown: inputPrice !== undefined && outputPrice !== undefined,
+		} as ProviderModelConfig & { _pricingKnown?: boolean };
+	});
 
-	try {
-		const response = await fetchWithRetry(
-			`${BASE_URL_ZENMUX}/models`,
-			withSignal(
-				{
-					headers: {
-						...(options.token && {
-							Authorization: `Bearer ${options.token}`,
-						}),
-						"Content-Type": "application/json",
-					},
-				},
-				options.signal,
-			),
-			3,
-			1000,
-			DEFAULT_FETCH_TIMEOUT_MS,
-		);
-
-		if (!response.ok) {
-			throw new Error(`ZenMux API error: ${response.status}`);
-		}
-
-		const data = (await response.json()) as { data?: ZenMuxModel[] };
-		// Chat entries only; see isChatModel.
-		const chatModels = (data.data ?? []).filter(isChatModel);
-		const mapped = chatModels.map((model) => {
-			const inputPrice = zenmuxPrice(model.pricings, "prompt");
-			const outputPrice = zenmuxPrice(model.pricings, "completion");
-			return {
-				id: model.id,
-				name: model.display_name || model.id,
-				reasoning: model.capabilities?.reasoning ?? false,
-				input: model.input_modalities?.includes("image")
-					? ["text", "image"]
-					: ["text"],
-				cost: {
-					input: inputPrice ?? 0,
-					output: outputPrice ?? 0,
-					cacheRead: zenmuxPrice(model.pricings, "input_cache_read") ?? 0,
-					cacheWrite: zenmuxCacheWritePrice(model.pricings),
-				},
-				contextWindow: model.context_length || 128000,
-				// The catalog's output limit; half the window only where none is
-				// listed (3 live text models on 2026-11-15, e.g. openai/o4-mini).
-				maxTokens:
-					firstPositiveLimit(model.max_tokens) ??
-					(model.context_length ? Math.floor(model.context_length / 2) : 4096),
-				compat: getProxyModelCompat(model),
-				// Other prices (audio, search) do not make a missing token price $0.
-				_pricingKnown: inputPrice !== undefined && outputPrice !== undefined,
-			} as ProviderModelConfig & { _pricingKnown?: boolean };
-		});
-
-		const all = await safeEnrichModelsWithModelsDev(mapped, {
-			providerId: PROVIDER_ZENMUX,
-		});
-		const free = all.filter((model) =>
-			isFreeModel({ ...model, provider: PROVIDER_ZENMUX }, all),
-		);
-		return { all, free };
-	} catch (error) {
-		// Pi may abort a superseded refresh; cancellation is not a provider error.
-		if (options.signal?.aborted) {
-			return { all: [], free: [] };
-		}
-		recordNetworkFetch(PROVIDER_ZENMUX, undefined, false);
-		_logger.error("Failed to fetch ZenMux models", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		return { all: [], free: [] };
-	}
+	const all = await safeEnrichModelsWithModelsDev(mapped, {
+		providerId: PROVIDER_ZENMUX,
+	});
+	const free = all.filter((model) =>
+		isFreeModel({ ...model, provider: PROVIDER_ZENMUX }, all),
+	);
+	return { all, free };
 }
 
 function toZenmuxModel(

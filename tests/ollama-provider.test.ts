@@ -74,8 +74,12 @@ vi.mock("../lib/session-start-metrics.ts", () => ({
 	wrapSessionStartHandler: (_providerId: string, handler: unknown) => handler,
 }));
 
-vi.mock("../lib/util.ts", () => ({
+vi.mock("../lib/fetch.ts", async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
 	fetchWithRetry: (...args: unknown[]) => mockFetchWithRetry(...args),
+}));
+
+vi.mock("../lib/util.ts", () => ({
 	fetchWithTimeout: (...args: unknown[]) => mockFetchWithTimeout(...args),
 	// Mirror semantics: omit an undefined signal (RequestInit is lib.dom).
 	withSignal: (init: RequestInit, signal?: AbortSignal) => {

@@ -8,9 +8,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchClineCatalog } from "../providers/cline/cline-models.ts";
 
@@ -52,6 +49,20 @@ function stubHttp() {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
+});
+
+// Recurrence: moving the catalog to the shared request must keep the identity
+// headers Cline's own client sends (#768).
+it("sends Cline's client headers and no key with the catalog request", async () => {
+	const fetchMock = stubHttp();
+	await fetchClineCatalog();
+	const call = fetchMock.mock.calls.find(([url]) =>
+		String(url).endsWith("/ai/cline/models"),
+	) as unknown as [string, RequestInit];
+	const headers = new Headers(call[1].headers);
+	expect(headers.get("X-CLIENT-TYPE")).toBe("VSCode Extension");
+	expect(headers.get("User-Agent")).toMatch(/^Cline\//);
+	expect(headers.has("Authorization")).toBe(false);
 });
 
 describe("Cline catalog: output-modality admission (#676)", () => {
@@ -118,16 +129,7 @@ describe("Cline catalog: abort signal (#676, convention 15)", () => {
 	// Recurrence: fetchClineCatalog accepted a signal but never passed it to
 	// fetch, so a superseded refresh kept its catalog request open until the
 	// fetch timeout.
-	it("cancels the in-flight catalog request when the refresh aborts, without a failure log", async () => {
-		const home = await mkdtemp(join(tmpdir(), "pi-free-cline-abort-"));
-		vi.stubEnv("HOME", home);
-		vi.stubEnv("USERPROFILE", home);
-		vi.stubEnv("PI_FREE_LOG_PATH", "abort.log");
-		vi.stubEnv("PI_FREE_FILE_LOG", "true");
-		vi.resetModules();
-		const { fetchClineCatalog: fetchCatalog } =
-			await import("../providers/cline/cline-models.ts");
-		const { flushLogsSync, getLogPath } = await import("../lib/logger.ts");
+	it("cancels the in-flight catalog request when the refresh aborts", async () => {
 		const seen: AbortSignal[] = [];
 		vi.stubGlobal(
 			"fetch",
@@ -145,15 +147,11 @@ describe("Cline catalog: abort signal (#676, convention 15)", () => {
 			),
 		);
 		const controller = new AbortController();
-		const pending = fetchCatalog({ signal: controller.signal });
+		const pending = fetchClineCatalog({ signal: controller.signal });
 		// Both the catalog and the recommended-models requests are in flight.
 		await vi.waitFor(() => expect(seen).toHaveLength(2));
 		controller.abort();
-		await expect(pending).resolves.toEqual({ all: [], free: [] });
+		await expect(pending).rejects.toThrow("aborted");
 		expect(seen.every((signal) => signal.aborted)).toBe(true);
-		// Abort is cancellation, not failure: no "fetch failed" warning.
-		flushLogsSync();
-		const log = await readFile(getLogPath(), "utf8").catch(() => "");
-		expect(log).not.toContain("Cline catalog fetch failed");
 	}, 2_000);
 });
