@@ -12,7 +12,7 @@ name: Host smoke
 # as field reports, not CI reds.
 #
 # Two lanes:
-# - host-floor (PR + push): oldest supported host (literal peer floor).
+# - host-floor (PR + nightly): oldest supported host (literal peer floor).
 #   Blocking: claiming support for a host CI never boots is how #547 ships.
 # - host-latest (nightly + dispatch): newest published pi-coding-agent.
 #   Reds on failure but never blocks a PR (a schedule cannot gate): a new pi
@@ -28,8 +28,6 @@ name: Host smoke
 # model is ever called (dummy keys; registry reads only).
 
 on:
-  push:
-    branches: [master]
   pull_request:
     branches: [master]
   schedule:
@@ -38,6 +36,11 @@ on:
 
 permissions:
   contents: read
+
+# A new push to a PR replaces its older run. Every other run has its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   host-floor:
