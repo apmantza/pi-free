@@ -210,6 +210,7 @@ it("charges ZenMux's per-million price unchanged", async () => {
 // catalog fetcher is private, so this drives the native provider it
 // registers, refreshed the way Pi refreshes it.
 it("charges Routeway's per-million price unchanged", async () => {
+	vi.stubEnv("ROUTEWAY_SHOW_PAID", "true");
 	const { default: routewayProvider } =
 		await import("../providers/routeway/routeway.ts");
 	const providers: Array<{
