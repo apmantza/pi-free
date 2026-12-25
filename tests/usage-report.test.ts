@@ -222,6 +222,9 @@ it("reads the folder the user chose and Pi's own, not the ones beside it", async
 	mkdirSync(custom, { recursive: true });
 	mkdirSync(other);
 	rawSession(resolve(custom, "x.jsonl"), [entryOf(reply({}), "2")]);
+	// It can be any folder, the home folder too: do not walk through it.
+	mkdirSync(resolve(custom, "deeper"));
+	rawSession(resolve(custom, "deeper", "x.jsonl"), [entryOf(reply({}), "4")]);
 	rawSession(resolve(other, "x.jsonl"), [entryOf(reply({}), "3")]);
 	vi.spyOn(booted.session.sessionManager, "getSessionDir").mockReturnValue(
 		custom,
@@ -240,6 +243,37 @@ it("reads subfolders, and only session files in them", async () => {
 	const { text, sections } = await report(booted);
 	expect(sections["Last 24 hours"]!.openrouter![0]).toBe("1");
 	expect(text).not.toContain("could not be read");
+});
+
+// Oh My Pi keeps its sessions beside Pi's, in the same layout.
+it("reads every project of a host with its own agent folder", async () => {
+	const booted = await boot();
+	savedSession("--a--", [reply({})]);
+	const root = resolve(piDir(), "..", ".omp", "agent", "sessions");
+	for (const project of ["--b--", "--c--"]) {
+		mkdirSync(resolve(root, project), { recursive: true });
+		rawSession(resolve(root, project, "x.jsonl"), [
+			entryOf(reply({}), project),
+		]);
+	}
+	vi.spyOn(booted.session.sessionManager, "getSessionDir").mockReturnValue(
+		resolve(root, "--b--"),
+	);
+	const { sections } = await report(booted);
+	expect(sections["Last 24 hours"]!.openrouter![0]).toBe("3");
+});
+
+it("follows PI_CODING_AGENT_DIR to another place", async () => {
+	const booted = await boot();
+	savedSession("--a--", [reply({})]);
+	const moved = resolve(piDir(), "moved");
+	mkdirSync(resolve(moved, "sessions", "--b--"), { recursive: true });
+	rawSession(resolve(moved, "sessions", "--b--", "x.jsonl"), [
+		entryOf(reply({ provider: "kilo" })),
+	]);
+	vi.stubEnv("PI_CODING_AGENT_DIR", moved);
+	const { sections } = await report(booted);
+	expect(Object.keys(sections["Last 24 hours"]!)[0]).toBe("kilo");
 });
 
 it("finds Pi's folder when it is configured with a leading ~", async () => {

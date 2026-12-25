@@ -371,7 +371,7 @@ export async function buildUsageReport(
 		);
 	}
 	lines.push(
-		"Not counted: conversation summaries, automatic retries inside Pi's connection code, deleted sessions, and use outside Pi.",
+		"Not counted: conversation summaries, automatic retries inside Pi's connection code, other sessions that were deleted, not saved, or saved in another folder, and use outside Pi.",
 	);
 	return lines.join("\n");
 }
