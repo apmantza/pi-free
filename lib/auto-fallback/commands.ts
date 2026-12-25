@@ -13,9 +13,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { saveConfig } from "../../config.ts";
 import { saveOrNotify } from "../save-or-notify.ts";
-import { getAutoFallbackConfig } from "./config.ts";
+import { getAutoFallbackConfig, toggleAutoFallback } from "./config.ts";
 import type { Blacklist } from "./blacklist.ts";
 
 export interface CommandsDeps {
@@ -55,17 +54,10 @@ export function registerAutoFallbackCommands(
 		description:
 			"Toggle automatic fallback to another free model when the current one errors",
 		handler: async (_args, ctx) => {
-			const cfg = getAutoFallbackConfig();
-			const next = !cfg.enabled;
-			// Persist synchronously (saveConfig is async but the handler
-			// signature is async — we await it so the on-disk state matches
-			// the toast before the user takes another action).
-			const done = await saveOrNotify(ctx, "Auto-fallback", () =>
-				saveConfig({ auto_fallback: next }),
-			);
+			const done = await saveOrNotify(ctx, "Auto-fallback", toggleAutoFallback);
 			if (!done) return;
 			ctx.ui.notify(
-				next
+				done.saved
 					? "Auto-fallback: ON — failing free models will be auto-switched"
 					: "Auto-fallback: OFF",
 				"info",

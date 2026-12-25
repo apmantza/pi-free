@@ -215,7 +215,9 @@ describe.each([
 				.filter((m) => m.provider === provider)
 				.map((m) => m.id)
 				.sort();
-		await vi.waitFor(() => expect(visible()).toEqual(["a", "b", "c"]));
+		// Pi lists Ollama's models only after an asynchronous refresh. On a busy
+		// machine that outlasts waitFor's default of one second (#771).
+		await vi.waitFor(() => expect(visible()).toEqual(["a", "b", "c"]), 8000);
 		// The session-start probes answer 200 and hide nothing; let them end.
 		const { getStartupSummary } = await import("../lib/startup-timing.ts");
 		const autoProbe =
