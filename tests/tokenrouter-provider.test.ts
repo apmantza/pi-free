@@ -45,12 +45,10 @@ vi.mock("../lib/registry.ts", () => ({
 
 vi.mock("../lib/util.ts", () => ({
 	cleanModelName: (id: string) => id,
+}));
+
+vi.mock("../lib/fetch.ts", () => ({
 	fetchWithRetry: (...args: unknown[]) => mockFetchWithRetry(...args),
-	// Mirror semantics: omit an undefined signal (RequestInit is lib.dom).
-	withSignal: (init: RequestInit, signal?: AbortSignal) => {
-		if (signal) init.signal = signal;
-		return init;
-	},
 }));
 
 vi.mock("../lib/model-metadata.ts", () => ({

@@ -26,20 +26,16 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_BAI,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_BAI,
-} from "../../constants.ts";
+import { BASE_URL_BAI, PROVIDER_BAI } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
-import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
+import { cleanModelName } from "../../lib/util.ts";
 
 const _logger = createLogger("bai");
 
@@ -128,46 +124,20 @@ async function fetchBaiModels(
 ): Promise<ProviderModelConfig[]> {
 	_logger.info("[bai] Fetching models from B.AI API...");
 
-	try {
-		const response = await fetchWithRetry(
-			`${BASE_URL_BAI}/models`,
-			withSignal(
-				{
-					headers: {
-						Authorization: `Bearer ${apiKey}`,
-						Accept: "application/json",
-						"Content-Type": "application/json",
-					},
-				},
-				signal,
-			),
-			3,
-			1000,
-			DEFAULT_FETCH_TIMEOUT_MS,
-		);
+	const rows = await fetchCatalogRows<BaiModel>({
+		providerId: PROVIDER_BAI,
+		url: `${BASE_URL_BAI}/models`,
+		apiKey,
+		signal,
+	});
+	const models = rows.filter(isTextChatModel);
 
-		if (!response.ok) {
-			throw new Error(`B.AI API error: ${response.status}`);
-		}
-
-		const json = (await response.json()) as { data?: BaiModel[] };
-		const models = (json.data ?? []).filter(isTextChatModel);
-
-		_logger.info(`[bai] Fetched ${models.length} text chat models`);
-		const enriched = await safeEnrichModelsWithModelsDev(
-			models.map(mapBaiModel),
-			{ providerId: PROVIDER_BAI },
-		);
-		return enriched;
-	} catch (error) {
-		// Pi may abort a superseded refresh; cancellation is not a provider error.
-		if (signal?.aborted) return [];
-		recordNetworkFetch(PROVIDER_BAI, undefined, false);
-		_logger.error("[bai] Failed to fetch models", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		return [];
-	}
+	_logger.info(`[bai] Fetched ${models.length} text chat models`);
+	const enriched = await safeEnrichModelsWithModelsDev(
+		models.map(mapBaiModel),
+		{ providerId: PROVIDER_BAI },
+	);
+	return enriched;
 }
 
 // =============================================================================

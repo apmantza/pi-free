@@ -79,7 +79,6 @@ export function isInferxReasoningModel(model: {
 export async function fetchInferxModels(
 	apiKey: string,
 	signal?: AbortSignal,
-	keySource?: string,
 ): Promise<ProviderModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_INFERX,
@@ -88,7 +87,6 @@ export async function fetchInferxModels(
 		{ contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS },
 		{ detectReasoning: isInferxReasoningModel },
 		signal,
-		keySource,
 	);
 
 	const chatModels = models.filter((model) => isInferxChatModel(model.id));
@@ -97,9 +95,8 @@ export async function fetchInferxModels(
 		_logger.info(`[inferx] Dropped ${dropped} non-chat endpoints`);
 	}
 	// Only a catalog that answered with rows, none of them chat, is reported
-	// here. The shared fetcher returns [] for an aborted refresh (Pi
-	// supersedes the startup one; convention 15) and for a failure it has
-	// already logged, and neither is an unusable catalog (#690).
+	// here: an empty one is recorded by the refresh, and a failed or aborted
+	// request throws before this point (#690).
 	if (models.length > 0 && chatModels.length === 0) {
 		_logger.warn("[inferx] Catalog returned no usable chat models");
 	}

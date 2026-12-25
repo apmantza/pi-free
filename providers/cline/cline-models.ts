@@ -18,8 +18,7 @@ import {
 } from "../../constants.ts";
 import { isFreeModel } from "../../lib/registry.ts";
 import { withGatewayCompat } from "../../lib/native-provider.ts";
-import { createLogger } from "../../lib/logger.ts";
-import { recordNetworkFetch } from "../../lib/startup-timing.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	isChatModelConfig,
@@ -33,8 +32,6 @@ import {
 } from "../../lib/model-map.ts";
 import { getProxyModelCompat } from "../../lib/provider-compat.ts";
 import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
-
-const _logger = createLogger("cline-models");
 
 interface ClineRaw {
 	id: string;
@@ -219,37 +216,16 @@ async function fetchClineRecommendedFreeModels(
 	return Array.isArray(json.free) ? json.free.filter((m) => m?.id) : [];
 }
 
-async function fetchClineCatalogModels(
-	signal?: AbortSignal,
-): Promise<ClineRaw[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_CLINE}/ai/cline/models`,
-		withSignal({ headers: buildClineFetchHeaders() }, signal),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok)
-		throw new Error(`Failed to fetch Cline models: ${response.status}`);
-
-	const json = (await response.json()) as { data?: ClineRaw[] };
-	if (!Array.isArray(json.data)) {
-		throw new Error("Invalid Cline models response: missing data array");
-	}
-	return json.data;
-}
-
-/**
- * Fetch models from Cline.
- * @param freeOnly - If true, return only zero-cost/free-to-try models
- */
 async function fetchClineModels(
-	freeOnly = false,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
 	const [catalogModels, recommendedFreeModels] = await Promise.all([
-		fetchClineCatalogModels(signal),
+		fetchCatalogRows<ClineRaw>({
+			providerId: PROVIDER_CLINE,
+			url: `${BASE_URL_CLINE}/ai/cline/models`,
+			signal,
+			headers: buildClineFetchHeaders(),
+		}),
 		fetchClineRecommendedFreeModels(signal).catch(() => []),
 	]);
 	const recommendedFreeIds = new Set(recommendedFreeModels.map((m) => m.id));
@@ -272,11 +248,7 @@ async function fetchClineModels(
 		seen.add(model.id);
 	}
 
-	const filtered = freeOnly
-		? models.filter((m) => m.cost.input === 0 && m.cost.output === 0)
-		: models;
-
-	return safeEnrichModelsWithModelsDev(filtered, {
+	return safeEnrichModelsWithModelsDev(models, {
 		providerId: PROVIDER_CLINE,
 	});
 }
@@ -289,32 +261,12 @@ async function fetchClineModels(
  * Fetch the full Cline catalog, split into `{ all, free }` using the shared
  * adaptive free detection. The catalog is public (no credential required).
  *
- * Never throws: on a total failure both arrays are empty so callers can retain
- * their previous list (poisoning guard) and recover on a later refresh. Honors
- * the shared abort signal between fetch and split.
+ * Throws when the catalog request fails; the refresh keeps the old list.
  */
 export async function fetchClineCatalog(options?: {
 	signal?: AbortSignal;
 }): Promise<{ all: ProviderModelConfig[]; free: ProviderModelConfig[] }> {
-	let all: ProviderModelConfig[];
-	try {
-		all = await fetchClineModels(false, options?.signal);
-	} catch (error) {
-		// Abort is cancellation, not failure (convention #15): no log.
-		if (options?.signal?.aborted) return { all: [], free: [] };
-		// Genuine fetch failures must stay diagnosable — log and retain via
-		// empty arrays.
-		recordNetworkFetch(PROVIDER_CLINE, undefined, false);
-		_logger.warn("Cline catalog fetch failed; retaining previous list", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		all = [];
-	}
-
-	if (options?.signal?.aborted) {
-		return { all: [], free: [] };
-	}
-
+	const all = await fetchClineModels(options?.signal);
 	const free = all.filter((m) =>
 		isFreeModel({ ...m, provider: PROVIDER_CLINE }, all),
 	);

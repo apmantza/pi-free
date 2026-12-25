@@ -46,13 +46,9 @@ vi.mock("../lib/registry.ts", () => ({
 		(model.cost?.input ?? 0) === 0 && (model.cost?.output ?? 0) === 0,
 }));
 
-vi.mock("../lib/util.ts", () => ({
+vi.mock("../lib/fetch.ts", async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
 	fetchWithRetry: (...args: unknown[]) => mockFetchWithRetry(...args),
-	// Mirror semantics: omit an undefined signal (RequestInit is lib.dom).
-	withSignal: (init: RequestInit, signal?: AbortSignal) => {
-		if (signal) init.signal = signal;
-		return init;
-	},
 }));
 
 vi.mock("../lib/model-metadata.ts", () => ({
