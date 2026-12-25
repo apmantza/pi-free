@@ -10,18 +10,14 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import {
-	BASE_URL_REQUESTY,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_REQUESTY,
-} from "../../constants.ts";
+import { BASE_URL_REQUESTY, PROVIDER_REQUESTY } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import {
 	firstPositiveLimit,
 	keepToolCallingModels,
 	perMillionFromPerToken,
 } from "../../lib/model-map.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("requesty-models");
 
@@ -132,34 +128,12 @@ export async function fetchRequestyModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-	};
-	if (apiKey) {
-		headers.Authorization = `Bearer ${apiKey}`;
-	}
-	const response = await fetchWithRetry(
-		`${BASE_URL_REQUESTY}/models`,
-		withSignal(
-			{
-				headers,
-			},
-			signal,
-		),
-		1,
-		1_000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-	if (!response.ok) {
-		throw new Error(`Requesty catalog returned HTTP ${response.status}`);
-	}
-	const payload: unknown = await response.json();
-	const entries =
-		payload &&
-		typeof payload === "object" &&
-		Array.isArray((payload as { data?: unknown }).data)
-			? ((payload as { data: unknown[] }).data as RequestyCatalogModel[])
-			: [];
+	const entries = await fetchCatalogRows<RequestyCatalogModel>({
+		providerId: PROVIDER_REQUESTY,
+		url: `${BASE_URL_REQUESTY}/models`,
+		apiKey,
+		signal,
+	});
 	const now = Date.now();
 	const served = entries.filter((entry) => isStillServed(entry, now));
 	const toolCalling = keepToolCallingModels(
