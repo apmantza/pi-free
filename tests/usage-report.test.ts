@@ -3,7 +3,14 @@
  * real command dispatcher and session files written by Pi's own
  * SessionManager. HTTP fails.
  */
-import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	chmodSync,
+	mkdirSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,6 +18,7 @@ import {
 	bootPiSession,
 	disposePiSession,
 	piDir,
+	readLog,
 } from "./helpers/pi-session.ts";
 
 afterEach(disposePiSession);
@@ -46,13 +54,13 @@ function reply(options: {
 	};
 }
 
-async function boot() {
+async function boot(freeOnly = false) {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async () => new Response(null, { status: 503 })),
 	);
 	return bootPiSession({
-		config: { free_only: false },
+		config: { free_only: freeOnly },
 		auth: { openrouter: { type: "api_key", key: "k" } },
 	});
 }
@@ -69,6 +77,16 @@ function savedSession(project: string, replies: ReturnType<typeof reply>[]) {
 	for (const message of replies) manager.appendMessage(message);
 	return manager;
 }
+
+/** A session file holding exactly these lines. */
+function rawSession(file: string, entries: object[]) {
+	writeFileSync(file, entries.map((e) => `${JSON.stringify(e)}\n`).join(""));
+}
+const entryOf = (message: object, id = "1") => ({
+	type: "message",
+	id,
+	message,
+});
 
 /** `[requests, failed, input, cached, output]` by row name, per section. */
 async function report(booted: Awaited<ReturnType<typeof boot>>) {
@@ -112,13 +130,13 @@ it("splits use by session, day and month, and by free and paid", async () => {
 		"Last 24 hours": {
 			openrouter: ["4", "0", "4.0k", "1.2k", "80"],
 			[FREE]: ["2", "0", "2.0k", "600", "40"],
-			"(paid models)": ["1", "0", "1.0k", "300", "20"],
+			"(not free)": ["1", "0", "1.0k", "300", "20"],
 			"gone/model:free (not listed now)": ["1", "0", "1.0k", "300", "20"],
 		},
 		"Last 30 days": {
 			openrouter: ["6", "2 (1×429)", "6.0k", "1.8k", "120"],
 			[FREE]: ["4", "2 (1×429)", "4.0k", "1.2k", "80"],
-			"(paid models)": ["1", "0", "1.0k", "300", "20"],
+			"(not free)": ["1", "0", "1.0k", "300", "20"],
 			"gone/model:free (not listed now)": ["1", "0", "1.0k", "300", "20"],
 		},
 	});
@@ -194,22 +212,157 @@ it("does not open files untouched for 30 days", async () => {
 	expect(sections["Last 30 days"]).toEqual({});
 });
 
-it("reads the session folder the user chose, not the ones beside it", async () => {
+// Recurrence: with a folder of the user's own, everything saved in Pi's folder
+// before (or by other projects) vanished from the totals.
+it("reads the folder the user chose and Pi's own, not the ones beside it", async () => {
 	const booted = await boot();
-	const custom = resolve(piDir(), "mine", "chats");
+	savedSession("--a--", [reply({})]);
+	const custom = resolve(piDir(), "sessions", "mine");
+	const other = resolve(piDir(), "sessions", "other");
 	mkdirSync(custom, { recursive: true });
-	const other = resolve(piDir(), "mine", "other");
 	mkdirSync(other);
-	const line = { type: "message", id: "1", message: reply({}) };
-	writeFileSync(resolve(other, "x.jsonl"), `${JSON.stringify(line)}\n`);
-	const manager = SessionManager.create(piDir(), custom);
-	manager.appendMessage({ role: "user", content: "q", timestamp: Date.now() });
-	manager.appendMessage(reply({}));
+	rawSession(resolve(custom, "x.jsonl"), [entryOf(reply({}), "2")]);
+	rawSession(resolve(other, "x.jsonl"), [entryOf(reply({}), "3")]);
 	vi.spyOn(booted.session.sessionManager, "getSessionDir").mockReturnValue(
-		manager.getSessionDir(),
+		custom,
 	);
 	const { sections } = await report(booted);
+	expect(sections["Last 24 hours"]!.openrouter![0]).toBe("2");
+});
+
+// Subagent extensions save their sessions below the project's folder.
+it("reads subfolders, and only session files in them", async () => {
+	const booted = await boot();
+	const nested = resolve(folder("--a--"), "subagents", "one");
+	mkdirSync(nested, { recursive: true });
+	rawSession(resolve(nested, "x.jsonl"), [entryOf(reply({}))]);
+	rawSession(resolve(nested, "x.jsonl.bak"), [entryOf(reply({}), "2")]);
+	const { text, sections } = await report(booted);
 	expect(sections["Last 24 hours"]!.openrouter![0]).toBe("1");
+	expect(text).not.toContain("could not be read");
+});
+
+it("finds Pi's folder when it is configured with a leading ~", async () => {
+	const booted = await boot();
+	savedSession("--a--", [reply({})]);
+	vi.stubEnv("PI_CODING_AGENT_DIR", "~/.pi/agent");
+	const { sections } = await report(booted);
+	expect(sections["Last 24 hours"]!.openrouter![0]).toBe("1");
+});
+
+// Recurrence: the free view, on by default, takes paid models out of Pi's
+// list, and each then showed as "not listed now".
+it("knows a paid OpenRouter model the free view removed", async () => {
+	const booted = await boot(true);
+	expect(booted.runtime.getModel("openrouter", PAID)).toBeUndefined();
+	savedSession("--a--", [reply({ model: PAID }), reply({})]);
+	const { sections } = await report(booted);
+	expect(Object.keys(sections["Last 24 hours"]!)).toEqual([
+		"openrouter",
+		"(not free)",
+		FREE,
+	]);
+});
+
+it("lists free models of pi-free's own providers by name, busiest first", async () => {
+	const price = (value: number) => ({ price_per_million_t: value });
+	vi.stubEnv("ROUTEWAY_API_KEY", "fixture");
+	vi.stubGlobal("fetch", async (input: unknown) => {
+		const url = String(input instanceof Request ? input.url : input);
+		if (url !== "https://api.routeway.ai/v1/models")
+			return new Response(null, { status: 401 });
+		return Response.json({
+			data: [0, 1].map((value) => ({
+				id: value ? "costly" : "gift:free",
+				name: value ? "costly" : "gift",
+				type: "chat.completions",
+				pricing: { input: price(value), output: price(value) },
+				capabilities: { function_call: true },
+			})),
+		});
+	});
+	const booted = await bootPiSession({ config: { free_only: false } });
+	await booted.runtime.refresh({ allowNetwork: true, providers: ["routeway"] });
+	savedSession("--a--", [
+		reply({}),
+		reply({ provider: "routeway", model: "costly" }),
+		reply({ provider: "routeway", model: "gift:free" }),
+		reply({ provider: "routeway", model: "gift:free" }),
+	]);
+	const { sections } = await report(booted);
+	expect(Object.keys(sections["Last 24 hours"]!).slice(0, 4)).toEqual([
+		"routeway",
+		"gift:free",
+		"(not free)",
+		"openrouter",
+	]);
+});
+
+it("counts usage entries and cache writes, and survives odd values", async () => {
+	const booted = await boot();
+	const timestamp = new Date().toISOString();
+	const base = { type: "usage", provider: "openrouter", model: FREE };
+	rawSession(resolve(folder("--a--"), "x.jsonl"), [
+		{ ...base, id: "1", timestamp, usage: { input: 999_000, cacheWrite: 960 } },
+		{ ...base, id: "2", timestamp, usage: { input: "7", output: null } },
+		{ ...base, id: "3", timestamp: "never", usage: { input: 5 } },
+	]);
+	// Ids are unique within one file only.
+	rawSession(resolve(folder("--b--"), "x.jsonl"), [
+		{ ...base, id: "1", timestamp: reply({ hoursAgo: 1 }).timestamp },
+	]);
+	const { sections } = await report(booted);
+	expect(sections["Last 24 hours"]!.openrouter).toEqual([
+		"3",
+		"0",
+		"1.0M",
+		"0",
+		"0",
+	]);
+	expect(sections["Last 30 days"]).toEqual(sections["Last 24 hours"]);
+});
+
+it("shortens a name that would push the columns apart", async () => {
+	const booted = await boot();
+	savedSession("--a--", [reply({ model: "m".repeat(60) })]);
+	const { sections } = await report(booted);
+	expect(Object.keys(sections["Last 24 hours"]!)[1]).toBe(`${"m".repeat(37)}…`);
+});
+
+// Links need a privilege on Windows, and folders there have no read bit.
+it.skipIf(process.platform === "win32")(
+	"warns about a folder it may not read, not about a deleted file",
+	async () => {
+		const booted = await boot();
+		symlinkSync("/nowhere.jsonl", resolve(folder("--a--"), "gone.jsonl"));
+		// A link back up would be followed for ever.
+		symlinkSync(folder("--a--"), resolve(folder("--a--"), "loop"));
+		expect((await report(booted)).text).not.toContain("could not be read");
+		const locked = folder("--b--");
+		rawSession(resolve(locked, "x.jsonl"), [entryOf(reply({}))]);
+		chmodSync(locked, 0o000);
+		try {
+			expect((await report(booted)).text).toContain(
+				"1 session file(s) or folder(s) could not be read",
+			);
+		} finally {
+			chmodSync(locked, 0o700);
+		}
+	},
+);
+
+it("adds the quota a provider reported itself", async () => {
+	const booted = await boot();
+	savedSession("--a--", [reply({})]);
+	const { processQuotaResponse } = await import("../lib/quota-monitor.ts");
+	expect((await report(booted)).text).not.toContain("as reported by");
+	processQuotaResponse("openrouter", 200, {
+		"x-ratelimit-limit": "50",
+		"x-ratelimit-remaining": "40",
+	});
+	expect((await report(booted)).text).toContain(
+		"Left, as reported by the provider\nopenrouter: 40/50 (80%)",
+	);
 });
 
 it("shows the session's requests to the provider in use in the footer", async () => {
@@ -224,12 +377,19 @@ it("shows the session's requests to the provider in use in the footer", async ()
 			},
 		} as never,
 	});
+	await session.setModel(runtime.getModel("openrouter", FREE)!);
+	expect(statuses.at(-1)).toBeUndefined();
 	session.sessionManager.appendMessage(reply({}));
+	await session.extensionRunner.emit({
+		type: "session_start",
+		reason: "resume",
+	} as never);
+	expect(statuses.at(-1)).toBe("openrouter: 1 request this session");
 	session.sessionManager.appendMessage(reply({ error: "terminated" }));
 	session.sessionManager.appendMessage(
 		reply({ provider: "kilo", model: "some-model" }),
 	);
-	await session.setModel(runtime.getModel("openrouter", FREE)!);
+	await session.setModel(runtime.getModel("openrouter", PAID)!);
 	expect(statuses.at(-1)).toBe("openrouter: 2 requests this session");
 	session.sessionManager.appendMessage(reply({}));
 	await session.extensionRunner.emit({
@@ -239,4 +399,25 @@ it("shows the session's requests to the provider in use in the footer", async ()
 		toolResults: [],
 	} as never);
 	expect(statuses.at(-1)).toBe("openrouter: 3 requests this session");
+});
+
+// A host without a footer would otherwise add a line to the log every turn.
+it("logs a footer it cannot write once", async () => {
+	const { session } = await boot();
+	await session.bindExtensions({
+		uiContext: {
+			notify: () => {},
+			setStatus: () => {
+				throw new Error("no footer here");
+			},
+		} as never,
+	});
+	for (const reason of ["resume", "resume"]) {
+		await session.extensionRunner.emit({
+			type: "session_start",
+			reason,
+		} as never);
+	}
+	const log = await readLog();
+	expect(log.split("usage status update failed")).toHaveLength(2);
 });

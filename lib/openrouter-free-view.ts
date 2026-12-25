@@ -74,6 +74,14 @@ export function isOpenRouterFreeModel(model: {
 	);
 }
 
+/** Ids the free view took out of Pi's list, which then no longer shows them. */
+const removedIds = new Set<string>();
+
+/** Whether OpenRouter lists this model, hidden by the free view as not free. */
+export function isOpenRouterPaidModel(modelId: string): boolean {
+	return removedIds.has(modelId);
+}
+
 /** Whether THIS module instance holds the overlay in the live ModelRuntime. */
 let overlayActive = false;
 
@@ -94,9 +102,11 @@ export function applyOpenRouterView(
 	// per-model predicate makes re-filtering it a no-op, and the upsert
 	// replaces the previous models. Under strict free-view rules an empty
 	// result registers no models and hides the provider.
-	const models = readPiCatalog(source).filter(
-		(model) => !isChatModel(model) || isOpenRouterFreeModel(model),
-	);
+	const models = readPiCatalog(source).filter((model) => {
+		if (!isChatModel(model) || isOpenRouterFreeModel(model)) return true;
+		removedIds.add(model.id);
+		return false;
+	});
 	pi.registerProvider(PROVIDER_OPENROUTER, {
 		models: models as unknown as ProviderModelConfig[],
 	});

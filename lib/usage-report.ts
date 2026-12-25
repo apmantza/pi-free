@@ -5,11 +5,12 @@
  */
 
 import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { PROVIDER_OPENROUTER } from "../constants.ts";
 import {
 	isOpenRouterFreeModel,
+	isOpenRouterPaidModel,
 	type OpenRouterCatalogSource,
 } from "./openrouter-free-view.ts";
 import { PI_DATA_DIR } from "./paths.ts";
@@ -98,43 +99,84 @@ function requestOf(entry: unknown): UsageRequest | undefined {
  * still being written, so it is left for next time.
  */
 async function* linesOf(file: string): AsyncGenerator<string> {
-	let rest = "";
+	// Collected, not concatenated: one message can span hundreds of chunks.
+	let unfinished: string[] = [];
 	for await (const chunk of createReadStream(file, {
 		encoding: "utf8",
 		highWaterMark: 1024 * 1024,
 	})) {
-		const lines = (rest + String(chunk)).split("\n");
-		rest = lines.pop() ?? "";
-		yield* lines;
+		const lines = String(chunk).split("\n");
+		const last = lines.pop() ?? "";
+		if (lines.length > 0) {
+			unfinished.push(lines.shift() ?? "");
+			yield unfinished.join("");
+			yield* lines;
+			unfinished = [];
+		}
+		unfinished.push(last);
 	}
 }
 
-/**
- * Folders that hold session files. By default Pi keeps one folder per project
- * under "sessions"; a custom session folder holds the files itself.
- */
-async function sessionFolders(sessionDir: string): Promise<string[]> {
-	if (sessionDir && basename(dirname(sessionDir)) !== "sessions") {
-		return [sessionDir];
-	}
-	const root = sessionDir
-		? dirname(sessionDir)
-		: join(
-				process.env.PI_CODING_AGENT_DIR || join(PI_DATA_DIR, "agent"),
-				"sessions",
-			);
-	return (await listFolder(root)).map((name) => join(root, name));
+/** Pi's "sessions" folder: one folder per project, subagents' below those. */
+function defaultRoot(): string {
+	const configured = process.env.PI_CODING_AGENT_DIR;
+	const agentDir = configured
+		? configured.replace(/^~(?=$|[\\/])/u, dirname(PI_DATA_DIR))
+		: join(PI_DATA_DIR, "agent");
+	return join(agentDir, "sessions");
 }
 
-/** A folder that does not exist yet holds nothing; other errors are thrown. */
+/** The names in a folder; none when it is gone, or is a file. */
 async function listFolder(folder: string): Promise<string[]> {
 	try {
 		return await readdir(folder);
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code === "ENOENT" || code === "ENOTDIR") return [];
+		if (isGone(error)) return [];
 		throw error;
 	}
+}
+
+function isGone(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException).code;
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/**
+ * Every session file Pi may have written: the default folder with all its
+ * subfolders, and the running session's own folder. A folder the user chose is
+ * read without its subfolders, because it can be any folder at all. Oh My Pi
+ * keeps the same layout under its own "agent/sessions".
+ */
+async function sessionFiles(
+	sessionDir: string,
+	onUnreadable: () => void,
+): Promise<Set<string>> {
+	const files = new Set<string>();
+	const visited = new Set<string>();
+	const read = async (folder: string, deep: boolean): Promise<void> => {
+		try {
+			const names = await listFolder(folder);
+			if (names.length === 0) return;
+			// A link can lead back to a folder above it.
+			const real = await realpath(folder);
+			if (visited.has(real)) return;
+			visited.add(real);
+			for (const name of names) {
+				if (name.endsWith(".jsonl")) files.add(join(real, name));
+				else if (deep) await read(join(real, name), true);
+			}
+		} catch {
+			onUnreadable();
+		}
+	};
+	await read(defaultRoot(), true);
+	if (sessionDir) {
+		const parent = dirname(sessionDir);
+		const isHostRoot =
+			basename(parent) === "sessions" && basename(dirname(parent)) === "agent";
+		await (isHostRoot ? read(parent, true) : read(sessionDir, false));
+	}
+	return files;
 }
 
 /** Requests since `since` from every saved session, copies included. */
@@ -144,39 +186,25 @@ async function savedRequests(
 ): Promise<{ requests: UsageRequest[]; unreadable: number }> {
 	const requests: UsageRequest[] = [];
 	let unreadable = 0;
-	let folders: string[] = [];
-	try {
-		folders = await sessionFolders(sessionDir);
-	} catch {
-		unreadable++;
-	}
-	for (const folder of folders) {
-		let names: string[] = [];
+	const files = await sessionFiles(sessionDir, () => unreadable++);
+	for (const file of files) {
 		try {
-			names = await listFolder(folder);
-		} catch {
-			unreadable++;
-		}
-		for (const name of names) {
-			if (!name.endsWith(".jsonl")) continue;
-			const file = join(folder, name);
-			try {
-				// Files only grow, so an older one has nothing recent in it.
-				if ((await stat(file)).mtimeMs < since) continue;
-				for await (const line of linesOf(file)) {
-					let entry: unknown;
-					try {
-						entry = JSON.parse(line);
-					} catch {
-						// A crash can leave a line cut short; the next ones are fine.
-						continue;
-					}
-					const request = requestOf(entry);
-					if (request && request.timestamp >= since) requests.push(request);
+			// Files only grow, so an older one has nothing recent in it.
+			if ((await stat(file)).mtimeMs < since) continue;
+			for await (const line of linesOf(file)) {
+				let entry: unknown;
+				try {
+					entry = JSON.parse(line);
+				} catch {
+					// A crash can leave a line cut short; the next ones are fine.
+					continue;
 				}
-			} catch {
-				unreadable++;
+				const request = requestOf(entry);
+				if (request) requests.push(request);
 			}
+		} catch (error) {
+			// Deleted since the folder was listed: nothing left to count.
+			if (!isGone(error)) unreadable++;
 		}
 	}
 	return { requests, unreadable };
@@ -239,7 +267,11 @@ function rowNamer(ctx: UsageContext): (request: UsageRequest) => string {
 				? listed !== undefined && isOpenRouterFreeModel(listed)
 				: stored?.free.some((m) => m.id === model);
 		if (free) return model;
-		return listed ? "(paid models)" : `${model} (not listed now)`;
+		// The free view takes paid models out of Pi's list; they still exist.
+		const priced =
+			listed !== undefined ||
+			(provider === PROVIDER_OPENROUTER && isOpenRouterPaidModel(model));
+		return priced ? "(not free)" : `${model} (not listed now)`;
 	};
 	return (request) => {
 		const key = `${request.provider}/${request.model}`;

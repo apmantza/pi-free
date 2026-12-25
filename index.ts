@@ -576,6 +576,7 @@ function isShownAsFree(model: Model<Api>): boolean {
 }
 
 function setupUsageStatus(pi: ExtensionAPI) {
+	let failureLogged = false;
 	const show = (_event: unknown, ctx: ExtensionContext) => {
 		try {
 			ctx.ui.setStatus(
@@ -583,7 +584,10 @@ function setupUsageStatus(pi: ExtensionAPI) {
 				formatSessionRequests(ctx, ctx.model?.provider),
 			);
 		} catch (err) {
-			// The count is best-effort — never break the agent flow
+			// The count is best-effort — never break the agent flow. Logged once:
+			// a host without a footer would fail on every turn.
+			if (failureLogged) return;
+			failureLogged = true;
 			_logger.warn("usage status update failed", {
 				error: err instanceof Error ? err.message : String(err),
 			});
