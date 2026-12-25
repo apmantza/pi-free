@@ -52,6 +52,7 @@ import {
 	getProviderErrorCounts,
 	getTelemetryPath,
 	clearTelemetry,
+	flushTelemetry,
 	recordPiAiDiagnostics,
 } from "./lib/telemetry.ts";
 import { describePiAiResolution } from "./lib/pi-ai-loader.ts";
@@ -578,6 +579,16 @@ function setupTelemetry(pi: ExtensionAPI) {
 		} catch (err) {
 			// Telemetry is best-effort — never break the agent flow
 			_logger.warn("telemetry startModelCall failed", {
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
+	});
+
+	pi.on("session_shutdown", async () => {
+		try {
+			await flushTelemetry();
+		} catch (err) {
+			_logger.warn("telemetry flush at session end failed", {
 				error: err instanceof Error ? err.message : String(err),
 			});
 		}
