@@ -202,6 +202,7 @@ const pendingCatalogFetches = new Map<string, Promise<ProviderModelConfig[]>>();
  * Sockets stay bounded by each fetcher's internal DEFAULT_FETCH_TIMEOUT_MS;
  * callers enforce abort semantics with pre/post checks that discard the
  * result instead of cancelling shared work.
+ * A failure is recorded here, once per request, not by each caller that waits.
  */
 function fetchSharedCatalog(
 	config: BuiltInToggleConfig,
@@ -209,13 +210,16 @@ function fetchSharedCatalog(
 ): Promise<ProviderModelConfig[]> {
 	const inFlight = pendingCatalogFetches.get(config.id);
 	if (inFlight) return inFlight;
-	const tracked = fetchRefreshedOpenCodeModels(config, fallbackModels).finally(
-		() => {
+	const tracked = fetchRefreshedOpenCodeModels(config, fallbackModels)
+		.catch((error: unknown) => {
+			recordNetworkFetch(config.id, undefined, false);
+			throw error;
+		})
+		.finally(() => {
 			if (pendingCatalogFetches.get(config.id) === tracked) {
 				pendingCatalogFetches.delete(config.id);
 			}
-		},
-	);
+		});
 	pendingCatalogFetches.set(config.id, tracked);
 	return tracked;
 }
@@ -759,10 +763,8 @@ function createProviderState(
 					// retain-on-failure path (lib/native-provider.ts). A transient
 					// stall (observed: the 10s fetch timeout during a network blip)
 					// therefore stays a log line, not a user-visible warning (#504).
-					// Recorded in startup-timing so /free-health stays aware of
-					// the stale catalog (nativeRefreshFlags/emptyCatalogFlags read
-					// these counters); only the Pi warning is suppressed.
-					recordNetworkFetch(config.id, undefined, false);
+					// fetchSharedCatalog recorded it, so /free-health stays aware of
+					// the stale catalog; only the Pi warning is suppressed.
 					_logger.warn(
 						`[built-in-toggle] ${config.id}: catalog refresh failed; retaining ${currentModels().length} cached models`,
 						{
@@ -997,8 +999,6 @@ function scheduleEndpointRefresh(
 			// stays a log line. The rejection previously propagated to anyone
 			// awaiting pendingEndpointRefreshes plus a second
 			// session-start-metrics "detached failed" warn per blip.
-			// Counters keep /free-health aware of the stale catalog.
-			recordNetworkFetch(config.id, undefined, false);
 			// A stale ctx just means the session moved on mid-refresh (#509)
 			// — routine, not a warning.
 			if (isStaleContextError(error)) {
