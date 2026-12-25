@@ -25,6 +25,7 @@ import {
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import type {
 	ExtensionAPI,
+	ExtensionContext,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_OPENROUTER } from "./constants.ts";
@@ -62,6 +63,7 @@ import {
 	flushTelemetry,
 	recordPiAiDiagnostics,
 } from "./lib/telemetry.ts";
+import { buildUsageReport, formatSessionRequests } from "./lib/usage-report.ts";
 import { describePiAiResolution } from "./lib/pi-ai-loader.ts";
 import {
 	applyGlobalFilter,
@@ -371,6 +373,15 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 		},
 	});
 
+	// /free-usage — Requests and tokens per provider
+	pi.registerCommand("free-usage", {
+		description:
+			"Show requests and tokens used per pi-free provider (session, 24 hours, 30 days)",
+		handler: async (_args, ctx) => {
+			ctx.ui.notify(await buildUsageReport(ctx), "info");
+		},
+	});
+
 	// /telemetry — Show model telemetry data
 	pi.registerCommand("free-telemetry", {
 		description:
@@ -564,6 +575,25 @@ function isShownAsFree(model: Model<Api>): boolean {
 	);
 }
 
+function setupUsageStatus(pi: ExtensionAPI) {
+	const show = (_event: unknown, ctx: ExtensionContext) => {
+		try {
+			ctx.ui.setStatus(
+				"free-usage",
+				formatSessionRequests(ctx, ctx.model?.provider),
+			);
+		} catch (err) {
+			// The count is best-effort — never break the agent flow
+			_logger.warn("usage status update failed", {
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
+	};
+	pi.on("session_start", show);
+	pi.on("model_select", show);
+	pi.on("turn_end", show);
+}
+
 function setupTelemetry(pi: ExtensionAPI) {
 	// Tracks the most recent call id per provider/model so turn_end can
 	// pair with the correct startModelCall. Calls are serialized per model
@@ -749,6 +779,9 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 
 		// Setup quota monitoring (passive, no extra API calls)
 		setupQuotaMonitoring(pi);
+
+		// Show how many requests this session sent to the provider in use
+		setupUsageStatus(pi);
 
 		// Setup model telemetry (tracks real-world performance)
 		setupTelemetry(pi);

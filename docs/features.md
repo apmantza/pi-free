@@ -59,6 +59,14 @@ See [Commands](commands.md#probe-commands) for the command list.
 - Preferences persist in `~/.pi/free.json`.
 - Native providers re-register the same provider object to invalidate Pi's model snapshot; all pi-free providers now use this native invalidation path.
 
+## Requests and tokens used
+
+`/free-usage` shows how much of each provider was used in this session, the last 24 hours and the last 30 days: requests, failed requests (`×429` marks the rate-limited ones), and input, cached and output tokens. It covers pi-free's providers and Pi's OpenRouter. Free models are listed one by one; paid use is one line per provider. A quota the provider reported itself appears separately under "Left, as reported by the provider".
+
+The footer shows the requests this session sent to the provider in use, for example `kilo: 12 requests this session`.
+
+The numbers come from the session files Pi saves, so earlier use shows up too and pi-free stores nothing extra. A failed request counts, and a message copied into a forked session counts once. Not counted: conversation summaries (Pi saves their tokens without the model), automatic retries inside Pi's connection code, deleted sessions, sessions Pi was told not to save (except the running one), and use of the same key outside Pi. Providers reset their limits at different times, so "last 24 hours" may differ from their day.
+
 ## Optional telemetry
 
 Telemetry is local and opt-in through actual use of free models. It records aggregate calls, latency, token throughput, success, and cost data. Use:

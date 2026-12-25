@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`/free-usage` shows requests and tokens per provider** — for this session, the last 24 hours and the last 30 days, counted from the session files Pi already saves; the footer shows the session's requests to the provider in use (#794)
+
 ### Fixed
 
 - **Auto-fallback honors its blacklist settings** — `auto_fallback_blacklist_ttl_ms`, `auto_fallback_blacklist_max` and their env vars were parsed but never used, so the 10-minute / 3-strike defaults always applied. Both now take effect, including changes made during a session, and a session ban no longer lifts when the banned model fails again after the TTL.

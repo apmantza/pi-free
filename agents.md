@@ -282,6 +282,7 @@ Screen against these BEFORE writing code — each one cost a real incident:
 | `/toggle-free`, `/free-providers`, `/free-startup`, `/pi-free-health` | Global | Free-mode toggle, counts, startup timing, diagnostics |
 | `/toggle-auto-fallback`, `/free-fallback-history`, `/reset-fallback-blacklist` | Global | Fallback toggle, switch log, clear bans |
 | `/free-infron-retry` | Infron | Credential-free cooldown lifecycle counters and phase |
+| `/free-usage` | Global | Requests and tokens per provider, counted from Pi's session files (`lib/usage-report.ts`) |
 | `/free-telemetry`, `/clear-free-telemetry` | Global | Local performance data, clear it |
 | `/toggle-{provider}` | Per-provider | Flip free↔all view |
 | `/toggle-ollama-cloud` | Ollama Cloud | Flip native free/all catalog view |
