@@ -17,7 +17,8 @@ const mockGetGlobalFreeOnly = vi.hoisted(() => vi.fn(() => true));
 const mockFetchWithRetry = vi.hoisted(() => vi.fn());
 
 vi.mock("../config.ts", () => ({
-	getTokenrouterApiKey: () => mockGetTokenrouterApiKey(),
+	getProviderApiKey: () => mockGetTokenrouterApiKey(),
+	getProviderApiKeyEnv: () => "TOKENROUTER_API_KEY",
 	isOhMyPiCompat: () => false,
 	getModelViewOverride: (providerId: string) =>
 		mockGetModelViewOverride(providerId),
@@ -84,7 +85,6 @@ vi.mock("../lib/logger.ts", () => ({
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "../lib/assistant-message-event-stream.ts";
 import { __setCompatLoaderForTests } from "../lib/lazy-compat.ts";
-import { tokenRouterAuth } from "../providers/tokenrouter/tokenrouter-auth.ts";
 import tokenRouterEntry, {
 	createTokenRouterProvider,
 	normalizeTokenRouterRequestPayload,
@@ -161,7 +161,7 @@ describe("createTokenRouterProvider", () => {
 		expect(provider.baseUrl).toBe("https://api.tokenrouter.com/v1");
 		expect(provider.getModels()).toEqual([]);
 		expect(
-			await tokenRouterAuth.apiKey?.resolve({
+			await provider.auth.apiKey?.resolve({
 				ctx: {} as never,
 				signal: new AbortController().signal,
 			} as never),
@@ -170,8 +170,9 @@ describe("createTokenRouterProvider", () => {
 
 	it("prefers the stored credential over the ambient key", async () => {
 		mockGetTokenrouterApiKey.mockReturnValue("sk-ambient");
+		const { provider } = createTokenRouterProvider();
 		await expect(
-			tokenRouterAuth.apiKey?.resolve({
+			provider.auth.apiKey?.resolve({
 				ctx: {} as never,
 				credential: { type: "api_key", key: "sk-stored" },
 				signal: new AbortController().signal,

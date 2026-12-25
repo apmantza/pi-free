@@ -509,15 +509,14 @@ export function registerNativeAvailabilityProbe(
 	options: {
 		providerId: string;
 		label: string;
-		getApiKey: () => string | undefined;
 		probe: ProviderProbe;
 		handle: NativeOpenAIProviderHandle;
 	},
 ): void {
-	const { providerId, label, getApiKey, probe, handle } = options;
+	const { providerId, label, probe, handle } = options;
 	const currentKey = async (ctx: ExtensionContext) =>
 		(await ctx.modelRegistry?.getApiKeyForProvider?.(providerId)) ??
-		getApiKey();
+		getProviderApiKey(providerId);
 	pi.registerCommand(`probe-${providerId}`, {
 		description: `Test all ${label} models for availability`,
 		handler: async (_args, ctx) => {

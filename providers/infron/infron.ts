@@ -29,10 +29,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getInfronApiKey } from "../../config.ts";
 import { BASE_URL_INFRON, PROVIDER_INFRON } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { infronAuth } from "./infron-auth.ts";
 import { fetchInfronModels } from "./infron-models.ts";
 import { registerInfronRateLimitContinuation } from "./infron-continuation.ts";
 
@@ -41,8 +39,6 @@ export const infronProviderOptions = {
 	providerId: PROVIDER_INFRON,
 	name: "Infron AI",
 	baseUrl: BASE_URL_INFRON,
-	auth: infronAuth,
-	getApiKey: getInfronApiKey,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchInfronModels(apiKey, signal),
 };

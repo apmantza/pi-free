@@ -16,10 +16,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getInferxApiKey } from "../../config.ts";
 import { BASE_URL_INFERX, PROVIDER_INFERX } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { inferxAuth } from "./inferx-auth.ts";
 import { fetchInferxModels } from "./inferx-models.ts";
 
 export default function inferxProvider(pi: ExtensionAPI): Promise<void> {
@@ -27,8 +25,6 @@ export default function inferxProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_INFERX,
 		name: "InferX",
 		baseUrl: BASE_URL_INFERX,
-		auth: inferxAuth,
-		getApiKey: getInferxApiKey,
 		fetchModels: (apiKey, signal, keySource) =>
 			fetchInferxModels(apiKey, signal, keySource),
 		tosUrl: "https://inferx.net/terms",
