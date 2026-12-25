@@ -718,10 +718,8 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 		// Expose Pi's file finder as `glob`, and present the OpenCode Zen
 		// free-tier gate tool names on opencode-free turns only (issue #544).
 		// Registered once per runner with the others; both are guarded by the
-		// same `handlersRegisteredFor` identity check above. The host package
-		// import is lazy, so a production-shaped tree without the optional
-		// peer still loads (registerGlobTool returns false there).
-		await registerGlobTool(pi, process.cwd());
+		// same `handlersRegisteredFor` identity check above.
+		registerGlobTool(pi);
 		pi.on("before_agent_start", (event, ctx) => {
 			addOpenCodeFreeGateTools(event, ctx.model?.provider);
 		});

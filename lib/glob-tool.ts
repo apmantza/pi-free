@@ -9,33 +9,22 @@
  * the built-in `find` definition satisfies the gate without a second search
  * implementation.
  *
- * Delegating to Pi's own `find` keeps this OS-agnostic: Pi owns the search
- * backend (its `fd` resolution and per-platform fallbacks). This module adds no
- * dependency and spawns nothing itself; the only value it needs is a `cwd`,
- * supplied by the caller. `find`'s execute resolves the search directory from
- * the live `ctx.cwd` at call time, so the creation-time `cwd` is a fallback
- * only.
- *
- * The host package is imported lazily: `@earendil-works/pi-coding-agent` is an
- * optional host-provided peer (#447), so pi-free must not require it at module
- * load. A production-shaped tree without it still loads; the tool simply is not
- * registered there. In a real Pi host the package is always present.
+ * Each call runs Pi's own `find` through `ctx.executeTool()`, so Pi owns the
+ * search backend, its limits and its permission checks. Never import the host
+ * package for this: in a real install it is not resolvable from here, and the
+ * tool then silently went missing (#764).
  */
-import type {
-	ExtensionAPI,
-	FindToolOptions,
-	ToolDefinition,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_OPENCODE_FREE } from "../constants.ts";
 
 export const GLOB_TOOL_NAME = "glob";
 
 /**
- * Gate names not present in Pi's default active roster (`read`, `bash`, `edit`
- * are; `glob` and `grep` are not). Added per-turn to opencode-free requests
- * only — never activated globally.
+ * Names missing from Pi's default active roster (`read`, `write`, `edit`,
+ * `bash`): the gate wants `glob` and `grep`, and `glob` can only run `find`
+ * while `find` is active. Added per turn to opencode-free requests only.
  */
-export const OPENCODE_FREE_GATE_TOOLS = ["glob", "grep"] as const;
+export const OPENCODE_FREE_GATE_TOOLS = ["glob", "grep", "find"] as const;
 
 /**
  * Every name the free-tier gate requires in `tools[]`. Requests built outside
@@ -50,45 +39,42 @@ export const OPENCODE_FREE_REQUIRED_TOOLS = [
 	"read",
 ] as const;
 
-/** Minimal surface of the host package this module needs. */
-interface HostFindModule {
-	createFindToolDefinition?: (
-		cwd: string,
-		options?: FindToolOptions,
-	) => ToolDefinition;
-}
+/** The arguments of Pi's `find`, which checks them again on each call. */
+const GLOB_PARAMETERS = {
+	type: "object",
+	properties: {
+		pattern: {
+			type: "string",
+			description:
+				"Glob pattern relative to the search directory, e.g. 'src/**/*.ts'. Without '/', e.g. '*.ts', it matches file names at any depth",
+		},
+		path: {
+			type: "string",
+			description: "Directory to search in (default: current directory)",
+		},
+		limit: { type: "number", description: "Maximum number of results" },
+	},
+	required: ["pattern"],
+};
 
-/** Lazily load the host package; `undefined` when the host does not provide it. */
-async function loadHostFindModule(): Promise<HostFindModule | undefined> {
-	try {
-		return (await import("@earendil-works/pi-coding-agent")) as HostFindModule;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * Register `glob` as the built-in `find` tool under a different name.
- *
- * `options` is forwarded to `createFindToolDefinition` and exists for tests,
- * which inject stub `FindOperations` so the suite never depends on a search
- * binary being installed on the host.
- *
- * @returns `true` when the tool was registered.
- */
-export async function registerGlobTool(
-	pi: ExtensionAPI,
-	cwd: string,
-	options?: FindToolOptions,
-): Promise<boolean> {
-	const host = await loadHostFindModule();
-	const createFindToolDefinition = host?.createFindToolDefinition;
-	if (!createFindToolDefinition) return false;
+/** Register `glob`, inactive until {@link addOpenCodeFreeGateTools} selects it. */
+export function registerGlobTool(pi: ExtensionAPI): void {
 	// Stripped test doubles may not implement tool registration.
-	if (!pi.registerTool) return false;
-	const find = createFindToolDefinition(cwd, options);
-	pi.registerTool({ ...find, name: GLOB_TOOL_NAME, label: GLOB_TOOL_NAME });
-	return true;
+	pi.registerTool?.({
+		name: GLOB_TOOL_NAME,
+		label: GLOB_TOOL_NAME,
+		description:
+			"Search for files by glob pattern. Returns matching file paths relative to the search directory. Respects .gitignore.",
+		parameters: GLOB_PARAMETERS,
+		defaultActive: false,
+		execute: async (_id, args, signal, onUpdate, ctx) => {
+			const { result, isError } = await ctx.executeTool("find", args, {
+				...(signal && { signal }),
+				...(onUpdate && { onUpdate }),
+			});
+			return { ...result, isError };
+		},
+	});
 }
 
 /**

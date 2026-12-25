@@ -28,7 +28,7 @@ A **Pi extension** that registers free and paid AI model providers with Pi's mod
 ```text
 index.ts                          ← Extension entry (piFreeEntry)
   ├─ lib/registry.ts              ← provider registry, isFreeModel, resolveModelView
-  ├─ lib/glob-tool.ts             ← `glob` tool (Pi find under the Zen gate name)
+  ├─ lib/glob-tool.ts             ← `glob` tool (runs Pi's find under the Zen gate name; never imports the host)
   ├─ lib/stale-ctx.ts             ← stale-context guard
   ├─ lib/save-or-notify.ts        ← settings save for commands: a failed save is reported, never applied
   ├─ lib/native-provider.ts       ← native Provider factory/bridge
