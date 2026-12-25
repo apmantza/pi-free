@@ -103,6 +103,22 @@ it("reads both list shapes, and leaves out an empty key", async () => {
 	).toEqual(["Bearer key", null]);
 });
 
+it("reports the start of an oversized rejection, without the key", async () => {
+	// Recurrence: a body over the cap in one piece was cut at the wrong end, so
+	// the log showed the last bytes of an error page instead of the reason.
+	answer = () =>
+		new Response(`no tenant for test-key ${"x".repeat(10_000)}`, {
+			status: 403,
+		});
+	await expect(
+		request.fetchCatalogRows({
+			providerId: "x",
+			url: "https://x.test",
+			apiKey: "test-key",
+		}),
+	).rejects.toThrow("x API error: 403 no tenant for [redacted] xxx");
+});
+
 it("stops the request when the refresh is aborted, and records no failure", async () => {
 	// Without the caller's signal, a closed session kept its request and its
 	// retries running.

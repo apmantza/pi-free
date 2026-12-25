@@ -67,9 +67,7 @@ async function upstreamErrorReason(
 				const remaining = UPSTREAM_ERROR_BODY_MAX_BYTES - bytesRead;
 				if (remaining <= 0) cancelQuietly();
 				const slice =
-					remaining < 0
-						? chunk.value.subarray(chunk.value.byteLength + remaining)
-						: chunk.value;
+					remaining < 0 ? chunk.value.subarray(0, remaining) : chunk.value;
 				text += decoder.decode(slice, { stream: true });
 				if (bytesRead >= UPSTREAM_ERROR_BODY_MAX_BYTES) break;
 			}
