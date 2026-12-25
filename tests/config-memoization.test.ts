@@ -78,13 +78,12 @@ describe("loadConfigFile mtime memoization", () => {
 		expect(second.kilo_show_paid).toBe(true);
 	});
 
-	it("falls through safely (returns {}) when the file is missing", async () => {
+	it("falls through to the defaults when the file is missing", async () => {
 		// Import creates the file via ensureConfigFile(); then remove it.
 		const { loadConfigFile } = await import("../config.ts");
 		if (existsSync(tempConfigPath)) rmSync(tempConfigPath);
 
-		// statSync throws (no file) → cache reset → readFileSync throws → {} .
-		expect(() => loadConfigFile()).not.toThrow();
-		expect(loadConfigFile()).toEqual({});
+		// An empty config here would lack free_only and show paid models.
+		expect(loadConfigFile().free_only).toBe(true);
 	});
 });
