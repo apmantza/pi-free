@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Starting Pi no longer undoes a setting saved in another window** — startup wrote missing keys to `free.json` without the lock that saves use ([#755](https://github.com/apmantza/pi-free/issues/755)).
 - **A leftover lock no longer blocks or freezes Pi** — a full disk could leave a lock that made every later save wait 15 seconds and fail, and a stale lock that could not be deleted froze Pi. The first is now cleaned up; the second fails after the usual wait ([#754](https://github.com/apmantza/pi-free/issues/754)).
 - **A provider without a key no longer defeats the hourly catalog refresh limit** — unless every provider had a key, a session start could fetch the configured catalogs up to four times and then record a failure, so the one-hour quiet period never applied. Providers without a key are now left out of the wait. When none has a key, nothing is recorded, so the first start after you add one fetches right away ([#749](https://github.com/apmantza/pi-free/issues/749)).
+- **OpenCode models show their published prices** — models newer than Pi's own list were shown at an invented $1/$1, and a new $0 model without "free" in its id stayed hidden. Prices and the free view now follow the endpoint ([#776](https://github.com/apmantza/pi-free/issues/776)).
 - **`/toggle-free` hides StepFun's and GMI's paid models for good** — both are shown by default, and switching to free-only brought them back at the next start.
 
 ## [2.10.0] - 2026-12-14

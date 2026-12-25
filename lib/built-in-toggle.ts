@@ -50,7 +50,7 @@ import {
 	createOpenCodeHeaders,
 	createOpenCodeSessionTracker,
 	createOpenCodeStreamSimple,
-	fetchOpenCodeModelIds,
+	fetchOpenCodeCatalog,
 	getOpenCodeModelBaseUrl,
 	ensureOpenCodeApiProviderRegistered,
 	resolveOpenCodeModelApi,
@@ -764,7 +764,7 @@ function createProviderState(
 					return currentModels();
 				}
 				// Poisoning guard: an empty live response must not wipe the catalog.
-				// Reachable: fetchOpenCodeModelIds returns [] on empty (it only
+				// Reachable: fetchOpenCodeCatalog returns [] on empty (it only
 				// throws on malformed payloads).
 				if (refreshed.length === 0) {
 					recordNativeEmptyRetain(config.id);
@@ -898,6 +898,7 @@ function createDiscoveredOpenCodeModel(
 	config: BuiltInToggleConfig,
 ): ProviderModelConfig {
 	const api = resolveOpenCodeModelApi(id, config.id);
+	// Placeholder cost, replaced by the published one when there is one.
 	const free = id.toLowerCase().includes("free");
 	return {
 		id,
@@ -926,12 +927,15 @@ async function fetchRefreshedOpenCodeModels(
 	fallbackModels: ProviderModelConfig[],
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const ids = await fetchOpenCodeModelIds(config.baseUrl, signal);
+	const rows = await fetchOpenCodeCatalog(config.baseUrl, signal);
 	const knownById = new Map(fallbackModels.map((model) => [model.id, model]));
 	return applyOpenCodeProtocolDefaults(
-		ids.map(
-			(id) => knownById.get(id) ?? createDiscoveredOpenCodeModel(id, config),
-		),
+		rows.map(({ id, cost }) => {
+			const model =
+				knownById.get(id) ?? createDiscoveredOpenCodeModel(id, config);
+			// Known models too: an earlier discovery may have cached a placeholder.
+			return cost ? { ...model, cost: { ...model.cost, ...cost } } : model;
+		}),
 		config.id,
 		config.baseUrl,
 	);
