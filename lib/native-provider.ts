@@ -25,6 +25,7 @@ import {
 	isOhMyPiCompat,
 	toggleModelViewOverride,
 } from "../config.ts";
+import { LLM7_ANONYMOUS_KEY, PROVIDER_LLM7 } from "../constants.ts";
 import { createLogger } from "./logger.ts";
 import {
 	acquireRefreshSyncLock,
@@ -641,34 +642,21 @@ export function registerLegacyProviderFromNative(
 		};
 	}
 
-	// 2. API Key resolution
-	let apiKey: string | undefined;
-	const nativeApiKey = (provider.auth as any)?.apiKey;
-	if (nativeApiKey && typeof nativeApiKey.getApiKey === "function") {
-		apiKey = nativeApiKey.getApiKey();
-	}
-	if (!apiKey && typeof (provider.auth as any)?.getApiKey === "function") {
-		apiKey = (provider.auth as any).getApiKey();
-	}
-
-	// In OMP runtime registration:
-	// If models has elements, OMP requires apiKey or oauthConfigured: Boolean(oauth).
-	// If neither is present, OMP throws. In that case, if models are present but unauthenticated,
-	// provide an inert sentinel so OMP registers the catalog. This value only
-	// satisfies OMP's registration gate — real auth flows through `oauth` or
-	// `apiKey` above when present. Whether OMP ever transmits the sentinel
-	// upstream is unverified on a live host: never put a real credential here.
-	const effectiveApiKey =
-		apiKey ||
-		(oauth ? undefined : models.length > 0 ? "placeholder" : undefined);
+	// 2. The key OMP sends with a chat request. OMP refuses models that come
+	// without a key or a login, so without either they are left to
+	// `fetchDynamicModels`: OMP may hold a key of its own. Never invent one, OMP
+	// sends it (#770). LLM7 alone serves chat without an account.
+	const apiKey =
+		getProviderApiKey(id) ??
+		(id === PROVIDER_LLM7 ? LLM7_ANONYMOUS_KEY : undefined);
 
 	const config: Record<string, unknown> = {
 		name: provider.name ?? id,
 		baseUrl: provider.baseUrl ?? "",
 		api: "openai-completions",
 		headers: provider.headers ?? undefined,
-		models,
-		...(effectiveApiKey ? { apiKey: effectiveApiKey } : {}),
+		models: apiKey || oauth ? models : [],
+		...(apiKey ? { apiKey } : {}),
 		...(oauth ? { oauth } : {}),
 	};
 
@@ -677,13 +665,15 @@ export function registerLegacyProviderFromNative(
 	let answerFromMemory =
 		host.registry !== undefined && complete.getModels().length > 0;
 	if (typeof provider.refreshModels === "function") {
-		config.fetchDynamicModels = async () => {
+		config.fetchDynamicModels = async (hostKey?: string) => {
 			if (answerFromMemory) {
 				answerFromMemory = false;
 				return provider.getModels();
 			}
 			try {
 				await provider.refreshModels?.({
+					// The key OMP will chat with, which may be one saved there.
+					...(hostKey && { credential: { type: "api_key", key: hostKey } }),
 					allowNetwork: true,
 					signal: AbortSignal.timeout(15000),
 					publish: async (pub) => {
