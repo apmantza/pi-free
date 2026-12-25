@@ -787,14 +787,6 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 	setupBuiltInProviderToggles(pi);
 	endPhase("built-in-toggles");
 
-	// Apply initial global filter if free-only mode is enabled
-	startPhase("global-filter");
-	if (globalFreeOnly) {
-		_logger.info("[pi-free] Applying initial free-only filter");
-		applyGlobalFilter(true);
-	}
-	endPhase("global-filter");
-
 	// Finalize timing and emit the observability summary (best-effort).
 	finalizeStartup();
 	logStartupSummary();

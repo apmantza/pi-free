@@ -4,7 +4,7 @@
  * real ~/.pi cache can never leak in; modules are re-imported per test.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,11 +73,8 @@ describe("opencode catalog cache", () => {
 		);
 		const { setupBuiltInProviderToggles } =
 			await import("../lib/built-in-toggle.ts");
-		// Mirror extension load order: setup() stages state, the filter pass registers.
-		const { applyGlobalFilter } = await import("../lib/registry.ts");
 		const pi = mockPi();
 		setupBuiltInProviderToggles(pi);
-		applyGlobalFilter(true);
 		const calls = (pi.registerProvider as ReturnType<typeof vi.fn>).mock
 			.calls as Array<[string, { models: Array<{ id: string }> }]>;
 		const free = calls.find(([id]) => id === "opencode-free");
@@ -96,6 +93,9 @@ describe("opencode catalog cache", () => {
 	// chat filter) heal at load: non-chat entries are filtered, and a cache
 	// holding ONLY non-chat entries is treated like a miss (#604).
 	it("filters non-chat entries out of a polluted sync cache", async () => {
+		// Show all models, so the free view cannot mask the pollution.
+		mkdirSync(join(home, ".pi"), { recursive: true });
+		writeFileSync(join(home, ".pi", "free.json"), '{"free_only":false}');
 		const cache = await import("../lib/opencode-catalog-cache.ts");
 		cache.persistSyncCacheEntry(
 			"opencode-free",
@@ -112,12 +112,8 @@ describe("opencode catalog cache", () => {
 		);
 		const { setupBuiltInProviderToggles } =
 			await import("../lib/built-in-toggle.ts");
-		const { applyGlobalFilter } = await import("../lib/registry.ts");
 		const pi = mockPi();
 		setupBuiltInProviderToggles(pi);
-		// All-view: the free-only filter would mask pollution (both entries
-		// are zero-cost), so assert on the unfiltered catalog.
-		applyGlobalFilter(false);
 		const calls = (pi.registerProvider as ReturnType<typeof vi.fn>).mock
 			.calls as Array<[string, { models: Array<{ id: string }> }]>;
 		const free = calls.find(([id]) => id === "opencode-free");
@@ -143,10 +139,8 @@ describe("opencode catalog cache", () => {
 		);
 		const { setupBuiltInProviderToggles } =
 			await import("../lib/built-in-toggle.ts");
-		const { applyGlobalFilter } = await import("../lib/registry.ts");
 		const pi = mockPi();
 		setupBuiltInProviderToggles(pi);
-		applyGlobalFilter(true);
 		const ids = (
 			(pi.registerProvider as ReturnType<typeof vi.fn>).mock.calls as Array<
 				[string]
@@ -158,10 +152,8 @@ describe("opencode catalog cache", () => {
 	it("skips sync registration on a cache miss (async path preserved)", async () => {
 		const { setupBuiltInProviderToggles } =
 			await import("../lib/built-in-toggle.ts");
-		const { applyGlobalFilter } = await import("../lib/registry.ts");
 		const pi = mockPi();
 		setupBuiltInProviderToggles(pi);
-		applyGlobalFilter(true);
 		const ids = (
 			(pi.registerProvider as ReturnType<typeof vi.fn>).mock.calls as Array<
 				[string]
