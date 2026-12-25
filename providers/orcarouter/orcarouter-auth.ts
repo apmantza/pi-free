@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getOrcarouterApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

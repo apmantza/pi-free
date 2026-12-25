@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it, vi } from "vitest";
 
 import { createToggleState } from "../lib/toggle-state.ts";

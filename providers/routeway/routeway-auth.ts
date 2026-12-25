@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getRoutewayApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

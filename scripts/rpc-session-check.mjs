@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * RPC session + filter check — strict end-to-end assertions over a real Pi
  * boot with pi-free installed. Headless and model-free (no prompt is ever

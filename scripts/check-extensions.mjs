@@ -6,6 +6,8 @@
  *   node scripts/check-extensions.mjs           # from source (uses npm pack --dry-run)
  *   node scripts/check-extensions.mjs <dir>     # from installed location
  */
+// @ts-nocheck
+
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

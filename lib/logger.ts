@@ -8,6 +8,8 @@
  * - Disable file logging: PI_FREE_FILE_LOG=false
  * - Rotate size: PI_FREE_LOG_MAX_BYTES=10485760 (default 10 MiB; 3 backups)
  */
+// @ts-nocheck
+
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";

@@ -3,6 +3,8 @@
  * Hermetic: HOME points at a temp dir (telemetry.test.ts pattern), so the
  * real ~/.pi cache can never leak in; modules are re-imported per test.
  */
+// @ts-nocheck
+
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

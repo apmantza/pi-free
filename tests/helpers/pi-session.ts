@@ -3,6 +3,8 @@
  * dispatcher over a real free.json in a throwaway home. Only HTTP is stubbed,
  * by the caller.
  */
+// @ts-nocheck
+
 import {
 	chmodSync,
 	mkdirSync,

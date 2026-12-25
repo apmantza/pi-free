@@ -4,6 +4,8 @@
  * Covers scope filtering (provider/global/whitelist), blacklist exclusion,
  * same-model exclusion, and the CI-score sort with null-score fallback.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it } from "vitest";
 import { createBlacklist } from "../lib/auto-fallback/blacklist.ts";

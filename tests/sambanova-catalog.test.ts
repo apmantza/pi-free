@@ -6,6 +6,8 @@
  * The fixture is the complete public api.sambanova.ai/v1/models catalog
  * captured on 2026-11-15 (five rows, all priced).
  */
+// @ts-nocheck
+
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

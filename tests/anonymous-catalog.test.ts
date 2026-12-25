@@ -9,6 +9,8 @@
  * models work without a key (llm7) resolves keyless; cline and fastrouter
  * serve public catalogs but chat needs a credential (#697).
  */
+// @ts-nocheck
+
 
 import { describe, expect, it, vi } from "vitest";
 

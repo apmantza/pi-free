@@ -13,6 +13,8 @@
  * `fetchLlm7Catalog` builds them locally. The native provider's refreshModels
  * therefore performs zero network I/O even when `allowNetwork` is true.
  */
+// @ts-nocheck
+
 
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";

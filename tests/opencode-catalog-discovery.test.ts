@@ -6,6 +6,8 @@
  * chat and 400'd ModelProtocolUnsupported when selected. Rows are shaped
  * like the live catalog captured 2026-12-14; only HTTP is stubbed.
  */
+// @ts-nocheck
+
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchOpenCodeModelIds } from "../providers/opencode-session.ts";

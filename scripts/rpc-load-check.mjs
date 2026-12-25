@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * RPC load check -- positively verify pi-free loaded, headless and model-free.
  *

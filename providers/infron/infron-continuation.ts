@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_INFRON } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";

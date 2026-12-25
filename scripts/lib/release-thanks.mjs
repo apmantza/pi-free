@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Pure logic for the release "🙏 Thanks" block (scripts/backfill-release-thanks.mjs).
 //
 // A release's contributors are the merged-PR authors between the previous

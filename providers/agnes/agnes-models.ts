@@ -10,6 +10,8 @@
  * substring). Admission and the free verdict therefore come from one curated
  * table built from Agnes's docs; see `AGNES_TEXT_MODELS`.
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

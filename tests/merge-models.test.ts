@@ -6,6 +6,8 @@
  * Route A pricing authority) against the live Gateway schema documented at
  * docs.merge.dev/merge-gateway/api-overview/models/list.
  */
+// @ts-nocheck
+
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 

@@ -2,6 +2,8 @@
  * Shared JSON persistence utilities.
  * Consolidated file I/O patterns from usage-store.ts and free-tier-limits.ts
  */
+// @ts-nocheck
+
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";

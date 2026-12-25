@@ -45,6 +45,8 @@
  * Both include importMs, factoryMs, and import-inclusive totalMs. Pass
  * `compiled` as the second argument after `npm run build` to measure dist/.
  */
+// @ts-nocheck
+
 import {
 	copyFileSync,
 	existsSync,

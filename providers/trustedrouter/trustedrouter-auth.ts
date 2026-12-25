@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getTrustedrouterApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

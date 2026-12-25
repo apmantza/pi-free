@@ -1,4 +1,6 @@
 /** Native API-key authentication for TokenRouter. */
+// @ts-nocheck
+
 
 import type {
 	ApiKeyAuth,

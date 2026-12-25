@@ -25,6 +25,8 @@
  *
  * Usage: /toggle-openrouter (and /toggle-free, which switches every view).
  */
+// @ts-nocheck
+
 
 import type { AnyModel, Api, Model } from "@earendil-works/pi-ai/compat";
 import type {

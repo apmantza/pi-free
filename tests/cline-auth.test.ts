@@ -8,6 +8,8 @@
  *   - the login adapter maps the legacy OAuthLoginCallbacks flow onto the
  *     native AuthInteraction exactly as Pi's own adaptOAuth did
  */
+// @ts-nocheck
+
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

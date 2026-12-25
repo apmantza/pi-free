@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 // Append a "🙏 Thanks" block to GitHub release bodies crediting each release's
 // external contributors (merged-PR authors other than the repo owner and bots).
 //

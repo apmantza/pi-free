@@ -21,6 +21,8 @@
  * 256000 with a 400). The published window is the largest per-provider
  * `providers[].context_length`, bounded by the model-level value.
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";

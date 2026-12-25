@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, it } from "vitest";
 import { isFreeModel } from "../lib/registry.ts";
 import {

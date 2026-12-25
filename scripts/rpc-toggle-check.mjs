@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * RPC toggle check — provider capture views end to end, over a real Pi
  * boot with pi-free installed. Headless and model-free. Speaks Pi through

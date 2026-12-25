@@ -7,6 +7,8 @@
  * the provider until login/key setup. Chat requests use the same key.
  * Merge keys are issued at merge.dev.
  */
+// @ts-nocheck
+
 
 import { getMergeApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";

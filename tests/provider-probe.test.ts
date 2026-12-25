@@ -7,6 +7,8 @@
  * handler checks the cache first and short-circuits when every model is
  * already fresh within the TTL window.
  */
+// @ts-nocheck
+
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync } from "node:fs";

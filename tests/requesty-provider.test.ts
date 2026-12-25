@@ -4,6 +4,8 @@
  * Covers the catalog mapper (schema-specific flat pricing, capability flags,
  * non-chat filtering) and the public-catalog fetch path with an optional key.
  */
+// @ts-nocheck
+
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 

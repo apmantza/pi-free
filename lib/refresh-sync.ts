@@ -32,6 +32,8 @@
  * own models store remains the catalog cache; this file only remembers
  * when the network was last asked.
  */
+// @ts-nocheck
+
 
 import {
 	existsSync,

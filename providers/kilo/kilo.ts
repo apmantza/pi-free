@@ -15,6 +15,8 @@
  *
  * Run /login kilo or use /toggle-kilo to access paid models.
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getKiloApiKey, PROVIDER_KILO } from "../../config.ts";

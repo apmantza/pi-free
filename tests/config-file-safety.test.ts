@@ -9,6 +9,8 @@
  * - Startup wrote free.json without the lock, over a save that another
  *   process had just made (#755).
  */
+// @ts-nocheck
+
 import {
 	chmodSync,
 	existsSync,

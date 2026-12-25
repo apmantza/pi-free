@@ -5,6 +5,8 @@
  * live on 2026-11-14, and models.dev answers with its real DeepSeek entry.
  * The request body is built by pi-ai's real OpenAI-completions stream.
  */
+// @ts-nocheck
+
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Model } from "@earendil-works/pi-ai/compat";

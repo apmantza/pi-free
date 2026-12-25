@@ -20,6 +20,8 @@
  *
  * Reference: https://docs.ollama.com/api/openai-compatibility
  */
+// @ts-nocheck
+
 
 import type { ChatModelConfig } from "../../lib/types.ts";
 

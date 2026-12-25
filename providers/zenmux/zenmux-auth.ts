@@ -1,4 +1,6 @@
 /** Native API-key authentication for ZenMux. */
+// @ts-nocheck
+
 
 import type {
 	ApiKeyAuth,

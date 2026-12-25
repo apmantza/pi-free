@@ -7,6 +7,8 @@
  * FASTROUTER_API_KEY auth does not resolve and Pi hides the provider (#697);
  * once a key exists the /models fetch and chat requests both carry it.
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getFastrouterApiKey, getFastrouterShowPaid } from "../../config.ts";

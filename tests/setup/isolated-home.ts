@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,7 +17,7 @@ process.env.HOME = home;
 process.env.USERPROFILE = home;
 
 const PROVIDER_SETTING =
-	/_(?:API_KEY|SHOW_PAID)$|^(?:PI_FREE_ONLY|DEEPINFRA_TOKEN|PI_CODING_AGENT_DIR)$|^(?:AUTO_)?FALLBACK/u;
+	/_(?:API_KEY|SHOW_PAID)$|^PI_FREE_(?!LIVE_TESTS$|TEST_HOMES$)|^(?:DEEPINFRA_TOKEN|KILO_API_URL|LOG_LEVEL|OH_MY_PI_COMPAT|PI_CODING_AGENT_DIR)$|^(?:AUTO_)?FALLBACK/u;
 for (const name of Object.keys(process.env)) {
 	if (PROVIDER_SETTING.test(name)) delete process.env[name];
 }

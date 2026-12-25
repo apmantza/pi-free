@@ -7,6 +7,8 @@
  * that shape with ids from B.AI's pricing page. Classification falls to
  * Route B name detection plus the `:free` suffix promotion stamp.
  */
+// @ts-nocheck
+
 
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

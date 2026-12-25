@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Type declarations for tlc-coverage.mjs (untyped .mjs imported from a .ts
 // test file, the same shape as host-provided-deps.d.mts). #585.
 

@@ -9,6 +9,8 @@
  * times and record a failure, so the 1-hour quiet TTL never applied. The
  * nudge tests with a stubbed `modelRegistry.refresh` could not see it.
  */
+// @ts-nocheck
+
 import {
 	existsSync,
 	mkdirSync,

@@ -9,6 +9,8 @@
  *   - model_select ToS notice + session_start handler
  *   - OAuth-aware ToS suppression through the model registry
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";

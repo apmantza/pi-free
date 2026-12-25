@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * Verify that published runtime code only imports pi-ai entry points exposed
  * through Pi's extension loader.

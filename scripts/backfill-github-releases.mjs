@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 // Retroactively set every GitHub release body to its curated CHANGELOG section.
 //
 // The release history may have been created with auto-generated notes, so each

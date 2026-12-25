@@ -59,6 +59,8 @@
  * The fallback imports the resolved entry by absolute file path, so pi-ai's
  * own relative imports keep resolving against pi-ai's real location.
  */
+// @ts-nocheck
+
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";

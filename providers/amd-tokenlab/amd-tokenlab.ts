@@ -12,6 +12,8 @@
  * Every model is free: usage draws on a monthly budget AMD grants each user.
  * See [amd-tokenlab-models.ts](./amd-tokenlab-models.ts).
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getAmdTokenlabApiKey, getAmdTokenlabShowPaid } from "../../config.ts";

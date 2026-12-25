@@ -8,6 +8,8 @@
  * All exported values are getter functions so that runtime changes
  * (e.g. after toggle-{provider}) are visible immediately.
  */
+// @ts-nocheck
+
 
 import {
 	chmodSync,

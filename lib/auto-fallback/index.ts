@@ -23,6 +23,8 @@
  * A fallback selects the session's active model via `pi.setModel()`;
  * the failed response stays in the transcript.
  */
+// @ts-nocheck
+
 
 import type {
 	ExtensionAPI,

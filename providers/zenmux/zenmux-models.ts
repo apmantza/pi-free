@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

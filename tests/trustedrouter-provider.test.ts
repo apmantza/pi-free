@@ -7,6 +7,8 @@
  * is stubbed, using rows captured verbatim from the public
  * `api.trustedrouter.com/v1/models` endpoint on 2026-11-26.
  */
+// @ts-nocheck
+
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";

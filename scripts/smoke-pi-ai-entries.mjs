@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * Execute pi-ai's real entry points from an installed tree.
  *

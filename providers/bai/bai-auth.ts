@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getBaiApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

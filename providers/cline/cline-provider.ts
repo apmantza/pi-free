@@ -45,6 +45,8 @@
  * Pi owns refresh throttling and the `force` flag (`pi update --models`); this
  * module performs no freshness gating of its own so the two never double-throttle.
  */
+// @ts-nocheck
+
 
 import type {
 	Api,

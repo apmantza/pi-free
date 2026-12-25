@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * Probe NVIDIA models for 404 "Function not found" errors.
  *

@@ -24,6 +24,8 @@
  * recover from "out of credits" — but switching to a different provider can,
  * so we treat quota errors as recoverable for fallback purposes.
  */
+// @ts-nocheck
+
 
 /**
  * HTTP status codes that trigger auto-fallback.

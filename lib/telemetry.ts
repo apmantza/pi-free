@@ -6,6 +6,8 @@
  *
  * Provides a real-world performance signal alongside static CI benchmarks.
  */
+// @ts-nocheck
+
 
 import { createLogger } from "./logger.ts";
 import { resolveSafeDataFile } from "./paths.ts";

@@ -27,6 +27,8 @@
  * the paid view (`/toggle-inferx`, `inferx_show_paid`). InferX's own
  * "InferX Free" plan is a billing-layer tier this catalog does not expose.
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

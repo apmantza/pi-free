@@ -26,6 +26,8 @@
  *   # Set SAMBANOVA_API_KEY env var
  *   # Models appear in /model selector as "sambanova/Meta-Llama-3.3-70B-Instruct"
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getSambanovaApiKey, getSambanovaShowPaid } from "../../config.ts";

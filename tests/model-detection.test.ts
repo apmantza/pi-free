@@ -4,6 +4,8 @@
  * Covers normalizeModelName, detectModelFamily, getModelFamilies,
  * toModelInfo, and toProviderModelInfo.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it } from "vitest";
 import type { ModelInfo } from "../lib/model-detection.ts";

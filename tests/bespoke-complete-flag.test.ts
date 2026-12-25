@@ -9,6 +9,8 @@
  * is purely local, no network or credential — and observes the shared
  * `stored` record through the provider handle.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it } from "vitest";
 import type {

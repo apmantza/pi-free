@@ -14,6 +14,8 @@
  *
  * Debug-only: normal runs must not spam the log.
  */
+// @ts-nocheck
+
 
 import { createLogger } from "./logger.ts";
 

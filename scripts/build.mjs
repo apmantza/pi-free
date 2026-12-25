@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

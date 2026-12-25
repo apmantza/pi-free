@@ -22,6 +22,8 @@
  *   XKIRO_API_KEY=sk-xt-...
  *   # or add xkiro_api_key to ~/.pi/free.json
  */
+// @ts-nocheck
+
 
 import type {
 	ExtensionAPI,

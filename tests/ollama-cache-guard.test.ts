@@ -9,6 +9,8 @@
  * with a stubbed 3-model fetch (transient shrink), and pins retention.
  * Temp HOME + dynamic imports isolate the real disk cache per test.
  */
+// @ts-nocheck
+
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

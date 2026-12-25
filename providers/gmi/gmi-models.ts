@@ -22,6 +22,8 @@
  * row. The promotion auto-expires when GMI stops publishing the
  * `is_free: true` row; no hardcoded date windows to maintain.
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

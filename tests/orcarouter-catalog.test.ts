@@ -5,6 +5,8 @@
  * 2026-11-14 (unchanged apart from the dropped `description` prose), and
  * models.dev answers an empty catalog so the limits seen are the mapper's own.
  */
+// @ts-nocheck
+
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

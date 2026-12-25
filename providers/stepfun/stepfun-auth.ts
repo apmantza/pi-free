@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getStepfunApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

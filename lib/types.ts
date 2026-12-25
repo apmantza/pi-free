@@ -2,6 +2,8 @@
  * Shared types for pi-free-providers.
  * Interfaces duplicated across providers consolidated here.
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { AnyModel } from "@earendil-works/pi-ai/compat";

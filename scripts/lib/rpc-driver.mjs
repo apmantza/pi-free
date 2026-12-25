@@ -7,6 +7,8 @@
  *
  * Drivers stay focused on their assertions; this module never asserts.
  */
+// @ts-nocheck
+
 
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";

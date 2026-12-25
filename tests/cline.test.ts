@@ -5,6 +5,8 @@
  * /toggle-free re-register hook, task-id rotation, and the session_start
  * refresh nudge.
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";

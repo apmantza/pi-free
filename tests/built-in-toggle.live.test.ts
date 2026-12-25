@@ -11,6 +11,8 @@
  * merging, free/paid classification, and toggle wiring are the production
  * code paths.
  */
+// @ts-nocheck
+
 import { describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai/compat";

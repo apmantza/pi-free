@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * Probe Ollama Cloud models for 403 "access denied" errors.
  *

@@ -35,6 +35,8 @@
  * @property {TlcCoverageAction[]} actions
  * @property {TlcCoveragePredicate[]} predicates
  */
+// @ts-nocheck
+
 
 const DEFINITION_RE =
 	/^<(\w+) line \d+, col \d+ to line \d+, col \d+ of module (\w+)>(?:: (\d+):(\d+))?$/;

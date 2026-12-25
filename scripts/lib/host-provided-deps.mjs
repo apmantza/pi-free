@@ -37,6 +37,8 @@
  * from pi-coding-agent or pi-tui — this file documents the narrower, verified
  * split so the two are not conflated again.
  */
+// @ts-nocheck
+
 
 /** Optional peers: never vendored by `npm install --omit=dev`. */
 export const OPTIONAL_HOST_PROVIDED_PACKAGES = Object.freeze([

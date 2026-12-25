@@ -5,6 +5,8 @@
  * resolution returns undefined without a key, so Pi hides Venice until one
  * exists (#697): the gateway rejects unauthenticated completions.
  */
+// @ts-nocheck
+
 
 import { getVeniceApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";

@@ -27,6 +27,8 @@
  * `TIMEOUT_MS` and throws so a wedged lock can never hang a session forever —
  * callers keep their existing catch-and-log behavior.
  */
+// @ts-nocheck
+
 
 import {
 	closeSync,

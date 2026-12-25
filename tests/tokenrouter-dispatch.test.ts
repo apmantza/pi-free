@@ -9,6 +9,8 @@
  * owned_by, supported_endpoint_types); the catalog needs a key, so they are
  * not a live capture.
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai/compat";

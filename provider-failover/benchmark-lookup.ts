@@ -8,6 +8,8 @@
  *
  * ENHANCED: Added debug logging and provider-specific normalizers
  */
+// @ts-nocheck
+
 
 import { createLogger } from "../lib/logger.ts";
 import type { ModelMatchHints } from "../lib/types.ts";

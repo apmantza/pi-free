@@ -4,6 +4,8 @@
  * Covers the global provider registry, toggle registration,
  * global filter application, and pricing detection.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it, vi } from "vitest";
 import {

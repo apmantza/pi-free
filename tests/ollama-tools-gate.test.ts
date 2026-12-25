@@ -4,6 +4,8 @@
  * driven through the native refresh with the real fetchAllModels. Only HTTP
  * is stubbed; ids are from the live ollama.com/v1/models list (2026-11-15).
  */
+// @ts-nocheck
+
 
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

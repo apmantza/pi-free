@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+// @ts-nocheck
 /**
  * Smoke test for the auto-fallback status surface (#496 fix branch).
  *

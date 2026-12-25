@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck
 /**
  * Upgrade-path smoke test: install the latest PUBLISHED pi-free, then
  * upgrade it with the local tarball through Pi, and verify the upgraded

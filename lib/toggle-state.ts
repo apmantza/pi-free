@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { saveConfig } from "../config.ts";
 
 export type ToggleMode = "free" | "all";

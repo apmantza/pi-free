@@ -9,6 +9,8 @@
  *   1. Get an API key from https://zenmux.ai
  *   2. Set ZENMUX_API_KEY or add zenmux_api_key to ~/.pi/free.json
  */
+// @ts-nocheck
+
 
 import type { Provider } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

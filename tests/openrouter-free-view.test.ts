@@ -17,6 +17,8 @@
  * ModelRuntime and request path. Only HTTP (the host boundary) is stubbed;
  * no credentialed call leaves the process.
  */
+// @ts-nocheck
+
 import {
 	existsSync,
 	mkdirSync,

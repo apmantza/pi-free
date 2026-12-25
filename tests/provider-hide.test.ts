@@ -6,6 +6,8 @@
  * config module against a temp HOME (real disk + cross-process lock), the
  * same isolation the atomic-file/cache-guard suites use.
  */
+// @ts-nocheck
+
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

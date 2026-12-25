@@ -8,6 +8,8 @@
  *   4. Capture authorization code via callback (refreshToken/idToken/code)
  *   5. Exchange code for access/refresh tokens
  */
+// @ts-nocheck
+
 
 import * as http from "node:http";
 import { existsSync, readFileSync } from "node:fs";

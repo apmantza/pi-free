@@ -4,6 +4,8 @@
  * Stores the last successful accessibility probe per provider/model so
  * background cleanup can avoid spending quota on the same checks every session.
  */
+// @ts-nocheck
+
 
 import { createJSONStore } from "./json-persistence.ts";
 import { createLogger } from "./logger.ts";

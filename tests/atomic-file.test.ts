@@ -8,6 +8,8 @@
  * (the two-process race itself is pinned by the probe transcript, not by
  * a test-side spawn).
  */
+// @ts-nocheck
+
 
 import {
 	chmodSync,

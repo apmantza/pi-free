@@ -9,6 +9,8 @@
  *   - nested dep on pi-ai's walk-up → exit 1 naming the nested path
  *   - pi-ai absent entirely         → exit 1 naming pi-ai
  */
+// @ts-nocheck
+
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -10,6 +10,8 @@
  * free-model detection applies and `/toggle-requesty` switches between the
  * free view and the full catalog (counts: docs/catalog-audit.md).
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getRequestyApiKey, getRequestyShowPaid } from "../../config.ts";

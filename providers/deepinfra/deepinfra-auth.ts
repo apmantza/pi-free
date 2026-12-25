@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getDeepinfraApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

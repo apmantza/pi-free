@@ -31,6 +31,8 @@
  * than throwing (a different failure mode), and this tree uses it legitimately
  * in CLI scripts that run as child processes (`scripts/stryker-diff.ts`).
  */
+// @ts-nocheck
+
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";

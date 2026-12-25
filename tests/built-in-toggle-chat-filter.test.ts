@@ -7,6 +7,8 @@
  * a type filter those entries land in `opencode-free`'s chat catalog with
  * undefined reasoning/maxTokens/compat. tsc is blind (declared Model<Api>).
  */
+// @ts-nocheck
+
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

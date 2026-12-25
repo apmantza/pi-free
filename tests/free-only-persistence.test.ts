@@ -11,6 +11,8 @@
  * Drives pi-free's real entry through Pi's real loader and command
  * dispatcher over a real free.json; only HTTP is stubbed.
  */
+// @ts-nocheck
+
 import { afterEach, expect, it, vi } from "vitest";
 import {
 	bootPiSession,

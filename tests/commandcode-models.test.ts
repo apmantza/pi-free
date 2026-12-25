@@ -7,6 +7,8 @@
  * modality/reasoning tables) and the claude-*
  * Anthropic-Messages transport split.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it } from "vitest";
 

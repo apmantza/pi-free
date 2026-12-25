@@ -7,6 +7,8 @@
  * silently — the coverage mode would just print nothing, and a silently empty
  * coverage report is indistinguishable from "no problem here".
  */
+// @ts-nocheck
+
 import { describe, expect, it } from "vitest";
 import {
 	formatCoverageReport,

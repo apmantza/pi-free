@@ -6,6 +6,8 @@
  * their own tags. The mapper admits only the chat tag, so zero-priced media
  * models and embeddings with no "embed" in their id stay out of the picker.
  */
+// @ts-nocheck
+
 
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";

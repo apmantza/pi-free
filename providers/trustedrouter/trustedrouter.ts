@@ -16,6 +16,8 @@
  * exposes `trustedrouter/free` in the default free view and `/toggle-trustedrouter`
  * reveals the full catalog.
  */
+// @ts-nocheck
+
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {

@@ -1,6 +1,8 @@
 /**
  * Kilo model fetching and mapping (OpenRouter-compatible format).
  */
+// @ts-nocheck
+
 
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";

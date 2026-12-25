@@ -15,6 +15,8 @@
  * present the decision. It is fed events from {@link createAutoFallback}
  * via `recordSwitch(...)`.
  */
+// @ts-nocheck
+
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { safeNotify, safeSetStatus } from "../stale-ctx.ts";

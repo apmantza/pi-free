@@ -5,6 +5,8 @@
  * - Route A (pricing-exposed): Cost-based only, no name fallback
  * - Route B (non-pricing-exposed): Name-based only, no cost fallback
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";

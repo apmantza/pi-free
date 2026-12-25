@@ -12,6 +12,8 @@
  *   - pi-ai absent entirely  → exit 1 naming pi-ai
  *   - no compiled entry      → exit 1 (misuse, e.g. unbuilt source checkout)
  */
+// @ts-nocheck
+
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

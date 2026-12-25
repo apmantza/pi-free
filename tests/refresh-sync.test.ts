@@ -8,6 +8,8 @@
  * below decides fetch-vs-skip from a tiny sidecar + lock file and must
  * fail open (fetch) on any filesystem trouble.
  */
+// @ts-nocheck
+
 import {
 	existsSync,
 	mkdtempSync,

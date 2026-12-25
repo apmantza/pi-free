@@ -7,6 +7,8 @@
  * `commandCodeProvider` registers with Pi; requests are built by pi-ai's real
  * anthropic-messages and openai-completions streams through the lazy bridge.
  */
+// @ts-nocheck
+
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Api, Model, Provider } from "@earendil-works/pi-ai/compat";

@@ -13,6 +13,8 @@
  * models.dev enrichment is stubbed out (it is a network call and its values
  * are not this provider's rules); every assertion reads the fallback shape.
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";

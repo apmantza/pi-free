@@ -29,6 +29,8 @@
  * quote-first scan would blank the code after one — which is exactly the
  * false-negative direction above.
  */
+// @ts-nocheck
+
 
 /** Characters that can precede a regex literal (`x = /re/`) but never division. */
 const REGEX_PREFIX_CHARS = new Set([

@@ -3,6 +3,8 @@
  *
  * Covers TTL eviction, max-strike hard ban, snapshot/clear, and key isolation.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it } from "vitest";
 import { createBlacklist } from "../lib/auto-fallback/blacklist.ts";

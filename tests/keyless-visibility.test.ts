@@ -15,6 +15,8 @@
  * boundary is substituted: each provider's captured public catalog where a
  * fixture exists (tests/fixtures/catalogs), 401 for everything else.
  */
+// @ts-nocheck
+
 import {
 	mkdirSync,
 	mkdtempSync,

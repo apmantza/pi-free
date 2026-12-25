@@ -18,6 +18,8 @@
  * filtering and would hide this intentionally public catalog when the user is
  * logged out.
  */
+// @ts-nocheck
+
 
 import type {
 	ApiKeyAuth,

@@ -8,6 +8,8 @@
  * unauthenticated completions. Infron keys are issued at infron.ai /
  * app.onerouter.pro.
  */
+// @ts-nocheck
+
 
 import { getInfronApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";

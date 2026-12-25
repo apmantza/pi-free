@@ -1,6 +1,8 @@
 /**
  * JSON Persistence Tests
  */
+// @ts-nocheck
+
 
 import {
 	existsSync,

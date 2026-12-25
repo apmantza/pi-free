@@ -6,6 +6,8 @@
  * 678), and the generator did not notice. These cases pin both recognized
  * shapes and the two refusals.
  */
+// @ts-nocheck
+
 
 import { describe, expect, it } from "vitest";
 

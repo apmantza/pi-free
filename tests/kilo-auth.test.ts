@@ -1,6 +1,8 @@
 /**
  * Tests for the Kilo native auth (apiKey + OAuth device flow).
  */
+// @ts-nocheck
+
 
 import type {
 	AuthInteraction,

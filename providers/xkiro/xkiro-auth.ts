@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getXkiroApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

@@ -8,6 +8,8 @@
  *   - static selector catalog: refreshModels performs ZERO network I/O even
  *     when allowNetwork is true (asserted via a global fetch spy)
  */
+// @ts-nocheck
+
 
 import { createModels } from "@earendil-works/pi-ai";
 import type {

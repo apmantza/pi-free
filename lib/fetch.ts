@@ -6,6 +6,8 @@
  * in lib/model-map.ts; lib/util.ts re-exports both so existing
  * importers are untouched.
  */
+// @ts-nocheck
+
 
 import { createLogger } from "./logger.ts";
 

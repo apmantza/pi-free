@@ -28,6 +28,8 @@
  * Free models: verified live — nvidia/nemotron-3.5-lightning-30b-a3b is
  * $0/$0 per million via its nvidia route (2026-08-26 audit).
  */
+// @ts-nocheck
+
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";

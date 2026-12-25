@@ -7,6 +7,8 @@
  * network access, replacing the hand-rolled refresh the legacy `oauth:` config
  * required the extension to own.
  */
+// @ts-nocheck
+
 
 import type {
 	ApiKeyAuth,

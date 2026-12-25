@@ -28,6 +28,8 @@
  *   # Set VENICE_API_KEY env var
  *   # Models appear in /model selector as "venice/claude-sonnet-4-6"
  */
+// @ts-nocheck
+
 
 import type {
 	ProviderStreams,

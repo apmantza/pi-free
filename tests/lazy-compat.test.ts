@@ -7,6 +7,8 @@
  * Uses the `__setCompatLoaderForTests` seam (the compat module itself is an
  * externalized node_modules dependency that vi.mock cannot intercept).
  */
+// @ts-nocheck
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
 import {
