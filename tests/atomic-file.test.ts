@@ -10,16 +10,18 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withFileLock, writeFileAtomicSync } from "../lib/atomic-file.ts";
 
 const TEST_DIR = join(
@@ -145,4 +147,52 @@ describe("withFileLock", () => {
 			withFileLock(file, async () => "ok", { timeoutMs: 60 }),
 		).rejects.toThrow(/Timed out acquiring file lock/);
 	});
+
+	it("leaves no lock behind when the holder marker cannot be written", async () => {
+		// Recurrence this prevents (#754): on a full disk the mkdir succeeded
+		// and the marker write did not, and that ownerless lock then refused
+		// every save, 15 s each, even after space was freed.
+		const file = join(TEST_DIR, "store.json");
+		const stringify = vi.spyOn(JSON, "stringify").mockImplementationOnce(() => {
+			throw new Error("ENOSPC");
+		});
+		await expect(withFileLock(file, () => "ok")).rejects.toThrow("ENOSPC");
+		stringify.mockRestore();
+		expect(existsSync(`${file}.lock`)).toBe(false);
+	});
+
+	it("busts an old lock that names no holder, but waits on a new one", async () => {
+		// The locks #754 left behind have no marker, or an empty one.
+		const file = join(TEST_DIR, "store.json");
+		const lockDir = `${file}.lock`;
+		mkdirSync(lockDir);
+		writeFileSync(`${lockDir}/info.json`, "");
+		await expect(
+			withFileLock(file, () => "ok", { timeoutMs: 60 }),
+		).rejects.toThrow(/Timed out acquiring file lock/);
+		utimesSync(lockDir, 1_000, 1_000);
+		await expect(
+			withFileLock(file, () => "ok", { timeoutMs: 60 }),
+		).resolves.toBe("ok");
+	});
+
+	it.runIf(process.platform !== "win32" && process.getuid?.() !== 0)(
+		"times out on a stale lock it may not remove",
+		async () => {
+			// Drift this prevents: retrying at once after a failed removal spun
+			// forever without yielding, which froze the whole session.
+			const file = join(TEST_DIR, "store.json");
+			const lockDir = `${file}.lock`;
+			mkdirSync(lockDir);
+			writeFileSync(
+				`${lockDir}/info.json`,
+				JSON.stringify({ pid: 999999999, time: 0 }),
+			);
+			chmodSync(lockDir, 0o500);
+			await expect(
+				withFileLock(file, () => "ok", { timeoutMs: 60 }),
+			).rejects.toThrow(/Timed out acquiring file lock/);
+			chmodSync(lockDir, 0o700);
+		},
+	);
 });

@@ -22,10 +22,10 @@
  *
  * Stale locks (crashed holder) are busted when the lock info is older than
  * `STALE_MS` or names a dead pid; the window between `mkdirSync` and the
- * info write is synchronous (microseconds), and an info-less lock is waited
- * on rather than busted. Acquisition gives up after `TIMEOUT_MS` and throws
- * so a wedged lock can never hang a session forever — callers keep their
- * existing catch-and-log behavior.
+ * info write is synchronous (microseconds), so a lock without readable info is
+ * waited on until the directory itself is that old. Acquisition gives up after
+ * `TIMEOUT_MS` and throws so a wedged lock can never hang a session forever —
+ * callers keep their existing catch-and-log behavior.
  */
 
 import {
@@ -37,6 +37,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
@@ -110,15 +111,72 @@ function readLockInfo(lockDir: string): LockInfo | undefined {
 	}
 }
 
-function removeLockDir(lockDir: string): void {
+/** True once the directory is gone. */
+function removeLockDir(lockDir: string): boolean {
 	try {
 		rmSync(lockDir, { recursive: true, force: true });
+		return true;
 	} catch (err) {
 		_logger.debug("Could not remove lock directory", {
 			lockDir,
 			error: err instanceof Error ? err.message : String(err),
 		});
+		return false;
 	}
+}
+
+/** When a lock without readable info was taken; undefined once it is gone. */
+function lockDirTime(lockDir: string): number | undefined {
+	try {
+		return statSync(lockDir).mtimeMs;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Remove crashed-holder residue. False while the lock is, or may be, held. */
+function bustStaleLock(lockDir: string, staleMs: number): boolean {
+	const info = readLockInfo(lockDir);
+	const time = info?.time ?? lockDirTime(lockDir);
+	if (time === undefined) return false;
+	const holderDied = info !== undefined && !isPidAlive(info.pid);
+	if (!holderDied && Date.now() - time <= staleMs) return false;
+	if (!removeLockDir(lockDir)) return false;
+	// Anomalies log every occurrence — busts are rare by construction (holders
+	// only do sync work + rename).
+	_logger.warn("Busted a stale file lock", {
+		lockDir,
+		holderPid: info?.pid,
+		ageMs: Date.now() - time,
+	});
+	return true;
+}
+
+/** One attempt to take the lock, busting a stale one. False when it is held. */
+function tryAcquireDirLock(lockDir: string, staleMs: number): boolean {
+	for (;;) {
+		try {
+			mkdirSync(lockDir);
+			break;
+		} catch (err) {
+			if ((err as { code?: unknown } | null)?.code !== "EEXIST") throw err;
+			if (!bustStaleLock(lockDir, staleMs)) return false;
+		}
+	}
+	try {
+		// Holder marker. Written synchronously in the same tick as the mkdir,
+		// so the info-less window is microseconds.
+		writeFileSync(
+			`${lockDir}/${LOCK_INFO}`,
+			JSON.stringify({ pid: process.pid, time: Date.now() }),
+			"utf-8",
+		);
+	} catch (err) {
+		// A full disk can take the directory and refuse the marker (#754).
+		removeLockDir(lockDir);
+		throw err;
+	}
+	return true;
 }
 
 async function acquireDirLock(
@@ -129,54 +187,13 @@ async function acquireDirLock(
 	const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
 	ensureDir(dirname(lockDir));
 	const deadline = Date.now() + timeoutMs;
-	let waited = false;
 
-	for (;;) {
-		try {
-			mkdirSync(lockDir);
-			// Holder marker. Written synchronously in the same tick as the
-			// mkdir, so the info-less window is microseconds; waiters treat
-			// an info-less lock as held (never bust it).
-			writeFileSync(
-				`${lockDir}/${LOCK_INFO}`,
-				JSON.stringify({ pid: process.pid, time: Date.now() }),
-				"utf-8",
-			);
-			return;
-		} catch (err) {
-			if (
-				err === null ||
-				typeof err !== "object" ||
-				(err as { code?: unknown }).code !== "EEXIST"
-			) {
-				throw err;
-			}
-		}
-
-		const info = readLockInfo(lockDir);
-		if (
-			info !== undefined &&
-			(Date.now() - info.time > staleMs || !isPidAlive(info.pid))
-		) {
-			// Crashed-holder residue. Anomalies log every occurrence — busts
-			// are rare by construction (holders only do sync work + rename).
-			_logger.warn("Busting stale file lock", {
+	while (!tryAcquireDirLock(lockDir, staleMs)) {
+		if (!_waitLogged.has(lockDir)) {
+			_waitLogged.add(lockDir);
+			_logger.debug("Waiting on a file lock held by another process", {
 				lockDir,
-				holderPid: info.pid,
-				ageMs: Date.now() - info.time,
 			});
-			removeLockDir(lockDir);
-			continue;
-		}
-
-		if (!waited) {
-			waited = true;
-			if (!_waitLogged.has(lockDir)) {
-				_waitLogged.add(lockDir);
-				_logger.debug("Waiting on a file lock held by another process", {
-					lockDir,
-				});
-			}
 		}
 		if (Date.now() > deadline) {
 			throw new Error(
@@ -185,6 +202,22 @@ async function acquireDirLock(
 		}
 		await sleep(RETRY_MS);
 	}
+}
+
+/**
+ * Run `fn` under `filePath`'s lock if it is free right now, for module setup
+ * that cannot await. Returns false, without running `fn`, when it is held.
+ */
+export function tryWithFileLockSync(filePath: string, fn: () => void): boolean {
+	const lockDir = `${filePath}${LOCK_SUFFIX}`;
+	ensureDir(dirname(lockDir));
+	if (!tryAcquireDirLock(lockDir, STALE_MS)) return false;
+	try {
+		fn();
+	} finally {
+		removeLockDir(lockDir);
+	}
+	return true;
 }
 
 /**

@@ -16,7 +16,11 @@ import {
 	readFileSync,
 	statSync,
 } from "node:fs";
-import { withFileLock, writeFileAtomicSync } from "./lib/atomic-file.ts";
+import {
+	tryWithFileLockSync,
+	withFileLock,
+	writeFileAtomicSync,
+} from "./lib/atomic-file.ts";
 import { join } from "node:path";
 import {
 	PROVIDER_ANYAPI,
@@ -288,43 +292,68 @@ const CONFIG_PATH = join(PI_DATA_DIR, "free.json");
 let cachedConfig: PiFreeConfig | null = null;
 let cachedConfigMtime = -1;
 
+/** Why the config last failed to load, so each cause is logged once. */
+let loggedLoadFailure: string | undefined;
+
+/**
+ * Create free.json, or add the keys a new version brought, at startup.
+ *
+ * Module setup cannot await the lock, so when another process holds it the
+ * file is left to that process: loadConfigFile fills in the defaults anyway,
+ * and the next save or start adds the keys.
+ */
 function ensureConfigFile(): void {
 	try {
 		ensureDir(PI_DATA_DIR);
-		if (existsSync(CONFIG_PATH)) {
-			let existing: PiFreeConfig;
-			try {
-				existing = JSON.parse(
-					readFileSync(CONFIG_PATH, "utf8"),
-				) as PiFreeConfig;
-			} catch {
-				// File exists but is corrupt — back it up and write a fresh
-				// template so the extension can start. The original bytes are
-				// preserved in the timestamped backup for recovery.
-				backupCorruptConfigFile();
-				writeConfigFile(`${JSON.stringify(CONFIG_TEMPLATE, null, 2)}\n`);
-				_logger.warn(
-					"Config file was corrupt and has been reset from template; backup preserved",
-					{ path: CONFIG_PATH },
-				);
-				return;
-			}
-			// Always tighten permissions on startup, even if contents are
-			// unchanged — older installs may have a world-readable file.
-			restrictConfigFilePermissions();
-			// Merge with template to add any missing keys, preserving existing values
-			const merged = { ...CONFIG_TEMPLATE, ...existing };
-			if (JSON.stringify(merged) !== JSON.stringify(existing)) {
-				writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
-			}
-		} else {
-			writeConfigFile(`${JSON.stringify(CONFIG_TEMPLATE, null, 2)}\n`);
-		}
+		const raw = readRawConfigFile();
+		// Always tighten permissions on startup, even if contents are
+		// unchanged — older installs may have a world-readable file.
+		if (raw !== undefined) restrictConfigFilePermissions();
+		if (raw !== undefined && hasEveryTemplateKey(raw)) return;
+		tryWithFileLockSync(CONFIG_PATH, () => {
+			writeConfigFile(serializeConfig(readConfigForWrite()));
+		});
 	} catch (err) {
-		_logger.warn("Could not create config file", {
+		_logger.warn("Could not prepare config file; it was left as it is", {
 			path: CONFIG_PATH,
 			error: err instanceof Error ? err.message : String(err),
 		});
+	}
+}
+
+function serializeConfig(config: ConfigPatch): string {
+	return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+/** Parse free.json over the template defaults. Throws when it is corrupt. */
+function parseConfig(raw: string): PiFreeConfig {
+	return { ...CONFIG_TEMPLATE, ...JSON.parse(raw, safeJsonReviver) };
+}
+
+function hasEveryTemplateKey(raw: string): boolean {
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		return Object.keys(CONFIG_TEMPLATE).every((key) =>
+			Object.hasOwn(Object(parsed), key),
+		);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The config a write starts from; call it with the lock held. Only a missing
+ * file means "nothing to keep": a corrupt one is backed up first, and when it
+ * cannot be read or backed up this throws, so nothing is overwritten (#753).
+ */
+function readConfigForWrite(): PiFreeConfig {
+	const raw = readRawConfigFile();
+	if (raw === undefined) return { ...CONFIG_TEMPLATE };
+	try {
+		return parseConfig(raw);
+	} catch {
+		backupCorruptConfigFile();
+		return { ...CONFIG_TEMPLATE };
 	}
 }
 
@@ -346,22 +375,16 @@ function restrictConfigFilePermissions(): void {
 	}
 }
 
+/** Throws when the backup could not be made. */
 function backupCorruptConfigFile(): void {
-	try {
-		const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-		const backupPath = `${CONFIG_PATH}.bak-${timestamp}`;
-		copyFileSync(CONFIG_PATH, backupPath);
-		restrictConfigFilePermissionsForPath(backupPath);
-		_logger.warn(
-			"Config file is corrupt; a backup was created before the next write.",
-			{ path: CONFIG_PATH, backupPath },
-		);
-	} catch (err) {
-		_logger.warn("Could not back up corrupt config file", {
-			path: CONFIG_PATH,
-			error: err instanceof Error ? err.message : String(err),
-		});
-	}
+	const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+	const backupPath = `${CONFIG_PATH}.bak-${timestamp}`;
+	copyFileSync(CONFIG_PATH, backupPath);
+	restrictConfigFilePermissionsForPath(backupPath);
+	_logger.warn(
+		"Config file is corrupt; it was backed up and the defaults apply",
+		{ path: CONFIG_PATH, backupPath },
+	);
 }
 
 function restrictConfigFilePermissionsForPath(path: string): void {
@@ -375,6 +398,11 @@ function restrictConfigFilePermissionsForPath(path: string): void {
 	}
 }
 
+/**
+ * The current settings, with the template default for every key free.json does
+ * not set. A file that cannot be used yields the defaults, not an empty config:
+ * without `free_only`, that would show paid models.
+ */
 export function loadConfigFile(): PiFreeConfig {
 	// Return the memoized parse when the file hasn't changed on disk.
 	// Use a single stat result for both the hit check and the cached mtime to
@@ -383,57 +411,57 @@ export function loadConfigFile(): PiFreeConfig {
 	try {
 		mtime = statSync(CONFIG_PATH).mtimeMs;
 		if (cachedConfig !== null && mtime === cachedConfigMtime) {
-			// Return a frozen copy so callers cannot mutate the shared cache.
-			return Object.freeze(cachedConfig) as PiFreeConfig;
+			return cachedConfig;
 		}
 	} catch {
 		// stat failed (e.g. file removed) — fall through to read+parse below
-		cachedConfig = null;
 	}
 
+	cachedConfig = null;
 	try {
-		const parsed = JSON.parse(
-			readFileSync(CONFIG_PATH, "utf8"),
-			safeJsonReviver,
-		) as PiFreeConfig;
-		cachedConfig = parsed;
+		const raw = readFileSync(CONFIG_PATH, "utf8");
+		// Frozen so callers cannot mutate the shared cache. Corrupt content is
+		// cached as the defaults, so it is backed up once, not on every read.
+		cachedConfig = Object.freeze(parseOrBackUp(raw));
 		cachedConfigMtime = mtime ?? -1;
-		return Object.freeze(parsed) as PiFreeConfig;
+		loggedLoadFailure = undefined;
+		return cachedConfig;
 	} catch (err) {
-		cachedConfig = null;
-		cachedConfigMtime = -1;
-		if (err instanceof SyntaxError) {
+		const error = err instanceof Error ? err.message : String(err);
+		if (error !== loggedLoadFailure) {
+			loggedLoadFailure = error;
+			_logger.error("Could not read config file — using the defaults", {
+				path: CONFIG_PATH,
+				error,
+			});
+		}
+		return Object.freeze({ ...CONFIG_TEMPLATE });
+	}
+}
+
+function parseOrBackUp(raw: string): PiFreeConfig {
+	try {
+		return parseConfig(raw);
+	} catch {
+		try {
 			backupCorruptConfigFile();
-			_logger.warn(
-				"Config file is corrupt (invalid JSON) — returning empty config; a backup was created",
-				{
-					path: CONFIG_PATH,
-					error: err.message,
-				},
-			);
-		} else {
-			_logger.error("Could not read config file — returning empty config", {
+		} catch (err) {
+			_logger.warn("Could not back up corrupt config file", {
 				path: CONFIG_PATH,
 				error: err instanceof Error ? err.message : String(err),
 			});
 		}
-		return Object.freeze({}) as PiFreeConfig;
+		return { ...CONFIG_TEMPLATE };
 	}
 }
 
-/**
- * Read the raw config file content without merging with template.
- * Returns the file content as string, or undefined if unreadable.
- */
+/** The file's content, or undefined when there is no file; else throws. */
 function readRawConfigFile(): string | undefined {
 	try {
 		return readFileSync(CONFIG_PATH, "utf8");
 	} catch (err) {
-		_logger.warn("Could not read config file", {
-			path: CONFIG_PATH,
-			error: err instanceof Error ? err.message : String(err),
-		});
-		return undefined;
+		if ((err as { code?: unknown } | null)?.code === "ENOENT") return undefined;
+		throw err;
 	}
 }
 
@@ -1171,40 +1199,21 @@ export async function saveConfig(updates: ConfigPatch): Promise<void> {
  * is applied to a fresh template (the original bytes are preserved for
  * recovery).
  *
- * Rejects when nothing was saved, whether the lock was refused or the write
- * failed, so no caller can mistake a failure for success. Commands go through
- * `saveOrNotify` (lib/save-or-notify.ts).
+ * Rejects when nothing was saved, whether the lock was refused, the file could
+ * not be read or backed up, or the write failed, so no caller can mistake a
+ * failure for success. Commands go through `saveOrNotify`
+ * (lib/save-or-notify.ts).
  */
 export async function updateConfig(
 	updater: (current: PiFreeConfig) => ConfigPatch,
 ): Promise<void> {
 	return withFileLock(CONFIG_PATH, () => {
-		// Read the raw file content — never use loadConfigFile() here because
-		// if the file is unparsable, loadConfigFile() returns {} which would
-		// cause us to write a partial config and WIPE all existing keys.
-		const raw = readRawConfigFile();
-		let existing: PiFreeConfig = { ...CONFIG_TEMPLATE };
-		if (raw !== undefined) {
-			try {
-				existing = JSON.parse(raw, safeJsonReviver) as PiFreeConfig;
-			} catch (parseErr) {
-				// File exists but is corrupt. Back it up first, then continue with
-				// the template as the base so the requested update can proceed.
-				backupCorruptConfigFile();
-				_logger.warn(
-					"Config file was corrupt; a backup was created and the update will overwrite it",
-					{
-						path: CONFIG_PATH,
-						error:
-							parseErr instanceof Error ? parseErr.message : String(parseErr),
-					},
-				);
-			}
-		}
-
+		// Never loadConfigFile() here: it answers with the defaults for a file it
+		// cannot use, and writing those back would wipe every key.
+		const existing = readConfigForWrite();
 		const updated = updater(existing);
 		const merged = { ...existing, ...updated };
-		writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
+		writeConfigFile(serializeConfig(merged));
 		_logger.info("Config updated", {
 			path: CONFIG_PATH,
 			keys: Object.keys(updated),
