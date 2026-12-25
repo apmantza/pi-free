@@ -182,8 +182,9 @@ function telemetryKey(provider: string, model: string): string {
 // Debounce disk writes so a chatty session does not perform one synchronous
 // writeFileSync per turn_end. The in-memory cache stays fresh (load() returns
 // the latest state immediately), so /free-telemetry always shows current data;
-// only the disk flush is coalesced. clearTelemetry() calls flush() to make the
-// explicit user action durable right away.
+// only the disk flush is coalesced, and flushTelemetry() ends the wait when the
+// session does. clearTelemetry() calls flush() to make the explicit user action
+// durable right away.
 const TELEMETRY_WRITE_DEBOUNCE_MS = 1500;
 const _store = createJSONStore<TelemetryStore>(
 	TELEMETRY_FILE,
@@ -264,9 +265,10 @@ async function addEntry(entry: TelemetryEntry): Promise<void> {
 	await _store.update((store) => {
 		const modelKey = telemetryKey(entry.provider, entry.model);
 
-		const existing: TelemetryEntry[] =
-			store.models[modelKey]?.recentCalls ?? [];
-		existing.push(entry);
+		const existing: TelemetryEntry[] = [
+			...(store.models[modelKey]?.recentCalls ?? []),
+			entry,
+		];
 
 		// Keep only last MAX_RECENT_CALLS * 2 in raw storage (we derive stats from these)
 		const pruned = existing.slice(-MAX_RECENT_CALLS * 2);
@@ -517,6 +519,11 @@ export async function recordModelCall(
 		paired,
 		cost,
 	});
+}
+
+/** Write the calls still waiting for the debounce, before the process exits. */
+export async function flushTelemetry(): Promise<void> {
+	await _store.flush();
 }
 
 /**

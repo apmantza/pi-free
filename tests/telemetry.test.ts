@@ -10,6 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+	bootPiSession,
+	disposePiSession,
+	piDir,
+} from "./helpers/pi-session.ts";
 import type { PiAiResolutionSnapshot } from "../lib/pi-ai-loader.ts";
 
 const tempDir = mkdtempSync(join(tmpdir(), "pi-free-telemetry-test-"));
@@ -101,6 +106,28 @@ describe("telemetry", () => {
 		// (#729) — assert the entries survived, not the measured-call count.
 		expect(t?.recentCalls.length).toBe(3);
 		expect(t?.unpairedCalls).toBe(3);
+	});
+
+	it("saves the last call when the session ends", async () => {
+		// Recurrence this prevents: writes wait 1.5 s and nothing flushed them
+		// at exit, so a one-shot `pi -p` never recorded its call.
+		vi.stubGlobal("fetch", async () => new Response("", { status: 401 }));
+		const { session } = await bootPiSession({ config: {} });
+		try {
+			const { recordModelCall } = await import("../lib/telemetry.ts");
+			const usage = { input: 1, output: 2, totalTokens: 3 };
+			await recordModelCall(undefined, "p", "m", usage, 0, { success: true });
+			await session.extensionRunner.emit({
+				type: "session_shutdown",
+				reason: "quit",
+			});
+			const saved = JSON.parse(
+				readFileSync(join(piDir(), "free-telemetry.json"), "utf-8"),
+			);
+			expect(saved.models["p/m"]?.recentCalls).toHaveLength(1);
+		} finally {
+			await disposePiSession();
+		}
 	});
 
 	it("pairs start and record via call id with correct latency", async () => {

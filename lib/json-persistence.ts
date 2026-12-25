@@ -42,10 +42,15 @@ function safeJsonReviver(
 export interface JSONStore<T> {
 	load(): T;
 	save(data: T): void;
+	/**
+	 * Read-modify-write. A debounced store applies `updater` twice, to memory
+	 * and later to the file's then current content, so it must not mutate its
+	 * argument or depend on having run before.
+	 */
 	update(updater: (data: T) => T): Promise<T>;
 	/**
-	 * Force any pending debounced disk write to complete. No-op when the
-	 * store was created with the default (synchronous) write mode.
+	 * Write the pending debounced updates now. No-op when there are none, as
+	 * always with the default (synchronous) write mode.
 	 */
 	flush(): Promise<void>;
 }
@@ -55,7 +60,8 @@ export interface JSONStoreOptions {
 	 * Debounce disk writes by this many milliseconds, coalescing rapid
 	 * successive updates into a single write. The in-memory cache is always
 	 * updated immediately so `load()` returns fresh data right away; only the
-	 * disk flush is deferred. `0` (default) writes synchronously on every
+	 * disk flush is deferred, and it adds the updates to whatever other
+	 * processes wrote meanwhile. `0` (default) writes synchronously on every
 	 * save, preserving the historical behavior. A positive value schedules a
 	 * single coalesced write after the burst settles — ideal for hot paths
 	 * like telemetry that would otherwise do one sync `writeFileSync` per turn.
@@ -107,29 +113,42 @@ export function createJSONStore<T extends object>(
 		return cached;
 	}
 
-	function writeDisk(data: T): void {
+	/** Updates applied in memory but not yet to the file, oldest first. */
+	const pending: ((data: T) => T)[] = [];
+
+	/** False, and logged, when the write failed. */
+	function writeDisk(data: T): boolean {
 		try {
 			writeFileAtomicSync(filepath, `${JSON.stringify(data, null, 2)}\n`);
+			return true;
 		} catch (err) {
 			_logger.warn("Failed to save JSON store", { filepath, error: err });
+			return false;
 		}
 	}
 
-	function save(data: T): void {
-		// The in-memory cache is always updated immediately so load() returns
-		// fresh data right away. Only the disk flush is deferred when debouncing.
-		cached = data;
-		if (debounceMs <= 0) {
-			writeDisk(data);
-			return;
-		}
-		// Coalesce rapid successive updates: reset the pending timer so only
-		// the final state is written once the burst settles.
+	/** Apply `updater` in memory now and to the file at the next flush. */
+	function defer(updater: (data: T) => T): T {
+		cached = updater(load());
+		pending.push(updater);
+		// Coalesce rapid successive updates: reset the timer so the file is
+		// written once, after the burst settles.
 		if (flushTimer !== undefined) clearTimeout(flushTimer);
 		flushTimer = setTimeout(() => {
-			flushTimer = undefined;
-			if (cached !== null) writeDisk(cached);
+			flush().catch((err) => {
+				_logger.warn("Failed to flush JSON store", { filepath, error: err });
+			});
 		}, debounceMs);
+		return cached;
+	}
+
+	function save(data: T): void {
+		if (debounceMs > 0) {
+			defer(() => data);
+			return;
+		}
+		cached = data;
+		writeDisk(data);
 	}
 
 	async function flush(): Promise<void> {
@@ -137,23 +156,29 @@ export function createJSONStore<T extends object>(
 			clearTimeout(flushTimer);
 			flushTimer = undefined;
 		}
-		if (cached !== null) writeDisk(cached);
+		if (pending.length === 0) return;
+		// Replay the updates on what the file holds now. Writing the in-memory
+		// copy instead would undo every write another process made since this
+		// one last read the file.
+		await withFileLock(filepath, () => {
+			const merged = pending.reduce(
+				(data, updater) => updater(data),
+				readFresh(filepath, defaultValue),
+			);
+			// After a failed write the updates wait for the next flush.
+			if (!writeDisk(merged)) return;
+			pending.length = 0;
+			cached = merged;
+		});
 	}
 
 	async function update(updater: (data: T) => T): Promise<T> {
+		if (debounceMs > 0) return defer(updater);
 		// Fresh disk read inside the cross-process lock: building on the
 		// memoized `load()` here replays a possibly stale base and loses
 		// another process's updates even with the lock held (#611).
-		// Exception: while a debounced flush is still pending, the memo
-		// holds not-yet-flushed in-process updates that the disk does not
-		// have — basing on disk would lose those instead. The pending
-		// flush always wins over a concurrent external write (documented
-		// debounce-window limitation); once quiescent, reads go to disk.
 		return withFileLock(filepath, () => {
-			const dirty = flushTimer !== undefined;
-			const data =
-				dirty && cached !== null ? cached : readFresh(filepath, defaultValue);
-			const updated = updater(data);
+			const updated = updater(readFresh(filepath, defaultValue));
 			save(updated);
 			return updated;
 		});

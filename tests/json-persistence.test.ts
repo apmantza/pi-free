@@ -6,7 +6,9 @@ import {
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	readFileSync,
 	rmdirSync,
+	rmSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -91,6 +93,56 @@ describe("JSON Persistence", () => {
 			writeFileSync(testFile, JSON.stringify({ n: 100 }));
 			await store.update((data) => ({ n: data.n + 1 }));
 			expect(store.load().n).toBe(101);
+		});
+
+		describe("debounced", () => {
+			// A store has no memory in common with another one, so two of
+			// them on one file behave as two Pi processes do.
+			type Counts = Record<string, number>;
+			const open = () =>
+				createJSONStore<Counts>(testFile, {}, { debounceMs: 60_000 });
+			const add = (key: string) => (data: Counts) => ({
+				...data,
+				[key]: (data[key] ?? 0) + 1,
+			});
+			const onDisk = () => JSON.parse(readFileSync(testFile, "utf-8"));
+
+			it("a flush adds to what another process saved meanwhile", async () => {
+				// Recurrence this prevents: the flush wrote this process's whole
+				// in-memory copy, so the last Pi window to write erased every
+				// telemetry record of the others.
+				const [a, b] = [open(), open()];
+				await a.update(add("shared"));
+				await b.update(add("shared"));
+				await b.update(add("onlyB"));
+				await a.flush();
+				await b.flush();
+				await a.update(add("onlyA"));
+				await a.flush();
+				expect(onDisk()).toEqual({ shared: 2, onlyB: 1, onlyA: 1 });
+				expect(a.load()).toEqual(onDisk());
+			});
+
+			it("answers at once, and applies each update to disk once", async () => {
+				const store = open();
+				await store.update(add("n"));
+				expect(store.load()).toEqual({ n: 1 });
+				expect(existsSync(testFile)).toBe(false);
+				await Promise.all([store.flush(), store.flush()]);
+				await store.flush();
+				expect(onDisk()).toEqual({ n: 1 });
+			});
+
+			it("keeps the updates of a failed write for the next flush", async () => {
+				const store = open();
+				await store.update(add("n"));
+				mkdirSync(testFile, { recursive: true });
+				await store.flush();
+				expect(store.load()).toEqual({ n: 1 });
+				rmSync(testFile, { recursive: true });
+				await store.flush();
+				expect(onDisk()).toEqual({ n: 1 });
+			});
 		});
 
 		it("save leaves no tmp files behind", () => {
