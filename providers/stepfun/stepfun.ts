@@ -21,8 +21,7 @@ export default function stepfunProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_STEPFUN,
 		name: "StepFun",
 		baseUrl: BASE_URL_STEPFUN,
-		fetchModels: (apiKey, signal, keySource) =>
-			fetchStepfunModels(apiKey, signal, keySource),
+		fetchModels: (apiKey, signal) => fetchStepfunModels(apiKey, signal),
 	});
 	return Promise.resolve();
 }

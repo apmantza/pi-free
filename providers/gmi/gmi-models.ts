@@ -72,7 +72,6 @@ function distrustUnflaggedZero(models: readonly GmiModel[]): GmiModel[] {
 export async function fetchGmiModels(
 	apiKey: string,
 	signal?: AbortSignal,
-	keySource?: string,
 ): Promise<ProviderModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_GMI,
@@ -84,7 +83,6 @@ export async function fetchGmiModels(
 		},
 		undefined,
 		signal,
-		keySource,
 	);
 
 	return oneModelPerId(distrustUnflaggedZero(models));

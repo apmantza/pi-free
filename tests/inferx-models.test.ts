@@ -85,12 +85,6 @@ describe("InferX model mapping", () => {
 
 		expect(models.map((model) => model.id)).toEqual(["Qwen3-Coder-Next-FP8"]);
 	});
-
-	it("returns an empty catalog when the endpoint fails", async () => {
-		stubModels([], 500);
-
-		await expect(fetchInferxModels("ix-test")).resolves.toEqual([]);
-	});
 });
 
 describe("InferX endpoint predicates", () => {

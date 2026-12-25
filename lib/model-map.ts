@@ -14,7 +14,6 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "./provider-compat.ts";
-import { recordNetworkFetch } from "./startup-timing.ts";
 import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { ChatModelConfig, ProviderModelConfig } from "./types.ts";
 
@@ -421,7 +420,6 @@ export async function fetchOpenAICompatibleModels(
 	defaults: OpenAIModelDefaults = {},
 	callbacks: OpenAIModelCallbacks = {},
 	signal?: AbortSignal,
-	keySource?: string,
 ): Promise<ChatModelConfig[]> {
 	const logger = createLogger(providerId);
 	const detectReasoning = callbacks.detectReasoning ?? isLikelyReasoningModel;
@@ -429,33 +427,19 @@ export async function fetchOpenAICompatibleModels(
 
 	logger.info(`[${providerId}] Fetching models...`);
 
-	try {
-		const models = await fetchCatalogRows<OpenAIModelEntry>({
-			providerId,
-			url: `${baseUrl}/models`,
-			apiKey,
-			signal,
-			timeoutMs: 30_000,
-		});
+	const models = await fetchCatalogRows<OpenAIModelEntry>({
+		providerId,
+		url: `${baseUrl}/models`,
+		apiKey,
+		signal,
+		timeoutMs: 30_000,
+	});
 
-		logger.info(`[${providerId}] Fetched ${models.length} models`);
+	logger.info(`[${providerId}] Fetched ${models.length} models`);
 
-		const mapped = models
-			.filter((m) => m.id)
-			.map((m) => mapOpenAIEntry(m, defaults, detectReasoning, getCompat));
+	const mapped = models
+		.filter((m) => m.id)
+		.map((m) => mapOpenAIEntry(m, defaults, detectReasoning, getCompat));
 
-		return await safeEnrichModelsWithModelsDev(mapped, { providerId });
-	} catch (error) {
-		// Abort is normal when Pi supersedes a refresh or the session closes.
-		// It should not become a noisy provider failure in the console.
-		if (signal?.aborted) {
-			return [];
-		}
-		recordNetworkFetch(providerId, undefined, false);
-		logger.error(`[${providerId}] Failed to fetch models:`, {
-			error: error instanceof Error ? error.message : String(error),
-			...(keySource ? { keySource } : {}),
-		});
-		return [];
-	}
+	return await safeEnrichModelsWithModelsDev(mapped, { providerId });
 }

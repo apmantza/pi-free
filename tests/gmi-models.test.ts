@@ -120,14 +120,4 @@ describe("GMI promotional free SKUs", () => {
 		).toBe(false);
 		expect(free.map((m) => m.id)).toEqual([]);
 	});
-
-	it("returns an empty catalog when the API fails", async () => {
-		catalog = undefined;
-		const { fetchGmiModels } = await import("../providers/gmi/gmi-models.ts");
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => new Response("{}", { status: 500 })),
-		);
-		expect(await fetchGmiModels("sk-test")).toEqual([]);
-	});
 });

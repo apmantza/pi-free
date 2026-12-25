@@ -104,8 +104,7 @@ async function upstreamErrorReason(
 	return redact(text).slice(0, 160);
 }
 
-/** Fetch a catalog and return its rows: `{ data: [...] }` or a bare list. */
-export async function fetchCatalogRows<Row>(options: {
+interface CatalogRequest {
 	providerId: string;
 	url: string;
 	/** Public catalogs accept no key; an empty `Bearer ` can be rejected. */
@@ -113,7 +112,19 @@ export async function fetchCatalogRows<Row>(options: {
 	headers?: Record<string, string>;
 	signal?: AbortSignal | undefined;
 	timeoutMs?: number;
-}): Promise<Row[]> {
+}
+
+/** Fetch a catalog and return its rows: `{ data: [...] }` or a bare list. */
+export async function fetchCatalogRows<Row>(
+	options: CatalogRequest,
+): Promise<Row[]> {
+	return (await fetchCatalogPage<Row>(options)).rows;
+}
+
+/** One page of a catalog: its rows, and the fields a paged one adds. */
+export async function fetchCatalogPage<Row, Paging = unknown>(
+	options: CatalogRequest,
+): Promise<{ rows: Row[]; paging: Partial<Paging> }> {
 	const { providerId, url, apiKey, signal } = options;
 	const response = await fetchWithRetry(
 		url,
@@ -136,10 +147,13 @@ export async function fetchCatalogRows<Row>(options: {
 			`${providerId} API error: ${response.status}${reason ? ` ${reason}` : ""}`,
 		);
 	}
-	const body = (await response.json()) as Row[] | { data?: Row[] } | null;
+	const body = (await response.json()) as
+		| Row[]
+		| ({ data?: Row[] } & Partial<Paging>)
+		| null;
 	const rows = Array.isArray(body) ? body : body?.data;
 	if (!Array.isArray(rows)) {
 		throw new Error(`${providerId} API error: no model list in the response`);
 	}
-	return rows;
+	return { rows, paging: body as Partial<Paging> };
 }

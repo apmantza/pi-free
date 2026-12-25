@@ -15,7 +15,6 @@ import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
 export async function fetchStepfunModels(
 	apiKey: string,
 	signal?: AbortSignal,
-	keySource?: string,
 ): Promise<ProviderModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_STEPFUN,
@@ -27,7 +26,6 @@ export async function fetchStepfunModels(
 		},
 		undefined,
 		signal,
-		keySource,
 	);
 	return models;
 }
