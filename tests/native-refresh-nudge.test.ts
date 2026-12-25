@@ -9,6 +9,7 @@
  * Pi's refresh orchestration itself is covered by the RPC session check.
  */
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -311,6 +312,27 @@ describe("nudge completion check (TLC RefreshB)", () => {
 		expect(mockRefresh).toHaveBeenCalledTimes(1);
 	});
 
+	it("retries when Pi cannot say whether a silent provider has auth", async () => {
+		// Guard (#749): only a clean "does not resolve" ends the wait. A throw
+		// (e.g. a runtime disposed under us) must not record an outcome.
+		const pi = mockPi();
+		registerNativeProviderRefresh(pi as never, "nudge-auth-throws");
+		mockRefresh.mockResolvedValue({ aborted: false, errors: new Map() });
+		const ctx = {
+			modelRegistry: {
+				...mockCtx().modelRegistry,
+				getProviderAuthStatus: () => ({ configured: false }),
+				getProviderAuth: async () => {
+					throw new Error("auth store unreadable");
+				},
+			},
+		};
+
+		await fireSessionStart(pi, ctx);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(mockRefresh).toHaveBeenCalledTimes(2);
+	});
+
 	it("drops an obsolete retry when a newer session started", async () => {
 		// Recurrence this prevents: a reload creates a new runner while the
 		// old retry timer is still in flight (same process, ctx still
@@ -327,6 +349,43 @@ describe("nudge completion check (TLC RefreshB)", () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		// Only epoch 2's retry fires; epoch 1's is obsolete.
 		expect(mockRefresh).toHaveBeenCalledTimes(3);
+	});
+
+	it("records nothing for a round superseded during its auth check", async () => {
+		// Drift this prevents: testing the epoch before awaiting the auth
+		// check (#749) lets an obsolete round record an hour of quiet while
+		// the newer session's round is still in flight.
+		const pi = mockPi();
+		registerNativeProviderRefresh(pi as never, "fetched");
+		registerNativeProviderRefresh(pi as never, "silent");
+		let answerAuth = (_auth: undefined) => {};
+		const getProviderAuth = vi.fn(
+			() =>
+				new Promise<undefined>((resolve) => {
+					answerAuth = resolve;
+				}),
+		);
+		const ctx = {
+			modelRegistry: {
+				...mockCtx().modelRegistry,
+				getProviderAuthStatus: () => ({ configured: false }),
+				getProviderAuth,
+			},
+		};
+		mockRefresh.mockImplementationOnce(async () => {
+			recordNativeRefreshOk("fetched", 1);
+			return { aborted: false, errors: new Map() };
+		});
+		mockRefresh.mockReturnValueOnce(new Promise(() => {}));
+
+		await fireSessionStart(pi, ctx);
+		expect(getProviderAuth).toHaveBeenCalledTimes(1);
+		await fireSessionStart(pi, ctx);
+		expect(mockRefresh).toHaveBeenCalledTimes(2);
+		answerAuth(undefined);
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(existsSync(join(home, ".pi", "free-refresh-sync.json"))).toBe(false);
 	});
 });
 
