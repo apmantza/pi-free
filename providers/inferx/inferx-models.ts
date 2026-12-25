@@ -29,7 +29,6 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import { BASE_URL_INFERX, PROVIDER_INFERX } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { isLikelyReasoningModel } from "../../lib/provider-compat.ts";
@@ -104,5 +103,5 @@ export async function fetchInferxModels(
 	if (models.length > 0 && chatModels.length === 0) {
 		_logger.warn("[inferx] Catalog returned no usable chat models");
 	}
-	return applyHidden(chatModels, PROVIDER_INFERX);
+	return chatModels;
 }

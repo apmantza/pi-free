@@ -21,7 +21,6 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_AMD_TOKENLAB,
 	PROVIDER_AMD_TOKENLAB,
@@ -60,13 +59,10 @@ export async function fetchAmdTokenlabModels(
 	if (models.length === 0) {
 		_logger.warn("[amd-tokenlab] Catalog returned no usable chat models");
 	}
-	return applyHidden(
-		models.filter(isChatModelConfig).map((model) => ({
-			...model,
-			...(model.compat && { compat: withoutThinkingFormat(model.compat) }),
-			_freeKnown: true,
-			_isFree: true,
-		})),
-		PROVIDER_AMD_TOKENLAB,
-	);
+	return models.filter(isChatModelConfig).map((model) => ({
+		...model,
+		...(model.compat && { compat: withoutThinkingFormat(model.compat) }),
+		_freeKnown: true,
+		_isFree: true,
+	}));
 }

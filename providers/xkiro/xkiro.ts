@@ -27,7 +27,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { applyHidden, getXkiroApiKey, getXkiroShowPaid } from "../../config.ts";
+import { getXkiroApiKey, getXkiroShowPaid } from "../../config.ts";
 import {
 	BASE_URL_XKIRO,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -223,13 +223,10 @@ async function fetchXkiroModels(
 	_logger.info(`[xkiro] Fetched ${models.length} text models`);
 
 	const enriched = await safeEnrichModelsWithModelsDev(models);
-	return applyHidden(
-		enriched.map((model) => ({
-			...model,
-			_xkiroMetadataVersion: XKIRO_METADATA_VERSION,
-		})),
-		PROVIDER_XKIRO,
-	) as XkiroProviderModel[];
+	return enriched.map((model) => ({
+		...model,
+		_xkiroMetadataVersion: XKIRO_METADATA_VERSION,
+	})) as XkiroProviderModel[];
 }
 
 export const xkiroProviderOptions: NativeOpenAIProviderOptions = {

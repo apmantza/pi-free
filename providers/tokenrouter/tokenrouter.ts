@@ -53,11 +53,7 @@ import type {
 	AssistantMessage,
 	ThinkingContent,
 } from "@earendil-works/pi-ai/compat";
-import {
-	getTokenrouterApiKey,
-	getTokenrouterShowPaid,
-	applyHidden,
-} from "../../config.ts";
+import { getTokenrouterApiKey, getTokenrouterShowPaid } from "../../config.ts";
 import {
 	BASE_URL_TOKENROUTER,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -430,10 +426,7 @@ async function fetchTokenRouterModels(
 			models.map(mapTokenRouterModel),
 			{ providerId: PROVIDER_TOKENROUTER },
 		);
-		return applyHidden(
-			stripEnrichedTokenRouterCompat(enriched),
-			PROVIDER_TOKENROUTER,
-		);
+		return stripEnrichedTokenRouterCompat(enriched);
 	} catch (error) {
 		// Pi may abort a superseded refresh; cancellation is not a provider error.
 		if (signal?.aborted) {

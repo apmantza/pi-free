@@ -1,7 +1,6 @@
 /** FastRouter's public OpenRouter-compatible model catalog. */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import { BASE_URL_FASTROUTER, PROVIDER_FASTROUTER } from "../../constants.ts";
 import type { OpenRouterCatalogRow } from "../../lib/model-map.ts";
 import { fetchOpenRouterCompatibleModels } from "../model-fetcher.ts";
@@ -59,5 +58,5 @@ export async function fetchFastrouterModels(
 		signal,
 		adaptRow: adaptFastrouterRow,
 	});
-	return applyHidden(models, PROVIDER_FASTROUTER);
+	return models;
 }

@@ -24,12 +24,7 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import { applyHidden } from "../../config.ts";
-import {
-	BASE_URL_INFRON,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_INFRON,
-} from "../../constants.ts";
+import { BASE_URL_INFRON, DEFAULT_FETCH_TIMEOUT_MS } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { isLikelyReasoningModel } from "../../lib/provider-compat.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
@@ -216,5 +211,5 @@ export async function fetchInfronModels(
 	if (models.length === 0) {
 		_logger.warn("Infron catalog returned no usable chat models");
 	}
-	return applyHidden(models, PROVIDER_INFRON);
+	return models;
 }

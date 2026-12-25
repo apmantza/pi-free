@@ -73,6 +73,7 @@ vi.mock("../lib/session-start-metrics.ts", () => ({
 }));
 
 vi.mock("../config.ts", () => ({
+	applyHidden: (models: unknown[]) => models,
 	getOpencodeApiKey: () => mockGetOpencodeApiKey(),
 	getOpencodeFreeShowPaid: () => mockGetOpencodeFreeShowPaid(),
 	setModelViewOverride: (...args: unknown[]) =>

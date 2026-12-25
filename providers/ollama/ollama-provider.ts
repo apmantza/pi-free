@@ -9,7 +9,7 @@ import type {
 	ExtensionCommandContext,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getOllamaApiKey } from "../../config.ts";
+import { applyHidden, getOllamaApiKey } from "../../config.ts";
 import { BASE_URL_OLLAMA, PROVIDER_OLLAMA } from "../../constants.ts";
 import {
 	filterNativeModels,
@@ -189,7 +189,7 @@ export function registerOllamaProvider(
 		ingest(models);
 		registerNativeProvider(pi, provider);
 	};
-	const currentModels = () => stored.all;
+	const currentModels = () => applyHidden(stored.all, PROVIDER_OLLAMA);
 
 	registerWithGlobalToggle(
 		PROVIDER_OLLAMA,

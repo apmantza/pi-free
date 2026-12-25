@@ -4,15 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
 	getApiKey: vi.fn((): string | undefined => undefined),
 	fetchModels: vi.fn(async (_args: unknown) => [{ id: "step-3.7-flash" }]),
-	applyHidden: vi.fn((models: unknown[]) => models),
 	registerNativeOpenAIProvider: vi.fn(),
 }));
 
 vi.mock("../config.ts", () => ({
 	getStepfunApiKey: () => mocks.getApiKey(),
 	getStepfunShowPaid: () => false,
-	applyHidden: (models: unknown[], _providerId?: string) =>
-		mocks.applyHidden(models),
 }));
 vi.mock("../lib/util.ts", () => ({
 	fetchOpenAICompatibleModels: (...args: unknown[]) => mocks.fetchModels(args),
@@ -93,9 +90,9 @@ describe("StepFun native provider", () => {
 		);
 	});
 
-	it("fetches and hides models using Pi's native refresh inputs", async () => {
+	it("fetches models using Pi's native refresh inputs", async () => {
 		const signal = new AbortController().signal;
-		const models = await fetchStepfunModels("test-key", signal);
+		await fetchStepfunModels("test-key", signal);
 
 		expect(mocks.fetchModels).toHaveBeenCalledWith([
 			"stepfun",
@@ -106,6 +103,5 @@ describe("StepFun native provider", () => {
 			signal,
 			undefined, // keySource (#708): absent outside the native refresh closure
 		]);
-		expect(mocks.applyHidden).toHaveBeenCalledWith(models);
 	});
 });

@@ -22,6 +22,7 @@ async function settleDetachedCapture(): Promise<void> {
 }
 
 vi.mock("../config.ts", () => ({
+	applyHidden: (models: unknown[]) => models,
 	getOpencodeApiKey: () => mockGetOpencodeApiKey(),
 	getOpencodeShowPaid: () => mockGetOpencodeShowPaid(),
 	getOpencodeFreeShowPaid: () => mockGetOpencodeFreeShowPaid(),

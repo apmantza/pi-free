@@ -16,7 +16,6 @@
 
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import { BASE_URL_LLM7, PROVIDER_LLM7 } from "../../constants.ts";
 import { isFreeModel } from "../../lib/registry.ts";
 import { withGatewayCompat } from "../../lib/native-provider.ts";
@@ -79,15 +78,13 @@ const LLM7_MODELS: ProviderModelConfig[] = [
  * free detection (Route A: "pro" exposes non-zero pricing, so free = zero-cost
  * input AND output → the "default" and "fast" selectors).
  *
- * Purely local: no fetch, no credential, never throws. `applyHidden` lets users
- * hide selectors via `hidden_models` (e.g. "llm7/pro"), consistent with every
- * other pi-free provider.
+ * Purely local: no fetch, no credential, never throws.
  */
 export function fetchLlm7Catalog(): {
 	all: ProviderModelConfig[];
 	free: ProviderModelConfig[];
 } {
-	const all = applyHidden(LLM7_MODELS, PROVIDER_LLM7);
+	const all = LLM7_MODELS;
 	const free = all.filter((m) =>
 		isFreeModel({ ...m, provider: PROVIDER_LLM7 }, all),
 	);

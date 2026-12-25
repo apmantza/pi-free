@@ -27,7 +27,6 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_TRUSTEDROUTER,
 	PROVIDER_TRUSTEDROUTER,
@@ -147,5 +146,5 @@ export async function fetchTrustedrouterModels(
 		};
 	});
 
-	return applyHidden(shaped, PROVIDER_TRUSTEDROUTER);
+	return shaped;
 }

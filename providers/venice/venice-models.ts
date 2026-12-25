@@ -22,7 +22,6 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_VENICE,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -226,5 +225,5 @@ export async function fetchVeniceModels(
 	if (models.length === 0) {
 		_logger.warn("Venice catalog returned no usable chat models");
 	}
-	return applyHidden(models, PROVIDER_VENICE);
+	return models;
 }

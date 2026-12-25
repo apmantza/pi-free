@@ -31,12 +31,7 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import { applyHidden } from "../../config.ts";
-import {
-	BASE_URL_MERGE,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_MERGE,
-} from "../../constants.ts";
+import { BASE_URL_MERGE, DEFAULT_FETCH_TIMEOUT_MS } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
@@ -297,5 +292,5 @@ export async function fetchMergeModels(
 	} else {
 		_logger.info(`Merge catalog mapped ${models.length} chat models`);
 	}
-	return applyHidden(models, PROVIDER_MERGE);
+	return models;
 }

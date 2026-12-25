@@ -26,7 +26,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getBaiApiKey, getBaiShowPaid, applyHidden } from "../../config.ts";
+import { getBaiApiKey, getBaiShowPaid } from "../../config.ts";
 import {
 	BASE_URL_BAI,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -160,7 +160,7 @@ async function fetchBaiModels(
 			models.map(mapBaiModel),
 			{ providerId: PROVIDER_BAI },
 		);
-		return applyHidden(enriched, PROVIDER_BAI);
+		return enriched;
 	} catch (error) {
 		// Pi may abort a superseded refresh; cancellation is not a provider error.
 		if (signal?.aborted) return [];

@@ -5,7 +5,6 @@
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { isChatModelConfig } from "../../lib/types.ts";
-import { applyHidden } from "../../config.ts";
 import { PROVIDER_KILO } from "../../constants.ts";
 import { isFreeModel } from "../../lib/registry.ts";
 import { withGatewayCompat } from "../../lib/native-provider.ts";
@@ -85,7 +84,7 @@ async function fetchKiloModels(options?: {
 
 	// Router rows ("-1" prices) arrive pricing-unknown from the shared mapper;
 	// free/paid comes from Kilo's `isFree` flag.
-	return applyHidden(models, PROVIDER_KILO);
+	return models;
 }
 
 /**

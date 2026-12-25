@@ -21,7 +21,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_OLLAMA,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -600,8 +599,7 @@ async function fetchAllModels(
 		throw new Error("Failed to fetch any model details");
 	}
 
-	// Step 6: Apply user-configured hidden models
-	return applyHidden(models, PROVIDER_OLLAMA);
+	return models;
 }
 
 /**

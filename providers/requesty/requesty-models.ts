@@ -10,7 +10,6 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_REQUESTY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -179,5 +178,5 @@ export async function fetchRequestyModels(
 	if (models.length === 0) {
 		_logger.warn("Requesty catalog returned no usable chat models");
 	}
-	return applyHidden(models, PROVIDER_REQUESTY);
+	return models;
 }

@@ -136,7 +136,7 @@ Adaptive Route A/B detection in `lib/registry.ts`: if ANY model has cost > 0, fr
 
 ### Config Resolution
 
-`config.ts` holds ALL configuration, **env var > `~/.pi/free.json`** (auto-created from `CONFIG_TEMPLATE`). Keys via `resolve(envKey, fileVal)`, booleans via `resolveBool`; `applyHidden(models, providerId)` filters `hidden_models` (supports `provider/model-id` scope).
+`config.ts` holds ALL configuration, **env var > `~/.pi/free.json`** (auto-created from `CONFIG_TEMPLATE`). Keys via `resolve(envKey, fileVal)`, booleans via `resolveBool`; `applyHidden(models, providerId)` filters `hidden_models` (supports `provider/model-id` scope). Hiding is a view: fetchers and stored catalogs keep hidden models, and every reader that lists, probes, counts or falls back filters them (`filterNativeModels`, the publish step in `lib/built-in-toggle.ts`, `candidatesFor`). A catalog without them cannot bring one back after an unhide (#766).
 
 ### Toggle State
 

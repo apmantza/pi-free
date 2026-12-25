@@ -24,6 +24,7 @@ import {
 } from "./lib/startup-timing.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
+	applyHidden,
 	isProviderHidden,
 	saveGlobalFreeOnly,
 	setProviderHidden,
@@ -229,8 +230,8 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 		const providerCount = registry.size;
 
 		if (next) {
-			const totalFree = [...registry.values()].reduce(
-				(sum, e) => sum + e.stored.free.length,
+			const totalFree = [...registry].reduce(
+				(sum, [id, e]) => sum + applyHidden(e.stored.free, id).length,
 				0,
 			);
 			safeNotify(
@@ -239,8 +240,13 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 				"info",
 			);
 		} else {
-			const totalAll = [...registry.values()].reduce(
-				(sum, e) => sum + (e.stored.all.length || e.stored.free.length),
+			const totalAll = [...registry].reduce(
+				(sum, [id, e]) =>
+					sum +
+					applyHidden(
+						e.stored.all.length > 0 ? e.stored.all : e.stored.free,
+						id,
+					).length,
 				0,
 			);
 			safeNotify(
@@ -328,8 +334,8 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			const trialCreditProviders = new Set(["deepinfra"]);
 
 			for (const [id, entry] of registry) {
-				const free = entry.stored.free.length;
-				const all = entry.stored.all.length || free;
+				const free = applyHidden(entry.stored.free, id).length;
+				const all = applyHidden(entry.stored.all, id).length || free;
 				const indicator = entry.hasKey ? "🔑" : "🆓";
 				const paid = all - free;
 

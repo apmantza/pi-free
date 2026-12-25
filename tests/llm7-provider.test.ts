@@ -285,15 +285,6 @@ describe("fetchLlm7Catalog", () => {
 		// Route A pricing detection: pro exposes cost, so free = zero-cost.
 		expect(free.map((m) => m.id)).toEqual(["default", "fast"]);
 	});
-
-	it("applies the hidden_models filter", () => {
-		mockApplyHidden.mockImplementation((models: { id: string }[]) =>
-			models.filter((m) => m.id !== "pro"),
-		);
-		const { all } = fetchLlm7Catalog();
-		expect(mockApplyHidden).toHaveBeenCalled();
-		expect(all.map((m) => m.id)).toEqual(["default", "fast"]);
-	});
 });
 
 // ---------------------------------------------------------------------------
@@ -418,22 +409,6 @@ describe("refreshModels online", () => {
 		expect(
 			provider.filterModels!(provider.getModels(), undefined).map((m) => m.id),
 		).toEqual(["default", "fast"]);
-	});
-
-	it("retains the previous catalog when the build returns nothing (poisoning guard)", async () => {
-		const seeded = {
-			models: [nativeCfg("default")],
-		} as unknown as ModelsStoreEntry;
-		const { store, written } = makeStore(seeded);
-		// Every selector hidden via hidden_models config.
-		mockApplyHidden.mockImplementation(() => []);
-		const { provider } = createLlm7Provider();
-
-		await provider.refreshModels?.(ctx({ store, allowNetwork: true }));
-
-		// Kept the seeded model, did not persist an empty catalog.
-		expect(provider.getModels().map((m) => m.id)).toEqual(["default"]);
-		expect(written).toHaveLength(0);
 	});
 
 	it("does not publish or persist when the signal is already aborted", async () => {

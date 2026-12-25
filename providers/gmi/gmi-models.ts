@@ -24,7 +24,6 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import { BASE_URL_GMI, PROVIDER_GMI } from "../../constants.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
 
@@ -88,8 +87,5 @@ export async function fetchGmiModels(
 		keySource,
 	);
 
-	return applyHidden(
-		oneModelPerId(distrustUnflaggedZero(models)),
-		PROVIDER_GMI,
-	);
+	return oneModelPerId(distrustUnflaggedZero(models));
 }
