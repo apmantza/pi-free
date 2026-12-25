@@ -74,6 +74,13 @@ describe("PROVIDER_META", () => {
 			[],
 		);
 		expect(keyed.filter(({ id }) => !registered.has(id))).toEqual([]);
+		// Every check below loops over `keyed`, so an entry that forgot its
+		// `apiKey` would be skipped. Only Pi owns these credentials.
+		expect(ids.filter((id) => !keyed.some((e) => e.id === id)).sort()).toEqual([
+			"opencode",
+			"opencode-free",
+			"openrouter",
+		]);
 	});
 
 	it("has its keys in the free.json template and in the docs", () => {
@@ -91,6 +98,12 @@ describe("PROVIDER_META", () => {
 			].filter((row) => row !== true),
 		);
 		expect(missing).toEqual([]);
+	});
+
+	it("names the login after the provider when it comes from the table", () => {
+		expect(registered.get("stepfun")?.auth.apiKey?.name).toBe(
+			"StepFun API key",
+		);
 	});
 
 	it("resolves each provider's key from the file, then the env var, and nothing without one", async () => {
