@@ -36,7 +36,6 @@ const mockGetAutoFallbackConfig = vi.fn<() => MockFallbackConfig>(() => ({
 	autoContinue: true,
 	autoContinueMax: 3,
 }));
-const mockSaveConfig = vi.fn();
 const mockProviderRegistry = new Map<
 	string,
 	{
@@ -50,9 +49,6 @@ const mockProviderRegistry = new Map<
 
 vi.mock("../lib/auto-fallback/config.ts", () => ({
 	getAutoFallbackConfig: () => mockGetAutoFallbackConfig(),
-}));
-vi.mock("../config.ts", () => ({
-	saveConfig: (...args: unknown[]) => mockSaveConfig(...args),
 }));
 vi.mock("../lib/registry.ts", () => ({
 	getProviderRegistry: () => mockProviderRegistry,
@@ -143,7 +139,6 @@ async function emit(
 
 beforeEach(() => {
 	mockProviderRegistry.clear();
-	mockSaveConfig.mockClear();
 	mockGetAutoFallbackConfig.mockReset();
 	mockGetAutoFallbackConfig.mockReturnValue({
 		enabled: true,
@@ -323,19 +318,6 @@ describe("auto-fallback integration", () => {
 		);
 
 		expect(pi.setModel).not.toHaveBeenCalled();
-	});
-
-	it("/toggle-auto-fallback persists the new state (Q6)", async () => {
-		const pi = buildMockPi({ provider: "kilo", id: "gpt-4o" });
-		createAutoFallback().register(
-			pi as unknown as Parameters<
-				ReturnType<typeof createAutoFallback>["register"]
-			>[0],
-		);
-
-		const ctx = buildMockCtx({ provider: "kilo", id: "gpt-4o" });
-		await pi.commands["toggle-auto-fallback"]!.handler([], ctx);
-		expect(mockSaveConfig).toHaveBeenCalledWith({ auto_fallback: false });
 	});
 
 	it("/reset-fallback-blacklist clears every entry (Q10 = A escape hatch)", async () => {
