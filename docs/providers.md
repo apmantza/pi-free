@@ -52,7 +52,7 @@ Cline's models appear after login (or with `CLINE_API_KEY`); chat needs the cred
 /login cline
 ```
 
-Cline also accepts `CLINE_API_KEY` or `cline_api_key`; without one of these, or a login, Cline stays hidden. OAuth/API-key credentials are stored by Pi in `~/.pi/agent/auth.json`. Cline's endpoint speaks standard OpenAI Chat Completions; the provider uses the `openai-completions` api with Cline identity headers. Only models whose outputs are all text are listed (music and image models are dropped).
+Cline also accepts `CLINE_API_KEY` or `cline_api_key`; without one of these, or a login, Cline stays hidden. OAuth/API-key credentials are stored by Pi in `~/.pi/agent/auth.json`. Cline's endpoint speaks standard OpenAI Chat Completions; the provider uses the `openai-completions` api with Cline identity headers. Only models whose outputs are all text are listed (music and image models are dropped). The free view shows the models on Cline's own free list; the `:free` and other $0 rows of its catalog answer 404 "model not supported".
 
 ### LLM7
 

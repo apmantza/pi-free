@@ -92,7 +92,7 @@ const CATALOGS: Record<string, unknown[]> = {
 	"api.novita.ai": [NOVITA_ROW],
 	"zenmux.ai": [ZENMUX_ROW],
 	"api.routeway.ai": [ROUTEWAY_ROW],
-	// Both Cline endpoints share the host; the recommended list reads empty.
+	// Both Cline endpoints share the host; the free list is empty.
 	"api.cline.bot": fixture("cline-models-2026-11-14.json"),
 };
 
@@ -114,7 +114,7 @@ beforeEach(() => {
 			if (url.hostname === "models.dev") return Response.json({});
 			const data = CATALOGS[url.hostname];
 			return data
-				? Response.json({ data })
+				? Response.json({ data, free: [] })
 				: new Response(null, { status: 503 });
 		}),
 	);
