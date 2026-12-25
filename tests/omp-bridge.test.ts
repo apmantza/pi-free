@@ -271,6 +271,25 @@ describe("registerNativeProvider (#557)", () => {
 		expect(config.oauth).toBeUndefined();
 	});
 
+	it("registers the models of a provider with only a browser login (#770)", () => {
+		// The host accepts models with a login instead of a key; without them
+		// a logged-in user would see none until the first refresh.
+		mockKey.mockReturnValueOnce(undefined);
+		const { pi, registerProvider } = makeOmpPi();
+		const provider = makeProvider();
+		registerNativeProvider(pi, {
+			...provider,
+			auth: { oauth: { name: "Probe", login: async () => ({}) } },
+		} as unknown as Provider);
+		const config = registerProvider.mock.calls[0]![1] as Record<
+			string,
+			unknown
+		>;
+		expect(config.apiKey).toBeUndefined();
+		expect(config.oauth).toBeDefined();
+		expect(config.models).toHaveLength(2);
+	});
+
 	it("never hands the host a key nobody configured (#770)", () => {
 		// Recurrence: Oh My Pi got the text "placeholder" as the key, even with a
 		// real one configured, and sent it with every chat request.
