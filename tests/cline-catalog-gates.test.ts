@@ -35,11 +35,11 @@ function json(body: unknown): Response {
 }
 
 /** Route the two Cline endpoints to the fixtures; models.dev gets no data. */
-function stubHttp() {
+function stubHttp(rows = catalog.data, freeList: unknown = recommended) {
 	const fetchMock = vi.fn(async (input: string | URL | Request) => {
 		const url = String(input);
-		if (url.endsWith("/ai/cline/models")) return json({ data: catalog.data });
-		if (url.endsWith("/ai/cline/recommended-models")) return json(recommended);
+		if (url.endsWith("/ai/cline/models")) return json({ data: rows });
+		if (url.endsWith("/ai/cline/recommended-models")) return json(freeList);
 		return json({});
 	});
 	vi.stubGlobal("fetch", fetchMock);
@@ -71,6 +71,7 @@ it.each([
 	["is not JSON", () => new Response("<html>", { status: 200 })],
 	["answers 403", () => new Response("no", { status: 403 })],
 	["has no `free` list", () => json({ recommended: [] })],
+	["names no usable id", () => json({ free: ["cline-free/x"] })],
 ])("fails the refresh when the free list %s", async (_case, reply) => {
 	vi.stubGlobal(
 		"fetch",
@@ -125,6 +126,28 @@ describe("Cline catalog: output-modality admission (#676)", () => {
 			].sort(),
 		);
 	});
+});
+
+// Recurrence (#816 review): every listed id in the captured fixtures is missing
+// from the catalog, so nothing covered listed rows that are in it.
+it("frees listed catalog rows whatever their price, but never media models", async () => {
+	stubHttp(catalog.data, {
+		free: [
+			{ id: "google/gemini-4-hydrogen" },
+			{ id: "google/lyria-3-pro-preview" },
+		],
+	});
+	const { all, free } = await fetchClineCatalog();
+	expect(free.map((m) => m.id)).toEqual(["google/gemini-4-hydrogen"]);
+	expect(free[0]?.name).not.toContain("💰");
+	expect(all.map((m) => m.id)).not.toContain("google/lyria-3-pro-preview");
+});
+
+it("frees a listed model when the catalog shows no prices", async () => {
+	// Without its own verdict, price-less catalogs fall back to the name.
+	stubHttp([], { free: [{ id: "alibaba/qwen3.7-plus" }] });
+	const { free } = await fetchClineCatalog();
+	expect(free.map((m) => m.id)).toEqual(["alibaba/qwen3.7-plus"]);
 });
 
 describe("Cline catalog: routed '-1' pricing (#676)", () => {

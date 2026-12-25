@@ -146,7 +146,9 @@ function modelFromRecommended(
 		contextWindow: 1_000_000,
 		maxTokens: 65_536,
 		_pricingKnown: true,
-	};
+		_freeKnown: true,
+		_isFree: true,
+	} as ProviderModelConfig & { _pricingKnown?: boolean };
 }
 
 // Cline's recommended-models `free` list alone decides what is free. A $0 row
@@ -216,10 +218,12 @@ async function fetchClineRecommendedFreeModels(
 	}
 
 	const json = (await response.json()) as ClineRecommendedModelsResponse;
-	if (!Array.isArray(json.free)) {
+	const free = json.free?.filter?.((m) => m?.id);
+	// No usable id in a filled list is a changed format, not "nothing is free".
+	if (!free || (json.free!.length > 0 && free.length === 0)) {
 		throw new Error("Cline's list of free models is missing from its reply");
 	}
-	return json.free.filter((m) => m?.id);
+	return free;
 }
 
 async function fetchClineModels(
@@ -240,10 +244,10 @@ async function fetchClineModels(
 	const seen = new Set<string>();
 
 	for (const info of catalogModels) {
+		// Refused rows too, or the loop below would add them back.
+		seen.add(info.id);
 		if (!hasTextOnlyOutput(info)) continue;
-		const model = modelFromCatalog(info, recommendedFreeIds);
-		models.push(model);
-		seen.add(model.id);
+		models.push(modelFromCatalog(info, recommendedFreeIds));
 	}
 
 	// The recommended/free-to-try endpoint can lead the full catalog. Include
