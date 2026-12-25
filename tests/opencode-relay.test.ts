@@ -71,13 +71,15 @@ const FREE_LIMIT_BODY = JSON.stringify({
 	message: "Free usage limit reached.",
 });
 
-function freeTurn(): Promise<AssistantMessage> {
+function freeTurn(
+	baseUrl = "https://opencode.ai/inference/v1",
+): Promise<AssistantMessage> {
 	const model = {
 		id: "relay-failure",
 		name: "relay failure",
 		provider: "opencode-free",
 		api: "openai-completions",
-		baseUrl: "https://opencode.ai/inference/v1",
+		baseUrl,
 		reasoning: false,
 		input: ["text"],
 		contextWindow: 10000,
@@ -351,6 +353,25 @@ describe("opencode-relay child lifecycle (stub bun)", () => {
 		const message = await freeTurn();
 		expect(message.stopReason).toBe("error");
 		expect(message.errorMessage).not.toContain("PI_FREE_OPENCODE_BUN");
+	});
+
+	it("reports when the model base URL is outside the relay allowlist", async () => {
+		vi.stubEnv(
+			"PI_FREE_OPENCODE_BUN",
+			join(fixtures, "definitely-missing-bun"),
+		);
+		const direct = stubDirectLane(429, FREE_LIMIT_BODY);
+		const message = await freeTurn("https://example.com/v1");
+		expect(direct).toHaveBeenCalled();
+		expect(message.errorMessage).toContain("FreeUsageLimitError");
+		expect(message.errorMessage).toContain(
+			"opencode-relay does not serve https://example.com/v1",
+		);
+		// No relay child was started, and the hint does not send the user to
+		// install or repair Bun for a URL the allowlist simply rejects.
+		expect(message.errorMessage).not.toContain("ENOENT");
+		expect(message.errorMessage).not.toContain("bun.sh");
+		expect(message.errorMessage).toContain("PI_FREE_OPENCODE_RELAY=0");
 	});
 
 	// A real limit reached through a working relay is honest upstream truth.
