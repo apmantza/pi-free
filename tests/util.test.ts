@@ -7,7 +7,6 @@ import {
 	logWarning,
 	mapOpenRouterModel,
 	MAX_RETRY_BACKOFF_MS,
-	parseModelResponse,
 	withSignal,
 } from "../lib/util.ts";
 
@@ -226,63 +225,6 @@ describe("Utility Functions", () => {
 			const result = mapOpenRouterModel(input);
 
 			expect(result.maxTokens).toBe(4096);
-		});
-	});
-
-	describe("parseModelResponse", () => {
-		it("should parse valid model response", async () => {
-			const mockResponse = {
-				ok: true,
-				json: async () => ({ data: [{ id: "model-1" }, { id: "model-2" }] }),
-			} as Response;
-
-			const result = await parseModelResponse<{ id: string }>(
-				mockResponse,
-				"test-provider",
-			);
-
-			expect(result.data).toHaveLength(2);
-			expect(result.data[0]!.id).toBe("model-1");
-		});
-
-		it("should throw on non-ok response", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 500,
-				statusText: "Internal Server Error",
-			} as Response;
-
-			await expect(
-				parseModelResponse(mockResponse, "test-provider"),
-			).rejects.toThrow(
-				"Failed to fetch test-provider models: 500 Internal Server Error",
-			);
-		});
-
-		it("should throw on missing data array", async () => {
-			const mockResponse = {
-				ok: true,
-				json: async () => ({ models: [] }), // Wrong property name
-			} as Response;
-
-			await expect(
-				parseModelResponse(mockResponse, "test-provider"),
-			).rejects.toThrow(
-				"Invalid test-provider models response: missing data array",
-			);
-		});
-
-		it("should throw on non-array data", async () => {
-			const mockResponse = {
-				ok: true,
-				json: async () => ({ data: "not-an-array" }),
-			} as Response;
-
-			await expect(
-				parseModelResponse(mockResponse, "test-provider"),
-			).rejects.toThrow(
-				"Invalid test-provider models response: missing data array",
-			);
 		});
 	});
 

@@ -43,7 +43,7 @@ export default function sambanovaProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_SAMBANOVA,
 		// The shared fetcher stamps pricing provenance per row: a row without
 		// `pricing` stays unknown instead of a $0 free model (defect shape 15).
-		fetchModels: (apiKey, signal, keySource) =>
+		fetchModels: (apiKey, signal) =>
 			fetchOpenAICompatibleModels(
 				"sambanova",
 				BASE_URL_SAMBANOVA,
@@ -51,7 +51,6 @@ export default function sambanovaProvider(pi: ExtensionAPI): Promise<void> {
 				{ maxTokens: 8_192 },
 				{},
 				signal,
-				keySource,
 			),
 		tosUrl: "https://sambanova.ai/terms",
 	});

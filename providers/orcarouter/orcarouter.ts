@@ -23,22 +23,15 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_ORCAROUTER,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_ORCAROUTER,
-} from "../../constants.ts";
+import { BASE_URL_ORCAROUTER, PROVIDER_ORCAROUTER } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
-import {
-	fetchWithRetry,
-	mapOpenRouterModel,
-	withSignal,
-} from "../../lib/util.ts";
+import { mapOpenRouterModel } from "../../lib/util.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
 
 const _logger = createLogger("orcarouter");
@@ -226,31 +219,13 @@ async function fetchOrcaRouterModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<OrcaRouterProviderModel[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_ORCAROUTER}/models`,
-		withSignal(
-			{
-				headers: {
-					Authorization: `Bearer ${apiKey}`,
-					Accept: "application/json",
-					"Content-Type": "application/json",
-				},
-			},
-			signal,
-		),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok) {
-		throw new Error(
-			`OrcaRouter API error: ${response.status} ${response.statusText}`,
-		);
-	}
-
-	const json = (await response.json()) as { data?: OrcaRouterModel[] };
-	const models = (json.data ?? []).flatMap((model) => {
+	const rows = await fetchCatalogRows<OrcaRouterModel>({
+		providerId: PROVIDER_ORCAROUTER,
+		url: `${BASE_URL_ORCAROUTER}/models`,
+		apiKey,
+		signal,
+	});
+	const models = rows.flatMap((model) => {
 		if (!model.id || !isTextChatModel(model)) return [];
 		return [mapOrcaRouterModel(model)];
 	});

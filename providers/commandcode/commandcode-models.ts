@@ -27,12 +27,9 @@
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
 import type { Api } from "@earendil-works/pi-ai/compat";
-import {
-	BASE_URL_COMMANDCODE,
-	DEFAULT_FETCH_TIMEOUT_MS,
-} from "../../constants.ts";
+import { BASE_URL_COMMANDCODE, PROVIDER_COMMANDCODE } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 import {
 	MODEL_COSTS,
 	MODEL_INPUT_MODALITIES,
@@ -133,34 +130,12 @@ export async function fetchCommandCodeModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-	};
-	if (apiKey) {
-		headers.Authorization = `Bearer ${apiKey}`;
-	}
-	const response = await fetchWithRetry(
-		`${BASE_URL_COMMANDCODE}/models`,
-		withSignal(
-			{
-				headers,
-			},
-			signal,
-		),
-		1,
-		1_000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-	if (!response.ok) {
-		throw new Error(`CommandCode catalog returned HTTP ${response.status}`);
-	}
-	const payload: unknown = await response.json();
-	const entries =
-		payload &&
-		typeof payload === "object" &&
-		Array.isArray((payload as { data?: unknown }).data)
-			? ((payload as { data: unknown[] }).data as CommandCodeCatalogModel[])
-			: [];
+	const entries = await fetchCatalogRows<CommandCodeCatalogModel>({
+		providerId: PROVIDER_COMMANDCODE,
+		url: `${BASE_URL_COMMANDCODE}/models`,
+		apiKey,
+		signal,
+	});
 	const models: ProviderModelConfig[] = [];
 	for (const entry of entries) {
 		const mapped = mapCommandCodeModel(entry);

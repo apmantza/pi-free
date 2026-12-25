@@ -21,11 +21,8 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_OLLAMA,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_OLLAMA,
-} from "../../constants.ts";
+import { BASE_URL_OLLAMA, PROVIDER_OLLAMA } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { keepToolCallingModels } from "../../lib/model-map.ts";
 import {
@@ -36,11 +33,7 @@ import {
 	createProviderProbe,
 	type ProbeSummary,
 } from "../../lib/provider-probe.ts";
-import {
-	fetchWithRetry,
-	fetchWithTimeout,
-	withSignal,
-} from "../../lib/util.ts";
+import { fetchWithTimeout, withSignal } from "../../lib/util.ts";
 import { resolveThinkingMap } from "./thinking-levels.ts";
 import {
 	createOllamaProvider as createNativeOllamaProvider,
@@ -381,32 +374,13 @@ async function fetchModelIds(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<string[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_OLLAMA}/models`,
-		withSignal(
-			{
-				headers: {
-					Authorization: `Bearer ${apiKey}`,
-					"Content-Type": "application/json",
-				},
-			},
-			signal,
-		),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok) {
-		throw new Error(
-			`Failed to fetch Ollama model list: ${response.status} ${response.statusText}`,
-		);
-	}
-
-	const json = (await response.json()) as {
-		data?: Array<{ id: string; owned_by?: string }>;
-	};
-	return (json.data ?? []).map((m) => m.id);
+	const rows = await fetchCatalogRows<{ id: string }>({
+		providerId: PROVIDER_OLLAMA,
+		url: `${BASE_URL_OLLAMA}/models`,
+		apiKey,
+		signal,
+	});
+	return rows.map((m) => m.id);
 }
 
 // =============================================================================

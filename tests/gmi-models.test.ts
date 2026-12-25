@@ -9,7 +9,7 @@
  * stops publishing the `is_free` row.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	refreshNativeCatalog,
 	useCatalogHttp,
@@ -119,15 +119,5 @@ describe("GMI promotional free SKUs", () => {
 			(ripple as unknown as { _pricingKnown?: boolean })._pricingKnown,
 		).toBe(false);
 		expect(free.map((m) => m.id)).toEqual([]);
-	});
-
-	it("returns an empty catalog when the API fails", async () => {
-		catalog = undefined;
-		const { fetchGmiModels } = await import("../providers/gmi/gmi-models.ts");
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => new Response("{}", { status: 500 })),
-		);
-		expect(await fetchGmiModels("sk-test")).toEqual([]);
 	});
 });

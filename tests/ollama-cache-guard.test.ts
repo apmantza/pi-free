@@ -18,11 +18,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mockFetchWithRetry = vi.hoisted(() => vi.fn());
 const mockFetchWithTimeout = vi.hoisted(() => vi.fn());
 
+vi.mock("../lib/fetch.ts", async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	fetchWithRetry: (...args: unknown[]) => mockFetchWithRetry(...args),
+}));
+
 vi.mock("../lib/util.ts", async (importOriginal) => {
 	const original = await importOriginal<typeof import("../lib/util.ts")>();
 	return {
 		...original,
-		fetchWithRetry: (...args: unknown[]) => mockFetchWithRetry(...args),
 		fetchWithTimeout: (...args: unknown[]) => mockFetchWithTimeout(...args),
 		withSignal: (init: RequestInit, signal?: AbortSignal) => {
 			if (signal) init.signal = signal;

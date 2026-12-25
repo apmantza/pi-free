@@ -25,6 +25,7 @@ import {
 	isOhMyPiCompat,
 	toggleModelViewOverride,
 } from "../config.ts";
+import { LLM7_ANONYMOUS_KEY, PROVIDER_LLM7 } from "../constants.ts";
 import { createLogger } from "./logger.ts";
 import {
 	acquireRefreshSyncLock,
@@ -141,7 +142,6 @@ export interface NativeOpenAIProviderOptions {
 	fetchModels: (
 		apiKey: string,
 		signal?: AbortSignal,
-		keySource?: string,
 	) => Promise<ProviderModelConfig[]>;
 	tosUrl?: string;
 	suppressTosWhenKey?: boolean;
@@ -402,11 +402,9 @@ export function createNativeOpenAIProvider(
 				if (!token) return [];
 				let all: ProviderModelConfig[];
 				try {
-					all = await options.fetchModels(token, context.signal, source);
+					all = await options.fetchModels(token, context.signal);
 				} catch (err) {
-					// Thread provenance to the shared failure log below (#708);
-					// fetchers that swallow their own errors receive it as the
-					// third fetchModels argument for their own log line.
+					// Thread provenance to the shared failure log below (#708).
 					if (source) annotateErrorKeySource(err, source);
 					throw err;
 				}
@@ -573,8 +571,9 @@ export function registerNativeAvailabilityProbe(
  */
 export function registerLegacyProviderFromNative(
 	pi: ExtensionAPI,
-	provider: Provider,
+	complete: Provider,
 ): void {
+	const provider = withVisibleCatalog(complete);
 	const id = provider.id;
 	const models = [...provider.getModels()];
 
@@ -643,41 +642,38 @@ export function registerLegacyProviderFromNative(
 		};
 	}
 
-	// 2. API Key resolution
-	let apiKey: string | undefined;
-	const nativeApiKey = (provider.auth as any)?.apiKey;
-	if (nativeApiKey && typeof nativeApiKey.getApiKey === "function") {
-		apiKey = nativeApiKey.getApiKey();
-	}
-	if (!apiKey && typeof (provider.auth as any)?.getApiKey === "function") {
-		apiKey = (provider.auth as any).getApiKey();
-	}
-
-	// In OMP runtime registration:
-	// If models has elements, OMP requires apiKey or oauthConfigured: Boolean(oauth).
-	// If neither is present, OMP throws. In that case, if models are present but unauthenticated,
-	// provide an inert sentinel so OMP registers the catalog. This value only
-	// satisfies OMP's registration gate — real auth flows through `oauth` or
-	// `apiKey` above when present. Whether OMP ever transmits the sentinel
-	// upstream is unverified on a live host: never put a real credential here.
-	const effectiveApiKey =
-		apiKey ||
-		(oauth ? undefined : models.length > 0 ? "placeholder" : undefined);
+	// 2. The key OMP sends with a chat request. OMP refuses models that come
+	// without a key or a login, so without either they are left to
+	// `fetchDynamicModels`: OMP may hold a key of its own. Never invent one, OMP
+	// sends it (#770). LLM7 alone serves chat without an account.
+	const apiKey =
+		getProviderApiKey(id) ??
+		(id === PROVIDER_LLM7 ? LLM7_ANONYMOUS_KEY : undefined);
 
 	const config: Record<string, unknown> = {
 		name: provider.name ?? id,
 		baseUrl: provider.baseUrl ?? "",
 		api: "openai-completions",
 		headers: provider.headers ?? undefined,
-		models,
-		...(effectiveApiKey ? { apiKey: effectiveApiKey } : {}),
+		models: apiKey || oauth ? models : [],
+		...(apiKey ? { apiKey } : {}),
 		...(oauth ? { oauth } : {}),
 	};
 
+	const host = legacyHost(pi);
+	// A changed view of a catalog pi-free already holds needs no request.
+	let answerFromMemory =
+		host.registry !== undefined && complete.getModels().length > 0;
 	if (typeof provider.refreshModels === "function") {
-		config.fetchDynamicModels = async () => {
+		config.fetchDynamicModels = async (hostKey?: string) => {
+			if (answerFromMemory) {
+				answerFromMemory = false;
+				return provider.getModels();
+			}
 			try {
 				await provider.refreshModels?.({
+					// The key OMP will chat with, which may be one saved there.
+					...(hostKey && { credential: { type: "api_key", key: hostKey } }),
 					allowNetwork: true,
 					signal: AbortSignal.timeout(15000),
 					publish: async (pub) => {
@@ -685,14 +681,103 @@ export function registerLegacyProviderFromNative(
 						return true;
 					},
 				});
-				return provider.getModels();
 			} catch {
-				return provider.getModels();
+				// Keep the catalog already in memory, if there is one.
 			}
+			// Without a catalog this is empty too. Failing instead would leave
+			// OMP's own rows for this id in the list, paid ones included.
+			return provider.getModels();
 		};
 	}
 
+	// Before the first session OMP is still loading: a plain registration is
+	// all it needs. Later calls mean the visible list changed (a toggle, a
+	// hide, a login). OMP ignores a registration without models, and after a
+	// restart shows the list it saved, so drop the old registration and have
+	// OMP ask for and save the current list (#791).
+	host.providers.set(id, complete);
+	if (host.registry) (pi as any).unregisterProvider?.(id);
 	(pi.registerProvider as any)(id, config);
+	if (host.registry) void refetchOnLegacyHost(host.registry, [id]);
+}
+
+/** What pi-free uses of Oh My Pi's model registry. */
+interface LegacyHostRegistry {
+	getAll?(): Model<Api>[];
+	awaitInitialBackgroundRefresh?(): Promise<void>;
+	/** Unlike `refreshProvider`, asks no other provider. */
+	refreshDiscoverableProviders?(
+		ids: string[],
+		strategy: "online",
+	): Promise<void>;
+}
+
+interface LegacyHost {
+	/** Known from the first session on. */
+	registry?: LegacyHostRegistry;
+	providers: Map<string, Provider>;
+}
+
+const legacyHosts = new WeakMap<ExtensionAPI, LegacyHost>();
+
+function legacyHost(pi: ExtensionAPI): LegacyHost {
+	const known = legacyHosts.get(pi);
+	if (known) return known;
+	const host: LegacyHost = { providers: new Map() };
+	legacyHosts.set(pi, host);
+	pi.on(
+		"session_start",
+		wrapSessionStartHandler(
+			"legacy-host-lists",
+			async (_event: unknown, ctx: ExtensionContext) => {
+				const registry = ctx.modelRegistry as unknown as LegacyHostRegistry;
+				host.registry = registry;
+				await registry.awaitInitialBackgroundRefresh?.();
+				await refetchOnLegacyHost(registry, misfits(host, registry));
+			},
+			{ detached: true },
+		),
+	);
+	return host;
+}
+
+/**
+ * Providers for which OMP lists models the view leaves out. OMP ships its own
+ * catalog for some of our ids (823 rows for Kilo, most of them paid). Our list
+ * replaces it, but an empty list does so only until OMP restarts: hide Kilo,
+ * restart, and all 823 were back (#791).
+ */
+function misfits(host: LegacyHost, registry: LegacyHostRegistry): string[] {
+	const listed = registry.getAll?.() ?? [];
+	return [...host.providers].flatMap(([id, provider]) => {
+		const rows = listed.filter((model) => model.provider === id);
+		// Only a price proves a row is not ours: the view cannot tell which $0
+		// rows are free before the catalog is fetched.
+		const priced = rows.filter(
+			({ cost }) => (cost?.input ?? 0) > 0 || (cost?.output ?? 0) > 0,
+		);
+		const kept = provider.filterModels?.(priced, undefined) ?? priced;
+		const fits =
+			kept.length === priced.length &&
+			applyHidden(rows, id).length === rows.length;
+		return fits ? [] : [id];
+	});
+}
+
+/** Have OMP ask these providers for their list again. */
+async function refetchOnLegacyHost(
+	registry: LegacyHostRegistry,
+	ids: string[],
+): Promise<void> {
+	if (ids.length === 0) return;
+	try {
+		await registry.refreshDiscoverableProviders?.(ids, "online");
+	} catch (error) {
+		_logger.warn("Oh My Pi did not refresh the changed model list", {
+			providers: ids,
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
 }
 
 /**
@@ -737,7 +822,7 @@ export function registerNativeProvider(
 ): void {
 	if (shouldUseLegacyProviderBridge(pi)) {
 		// Host expects the legacy (name, config) form — bridge to it.
-		registerLegacyProviderFromNative(pi, withVisibleCatalog(provider));
+		registerLegacyProviderFromNative(pi, provider);
 		return;
 	}
 
