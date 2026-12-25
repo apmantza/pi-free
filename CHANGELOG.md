@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Free OpenCode models work again on new installs** — with a current Pi they answered `429 FreeUsageLimitError` although no limit was reached, because Pi's new addresses for them bypassed the local relay the free tier needs. Gemini models on `opencode-free` failed with a key too ([#815](https://github.com/apmantza/pi-free/issues/815)).
+- **Free OpenCode models work again on new installs** — with a current Pi they answered `429 FreeUsageLimitError` although no limit was reached, because Pi's new addresses for them bypassed the local relay the free tier needs. ([#815](https://github.com/apmantza/pi-free/issues/815)).
 - **Oh My Pi: hidden providers and paid models stay out of the list** — `/hide-provider` changed nothing until a restart, and a restart could bring hidden or paid models back, among them Oh My Pi's own lists for Kilo, Venice, Novita and six more providers. They can still show for a moment at startup, until the first refresh is done (#791)
 - **`/free-telemetry` no longer counts Pi's $0-listed paid plans as free** — only providers with a pi-free free view are recorded (#785)
 - **Auto-fallback honors its blacklist settings** — `auto_fallback_blacklist_ttl_ms`, `auto_fallback_blacklist_max` and their env vars were parsed but never used, so the 10-minute / 3-strike defaults always applied. Both now take effect, including changes made during a session, and a session ban no longer lifts when the banned model fails again after the TTL.

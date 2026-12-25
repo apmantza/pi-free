@@ -339,7 +339,7 @@ export function resolveOpenCodeModelApi(
 
 // Pi's catalog gives one root per protocol (/inference/openai/v1,
 // /inference/anthropic, /inference/google/v1beta). The flat /inference/v1
-// serves all of them (checked 2026-12-25), and it is the one the Bun relay
+// has a route for each (checked 2026-12-25), and it is the one the Bun relay
 // accepts: any other root skips the relay, and the free tier answers 429 (#815).
 // Since 2026-10-15 /zen/v1 refuses every free-tier request with 403
 // FreeTierError, including ones copied byte for byte from the CLI. Captured Pi

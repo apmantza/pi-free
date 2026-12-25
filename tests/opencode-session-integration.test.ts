@@ -91,8 +91,12 @@ describe("opencode-session fallback resolution", () => {
 				"https://opencode.ai/inference/v1",
 			);
 		}
-		const go = "https://opencode.ai/inference/go/openai/v1";
-		expect(getOpenCodeModelBaseUrl("openai-completions", go)).toBe(go);
+		for (const go of [
+			"https://opencode.ai/inference/go/v1",
+			"https://opencode.ai/inference/go/openai/v1",
+		]) {
+			expect(getOpenCodeModelBaseUrl("openai-completions", go)).toBe(go);
+		}
 	});
 
 	it("generates CLI-compatible session and request headers", () => {
