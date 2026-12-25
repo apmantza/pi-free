@@ -201,7 +201,7 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 9. **Filtering is provider-specific** — natives via `filterModels`; fetchers may add modality/quality filters
 10. **Registered catalogs use `enhanceWithCI()`** before registration
 11. **Only Ollama Cloud keeps its own catalog cache** (`lib/provider-cache.ts`); native providers use Pi's models store + `refreshModels`. `opencode-free` (captured from Pi's built-in OpenCode catalog) uses neither extension cache.
-12. **Startup/session-start work is observable and bounded** — fetch failures/timeouts are counted with duration per provider. Natives restore from Pi's store; nudges/probes measured without blocking. `/free-startup` exposes post-finalize timings.
+12. **Startup/session-start work is observable and bounded** — fetch failures/timeouts are counted per provider. Natives restore from Pi's store; nudges/probes measured without blocking. `/free-startup` exposes post-finalize timings.
 13. **Compiled packaging is shipped** — npm/Pi load `dist/index.js` (peers externalized); details in `docs/build-strategy.md`.
 14. **Health output is credential-free** — counts/labels/paths only; never keys, tokens, payloads, or log contents.
 15. **Abort is cancellation, not failure** — every fetch `catch` guards `if (signal?.aborted)` and **returns the empty error-path value** before logging (`[]`, `{ all: [], free: [] }`, bare `return`). Check `signal?.aborted`, not `error.name`. A real failure that is answered with that same empty value also calls `recordNetworkFetch(providerId, undefined, false)`; without it the nudge reads an outage as "nothing to offer". One shared fetch/`catch` shape — sweep cross-cutting fixes repo-wide.
