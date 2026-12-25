@@ -32,7 +32,7 @@
  *              temp dir that is deleted on exit; nothing leaves the machine.
  *   cold     - Empty cache + your real API keys, with fetch mocked to HANG until
  *              the caller aborts. Simulates a cold/stale cache with unresponsive
- *              provider APIs — the worst case. Bounded by STARTUP_FETCH_DEADLINE_MS.
+ *              provider APIs — the worst case.
  *   fastcold - Empty cache, fetch mocked to resolve instantly with an empty model
  *              list. Measures the cold code path with a fast network.
  *
