@@ -13,6 +13,36 @@ Each provider's live `/models` endpoint is fetched (stored credential from `~/.p
 
 Counts drift as providers change their catalogs — treat every audit below as a verified snapshot, never a guarantee. Providers whose credentials are unavailable are listed as "not audited" rather than guessed. Never print or commit API keys during an audit.
 
+## 2026-12-25 — 2.11.0 live audit
+
+Run by the maintainer's orchestrator on 2026-12-25 against master `3995867` through real Pi 1.10.0, in a clean home: each provider's catalog was loaded by pi-free's own refresh with the stored credential where one exists, counted in the free and full views, and one tool-calling turn was attempted on a free model. "Free / published" counts chat models after pi-free's own filters. A live turn is a dated observation, not a guarantee. Per-model lists are in [free_models.md](free_models.md).
+
+| Provider | Free / published | Live tool-call turn |
+| --- | --- | --- |
+| openrouter (Pi built-in, pi-free free view) | 11 / 412 | OK, `nvidia/nemotron-3.5-lightning:free` |
+| opencode-go (Pi's own provider, not wrapped) | 3 free of 31 shown | **Not verified**: the model tried, `muse-ember-1.1-free`, is deprecated (410) and not counted |
+| opencode-free | 9 / 93 | OK, `big-pickle`, with the #815 fix; `429 FreeUsageLimitError` before it |
+| cline | 1 / 361 | OK, `cline-free/nemotron-3.5-super-vl`. Before the #816 fix the free view held 6 of 355; the other five answered 404 |
+| requesty | 4 / 738 | OK, `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| infron | 2 / 261 | OK, `qwen/qwen4-35b-a3b-uncensored:free` |
+| kilo | 14 / 448 | **Not verified**: login expired (401) |
+| xkiro | 36 / 135 | **Not verified**: key disabled (401) |
+| zenmux | 6 / 184 | **Not verified**: the account key has no permission for these models (403) |
+| llm7 (no key) | 2 / 3 | **Not verified**: free allowance used up (429) |
+| merge | 0 / 252 | No free models |
+| venice | 0 / 146 | No free models |
+| bai | 0 / 77 | No free models |
+| gmi | 0 / 71 | No free models |
+| ollama-cloud | 0 / 28 | No free tier |
+
+**Not audited, carried over from 2026-11-15:** amd-tokenlab (7 / 7; the service was down on 2026-12-25), tokenrouter (1 / 121; login expired, 401), orcarouter (6 / 176; key reset, 401), inferx (0 / 13; key refused, 401), agnes (2 / 4; no key, and its catalog answers 401 without one).
+
+**No key, public catalog only** (pi-free's real fetchers, no live turn): fastrouter 6 / 197, routeway 6 / 114, commandcode 4 / 119, trustedrouter 2 / 746, opengateway 1 / 23, deepinfra 0 / 94, novita 0 / 40, sambanova 0 / 4. StepFun and AnyAPI have keyed catalogs and were not counted.
+
+No model in a free view carried a published price. ZenMux lists six more models without any price; they are not treated as free.
+
+The audit found two defects, both fixed in 2.11.0: a fresh install sent OpenCode Free requests to an address the relay does not serve (#815), and Cline's free view listed models Cline no longer serves (#816).
+
 ## 2026-11-26 — TrustedRouter registered and catalog-audited
 
 `trustedrouter` (`https://api.trustedrouter.com/v1`) was fetched anonymously from its public `GET /v1/models` endpoint (no credential was available for a live chat turn; unauthenticated `POST /v1/chat/completions` verified HTTP 401 `Invalid API key`).

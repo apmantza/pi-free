@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-25
+
 ### Added
 
 - **`/free-usage` shows requests and tokens per provider** — for this session, the last 24 hours and the last 30 days, counted from the session files Pi already saves (#794)
 
 ### Fixed
 
+- **Auto-fallback acts when a reply goes silent** — a reply that stopped halfway was taken for one you cancelled, so the turn was lost. After three minutes without output pi-free now stops it and tries another model. `auto_fallback_stall_timeout_ms` changes the time; `0` turns this off (#728).
+- **Auto-fallback continues the same task** — it now waits for Pi's own retries, then switches model and carries on before Pi reports the turn as finished. A model you pick yourself in the meantime is kept.
+- **`/free-telemetry` no longer invents failed calls** — every turn after the first in a task was recorded without its start, with a latency of 0 (#729).
 - **Cline's free view shows only models Cline serves for free** — it also listed `:free` models that answer 404 "model not supported". Cline's own list of free models now decides ([#816](https://github.com/apmantza/pi-free/issues/816)).
 - **Free OpenCode models work again on new installs** — with a current Pi they answered `429 FreeUsageLimitError` although no limit was reached, because Pi's new addresses for them bypassed the local relay the free tier needs ([#815](https://github.com/apmantza/pi-free/issues/815)).
 - **Oh My Pi: hidden providers and paid models stay out of the list** — `/hide-provider` changed nothing until a restart, and a restart could bring hidden or paid models back, among them Oh My Pi's own lists for Kilo, Venice, Novita and six more providers. They can still show for a moment at startup, until the first refresh is done (#791)
@@ -45,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`/free-health` counts a failed OpenCode catalog request once** — it showed two or three failures for one request ([#806](https://github.com/apmantza/pi-free/issues/806)).
 - **A model you unhide comes back at once** — hidden models were dropped while a catalog was fetched, so one hidden during a refresh stayed missing after you unhid it until the next refresh. `/hide-provider opencode-free` and hidden `opencode-free` models said "hidden" and stayed listed; they are hidden now. Auto-fallback never picks a hidden model, `/probe-<provider>` skips them, and the model counts leave them out. On Oh My Pi, the list now follows the free view too; it used to show paid models as well. ([#766](https://github.com/apmantza/pi-free/issues/766)).
 - **A TokenRouter outage counts as a failed refresh** — a failed or rejected catalog request was reported as "no models", so when no other provider answered, pi-free waited an hour instead of five minutes before trying again. A reply without a model list from TokenRouter, B.AI, Routeway, Novita, StepFun, SambaNova, GMI, InferX, Agnes, AnyAPI, OrcaRouter, Xkiro, OpenGateway, DeepInfra, Venice, Requesty, Infron, CommandCode, Merge or ZenMux is now a failure too. Venice, Requesty, Infron, CommandCode and Merge also try again after a server error, like the others (#768)
+
+### Changed
+
+- **Errors no longer print over the terminal** — a failed model list request used to write into Pi's screen. Messages now go only to `~/.pi/free.log`; set `LOG_LEVEL` (`error`, `warn`, `info` or `debug`) to see them in the terminal as well.
+- **Model lists are fetched at most once an hour at session start** — every new session and child agent used to fetch every list again. After a failed attempt the wait is five minutes, and several pi windows no longer fetch at the same time. `PI_FREE_SYNC_TTL_MS` changes the hour; `0` fetches every time.
+- **Free model lists audited again on 2026-12-25** — see [free_models.md](docs/free_models.md). AMD Token Lab was down, and Agnes, OrcaRouter, TokenRouter and InferX could not be read, so their figures are carried over from 2026-11-15.
 
 ## [2.10.0] - 2026-12-14
 
