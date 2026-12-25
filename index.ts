@@ -214,7 +214,7 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 		// This body runs detached (`void`) after the flag is saved: a throw
 		// here must not skip the toast and recordAction or go unhandled.
 		try {
-			applyOpenRouterView(pi, ctx.modelRegistry);
+			await applyOpenRouterView(pi, ctx.modelRegistry);
 		} catch (error) {
 			const detail = {
 				error: error instanceof Error ? error.message : String(error),

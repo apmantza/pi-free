@@ -23,6 +23,11 @@
  * session_shutdown removes it, because /reload (and an SDK session switch)
  * keeps Pi's ModelRuntime while loading a fresh copy of this module.
  *
+ * Oh My Pi refuses `{ models }` without an endpoint and a key, and that key
+ * would replace the user's own. There the overlay holds only
+ * `fetchDynamicModels`, which returns the same snapshot: no request, no key
+ * (#800). That host asks for the list when told to, so the view waits for it.
+ *
  * Usage: /toggle-openrouter (and /toggle-free, which switches every view).
  */
 
@@ -35,6 +40,10 @@ import { toggleModelViewOverride } from "../config.ts";
 import { PROVIDER_OPENROUTER } from "../constants.ts";
 import { recordAction } from "./action-log.ts";
 import { createLogger, withRunId } from "./logger.ts";
+import {
+	type LegacyHostRegistry,
+	refetchOnLegacyHost,
+} from "./native-provider.ts";
 import { isForCoding } from "./not-for-coding.ts";
 import { type ModelView, resolveModelView } from "./registry.ts";
 import { saveOrNotify } from "./save-or-notify.ts";
@@ -91,17 +100,49 @@ export function isOpenRouterPaidModel(modelId: string): boolean {
 /** Whether THIS module instance holds the overlay in the live ModelRuntime. */
 let overlayActive = false;
 
+/** Oh My Pi's registry: it can be asked for a provider's list again. */
+function asLegacyRegistry(source: unknown): LegacyHostRegistry | undefined {
+	const registry = source as LegacyHostRegistry;
+	return registry.refreshDiscoverableProviders ? registry : undefined;
+}
+
+/** The last view change asked of Oh My Pi. */
+let legacyTurn: Promise<unknown> = Promise.resolve();
+
 /**
  * Bring Pi's `openrouter` provider in line with the effective view.
- * Idempotent; never touches the network. Returns the visible chat count.
+ * Idempotent. Returns the visible chat count. On Pi the view is in place when
+ * this returns its promise, without any request. Oh My Pi first finishes its
+ * own list, and asks OpenRouter for it again when the overlay goes. There one
+ * change waits for the one before it: a list that arrives late would replace
+ * the view chosen since.
  */
-export function applyOpenRouterView(
+export async function applyOpenRouterView(
 	pi: ExtensionAPI,
 	source: OpenRouterCatalogSource,
-	view: ModelView = resolveModelView(PROVIDER_OPENROUTER),
-): number {
+	chosen?: ModelView,
+): Promise<number> {
+	const legacy = asLegacyRegistry(source);
+	if (!legacy) return applyView(pi, source, chosen);
+	const turn = legacyTurn.then(async () => {
+		await legacy.awaitInitialBackgroundRefresh?.();
+		return applyView(pi, source, chosen, legacy);
+	});
+	legacyTurn = turn.catch(() => {});
+	return turn;
+}
+
+async function applyView(
+	pi: ExtensionAPI,
+	source: OpenRouterCatalogSource,
+	chosen?: ModelView,
+	legacy?: LegacyHostRegistry,
+): Promise<number> {
+	// Read after any wait, during which the user may have switched the view.
+	const view = chosen ?? resolveModelView(PROVIDER_OPENROUTER);
 	if (view === "all") {
-		removeOverlay(pi);
+		if (removeOverlay(pi) && legacy)
+			await refetchOnLegacyHost(legacy, [PROVIDER_OPENROUTER]);
 		return countChat(source);
 	}
 	// While the overlay is live the source already reads filtered; the
@@ -109,24 +150,28 @@ export function applyOpenRouterView(
 	// replaces the previous models. Under strict free-view rules an empty
 	// result registers no models and hides the provider.
 	const removed: string[] = [];
-	const models = readPiCatalog(source).filter((model) => {
+	const catalog = legacy ? readLegacyCatalog(legacy) : readPiCatalog(source);
+	const models = catalog.filter((model) => {
 		if (!isChatModel(model) || isOpenRouterFreeModel(model)) return true;
 		removed.push(model.id);
 		return false;
 	});
-	pi.registerProvider(PROVIDER_OPENROUTER, {
-		models: models as unknown as ProviderModelConfig[],
-	});
+	const overlay = legacy
+		? { fetchDynamicModels: async () => models }
+		: { models: models as unknown as ProviderModelConfig[] };
+	pi.registerProvider(PROVIDER_OPENROUTER, overlay);
 	overlayActive = true;
+	if (legacy) {
+		await refetchOnLegacyHost(legacy, [PROVIDER_OPENROUTER]);
+		const listed = new Set(readLegacyCatalog(legacy).map(({ id }) => id));
+		if (removed.some((id) => listed.has(id)))
+			throw new Error("paid models are still listed");
+	}
 	for (const id of removed) removedIds.add(id);
 	return countChat(source);
 }
 
-/**
- * Tell the user the host refused the free view. Oh My Pi does (#800): it takes
- * a `models` list only together with an endpoint and a key, and that key would
- * replace the user's own.
- */
+/** Tell the user the host refused the free view (#800). */
 export function notifyViewRefused(ctx: NotifyCtxLike): void {
 	safeNotify(
 		ctx,
@@ -135,10 +180,25 @@ export function notifyViewRefused(ctx: NotifyCtxLike): void {
 	);
 }
 
-function removeOverlay(pi: ExtensionAPI): void {
-	if (!overlayActive) return;
+/** Returns whether there was an overlay to remove. */
+function removeOverlay(pi: ExtensionAPI): boolean {
+	if (!overlayActive) return false;
 	pi.unregisterProvider(PROVIDER_OPENROUTER);
 	overlayActive = false;
+	return true;
+}
+
+/**
+ * Oh My Pi's complete OpenRouter catalog. It tags non-chat rows with `kind`,
+ * Pi with `type`.
+ */
+function readLegacyCatalog(host: LegacyHostRegistry): AnyModel[] {
+	return (host.getAll?.("all") ?? [])
+		.filter((model) => model.provider === PROVIDER_OPENROUTER)
+		.map((model) => {
+			const { kind } = model as { kind?: string };
+			return { ...model, type: kind } as AnyModel;
+		});
 }
 
 /** Pi's complete OpenRouter catalog: chat plus image/classifier models. */
@@ -163,25 +223,33 @@ function countChat(source: OpenRouterCatalogSource): number {
 export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 	pi.on(
 		"session_start",
-		wrapSessionStartHandler("openrouter-free-view", (event, ctx) => {
-			try {
-				applyOpenRouterView(pi, ctx.modelRegistry);
-			} catch (error) {
-				_logger.warn("openrouter: free view refused", {
-					error: error instanceof Error ? error.message : String(error),
-				});
-				// Once per run, not at every /new. Oh My Pi sends no reason.
-				if ((event.reason ?? "startup") !== "startup") return;
-				const usable = ctx.modelRegistry
-					.getAvailable()
-					.some((model) => model.provider === PROVIDER_OPENROUTER);
-				if (usable) notifyViewRefused(ctx);
-			}
-		}),
+		wrapSessionStartHandler(
+			"openrouter-free-view",
+			async (event, ctx) => {
+				try {
+					await applyOpenRouterView(pi, ctx.modelRegistry);
+				} catch (error) {
+					_logger.warn("openrouter: free view refused", {
+						error: error instanceof Error ? error.message : String(error),
+					});
+					// Once per run, not at every /new. Oh My Pi sends no reason.
+					if ((event.reason ?? "startup") !== "startup") return;
+					const usable = ctx.modelRegistry
+						.getAvailable()
+						.some((model) => model.provider === PROVIDER_OPENROUTER);
+					if (usable) notifyViewRefused(ctx);
+				}
+			},
+			// Oh My Pi's list may take a while; its startup must not wait.
+			{ detached: true },
+		),
 	);
 	// Every reason (quit, reload, new, resume, fork): the next session
-	// re-derives from Pi's catalog, so nothing outlives its session.
-	pi.on("session_shutdown", () => removeOverlay(pi));
+	// re-derives from Pi's catalog, so nothing outlives its session. Not on
+	// Oh My Pi: a subagent's session ends on the list the main one still uses.
+	pi.on("session_shutdown", (_event, ctx) => {
+		if (!asLegacyRegistry(ctx.modelRegistry)) removeOverlay(pi);
+	});
 
 	pi.registerCommand("toggle-openrouter", {
 		description:
@@ -194,7 +262,11 @@ export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 					);
 					if (!done) return;
 					const next = done.saved;
-					const visible = applyOpenRouterView(pi, ctx.modelRegistry, next);
+					const visible = await applyOpenRouterView(
+						pi,
+						ctx.modelRegistry,
+						next,
+					);
 					recordAction("toggle", `openrouter ${next} (${visible} models)`);
 					ctx.ui.notify(
 						next === "all"

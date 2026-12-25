@@ -461,10 +461,14 @@ it("says it on Oh My Pi too, whose session start gives no reason", async () => {
 		{ type: "session_start" },
 		{
 			ui: { notify },
-			modelRegistry: { getAll: () => [paid], getAvailable: () => [paid] },
+			modelRegistry: {
+				getAll: () => [paid],
+				getAvailable: () => [paid],
+				refreshDiscoverableProviders: async () => {},
+			},
 		},
 	);
-	expect(notify).toHaveBeenCalledTimes(1);
+	await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
 });
 
 it("says nothing about a refused free view to a user without OpenRouter", async () => {
@@ -497,4 +501,187 @@ it("/toggle-free resumed on a replaced session finishes quietly (#509)", async (
 		);
 	});
 	expect(unhandled).toEqual([]);
+});
+
+/**
+ * Oh My Pi's side of the view, at its registry boundary. As measured on
+ * 19.8.14: a `{ models }` registration is refused, `fetchDynamicModels`
+ * replaces the host's rows once the list is asked for again, and an
+ * unregistered provider gets its own rows back only then too.
+ */
+async function ompHost(view: "free" | "all", stuck = false) {
+	const { setupOpenRouterFreeView } =
+		await import("../lib/openrouter-free-view.ts");
+	const row = (id: string, price: number, more = {}) => ({
+		id,
+		name: id,
+		provider: "openrouter",
+		kind: "chat",
+		cost: { input: price, output: price },
+		compat: { a: 1 },
+		...more,
+	});
+	const native = [
+		row("x/a:free", 0),
+		row("x/paid", 1),
+		row("x/image", 0, { kind: "image" }),
+		row("other", 1, { provider: "mistral" }),
+	];
+	let listed = native;
+	let fetchList: (() => Promise<typeof native>) | undefined;
+	let settle = () => {};
+	const settled = new Promise<void>((done) => {
+		settle = done;
+	});
+	const handlers = new Map<string, (...args: unknown[]) => unknown>();
+	const configs: object[] = [];
+	const notify = vi.fn();
+	const refresh = vi.fn(async (ids: string[], _strategy: string) => {
+		expect(ids).toEqual(["openrouter"]);
+		if (stuck) return;
+		const own = await fetchList?.();
+		// Its own list comes from OpenRouter, ours from memory.
+		if (!own) await new Promise((done) => setTimeout(done, 50));
+		listed = own
+			? [...own, ...native.filter((m) => m.provider !== "openrouter")]
+			: native;
+	});
+	const ctx = {
+		ui: { notify },
+		modelRegistry: {
+			getAll: (kind = "chat") =>
+				listed.filter((m) => kind === "all" || m.kind === kind),
+			getAvailable: () => listed,
+			awaitInitialBackgroundRefresh: () => settled,
+			refreshDiscoverableProviders: refresh,
+		},
+	};
+	let toggle: ((args: string, ctx: unknown) => Promise<void>) | undefined;
+	setupOpenRouterFreeView({
+		on: (event: string, handler: never) => handlers.set(event, handler),
+		registerCommand: (_name: string, spec: { handler: typeof toggle }) => {
+			toggle = spec.handler;
+		},
+		registerProvider: (_id: string, config: { models?: unknown } & object) => {
+			if (config.models) throw new Error('"baseUrl" is required');
+			configs.push(config);
+			fetchList = (config as { fetchDynamicModels: typeof fetchList })
+				.fetchDynamicModels;
+		},
+		unregisterProvider: () => {
+			fetchList = undefined;
+		},
+	} as never);
+	const { saveConfig } = await import("../config.ts");
+	await saveConfig({ model_view_overrides: { openrouter: view } });
+	return {
+		configs,
+		notify,
+		refresh,
+		settle: () => settle(),
+		ids: () => listed.map((m) => m.id),
+		rows: () => listed,
+		start: () => handlers.get("session_start")!({}, ctx) as Promise<void>,
+		shutdown: () => handlers.get("session_shutdown")!({}, ctx),
+		toggle: () => toggle!("", ctx),
+	};
+}
+
+it("on Oh My Pi hides the paid models and hands the host no key or endpoint (#800)", async () => {
+	// Recurrence: that host refuses `{ models }` without an endpoint and a key,
+	// so its paid OpenRouter models stayed listed under the free view.
+	await boot({ free_only: true });
+	const host = await ompHost("free");
+	// Startup must not wait for the host's own list.
+	await host.start();
+	expect(host.configs).toEqual([]);
+	host.settle();
+	await vi.waitFor(() =>
+		expect(host.ids()).toEqual(["x/a:free", "x/image", "other"]),
+	);
+	expect(host.configs.map((config) => Object.keys(config))).toEqual([
+		["fetchDynamicModels"],
+	]);
+	// Without the settings the host resolved, one of them changed per row.
+	expect(host.rows()[0]).toMatchObject({ compat: { a: 1 } });
+	expect(host.notify).not.toHaveBeenCalled();
+	const { isOpenRouterPaidModel } =
+		await import("../lib/openrouter-free-view.ts");
+	expect(isOpenRouterPaidModel("x/paid")).toBe(true);
+
+	// A subagent ends its session on the list it shares with the main one.
+	await host.shutdown();
+	await host.refresh(["openrouter"], "online");
+	expect(host.ids()).not.toContain("x/paid");
+
+	await host.toggle();
+	expect(host.ids()).toContain("x/paid");
+	expect(host.notify.mock.lastCall?.[0]).toContain("showing all 2 models");
+	await host.toggle();
+	expect(host.ids()).not.toContain("x/paid");
+	expect(host.notify.mock.lastCall?.[0]).toContain("showing 1 free models");
+	expect(host.refresh.mock.calls.every(([, how]) => how === "online")).toBe(
+		true,
+	);
+});
+
+it("on Oh My Pi keeps the view chosen while the host still loads (#800)", async () => {
+	// Recurrence: a view read before the wait would undo a toggle made during it.
+	await boot({ free_only: true });
+	const host = await ompHost("free");
+	await host.start();
+	const toggled = host.toggle();
+	await vi.waitFor(async () => {
+		const { resolveModelView } = await import("../lib/registry.ts");
+		expect(resolveModelView("openrouter")).toBe("all");
+	});
+	host.settle();
+	await toggled;
+	expect(host.configs).toEqual([]);
+	expect(host.ids()).toContain("x/paid");
+});
+
+it("on Oh My Pi says so when the paid models stay listed (#800)", async () => {
+	// Recurrence: a failed refresh is only logged, so the view would claim to
+	// hide models that are still there.
+	await boot({ free_only: true });
+	const host = await ompHost("free", true);
+	host.settle();
+	await host.start();
+	await vi.waitFor(() => expect(host.notify).toHaveBeenCalledTimes(1));
+	expect(host.notify.mock.calls[0]?.[0]).toContain("could not apply");
+	const { isOpenRouterPaidModel } =
+		await import("../lib/openrouter-free-view.ts");
+	expect(isOpenRouterPaidModel("x/paid")).toBe(false);
+	// One refusal must not block every later toggle.
+	await host.toggle();
+	expect(host.notify.mock.lastCall?.[0]).toContain("showing all 2 models");
+});
+
+it("on Oh My Pi ends in the view chosen last when toggles overlap (#800)", async () => {
+	// Recurrence (review of 95ba612): the answer to "all" arrived after the
+	// free view was back, and listed the paid models under it.
+	await boot({ free_only: true });
+	const host = await ompHost("free");
+	host.settle();
+	await host.start();
+	await vi.waitFor(() => expect(host.ids()).not.toContain("x/paid"));
+	const all = host.toggle();
+	await vi.waitFor(() => expect(host.refresh).toHaveBeenCalledTimes(2));
+	await Promise.all([all, host.toggle()]);
+	expect(host.notify.mock.calls.map(([text]) => text)).toEqual([
+		expect.stringContaining("showing all 2 models"),
+		expect.stringContaining("showing 1 free models"),
+	]);
+	expect(host.ids()).not.toContain("x/paid");
+});
+
+it("keeps the free view on Pi with oh_my_pi_compat set (#800)", async () => {
+	// Recurrence (review of 95ba612): that setting switched to Oh My Pi's form,
+	// which Pi accepts and ignores, so every paid model was listed.
+	const { native, runtime } = await boot({
+		free_only: true,
+		oh_my_pi_compat: true,
+	});
+	expectFreeView(native, runtime);
 });

@@ -702,8 +702,9 @@ export function registerLegacyProviderFromNative(
 }
 
 /** What pi-free uses of Oh My Pi's model registry. */
-interface LegacyHostRegistry {
-	getAll?(): Model<Api>[];
+export interface LegacyHostRegistry {
+	/** Chat models only, or `"all"`. */
+	getAll?(kind?: "all"): Model<Api>[];
 	awaitInitialBackgroundRefresh?(): Promise<void>;
 	/** Unlike `refreshProvider`, asks no other provider. */
 	refreshDiscoverableProviders?(
@@ -765,7 +766,7 @@ function misfits(host: LegacyHost, registry: LegacyHostRegistry): string[] {
 }
 
 /** Have OMP ask these providers for their list again. */
-async function refetchOnLegacyHost(
+export async function refetchOnLegacyHost(
 	registry: LegacyHostRegistry,
 	ids: string[],
 ): Promise<void> {
