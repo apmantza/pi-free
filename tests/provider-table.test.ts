@@ -10,7 +10,15 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Provider } from "@earendil-works/pi-ai/compat";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import type { PROVIDER_META as Table } from "../config.ts";
 import { removeHome } from "./helpers/remove-home.ts";
 
@@ -71,6 +79,13 @@ afterAll(async () => {
 	await removeHome(home);
 });
 
+afterEach(async () => {
+	for (const { apiKey } of keyed) vi.stubEnv(apiKey.env, "");
+	await config.saveConfig(
+		Object.fromEntries(keyed.map((e) => [e.apiKey.field, ""])),
+	);
+});
+
 describe("PROVIDER_META", () => {
 	it("lists every provider pi-free registers", () => {
 		const ids = config.PROVIDER_META.map((entry) => entry.id);
@@ -110,9 +125,8 @@ describe("PROVIDER_META", () => {
 		);
 	});
 
-	// Recurrence (#690): /probe-<id> used a key captured at registration. It
-	// now looks the key up in the table; losing that reports "No API key" to
-	// everyone who set an env var instead of using /login.
+	// Recurrence (#690): /probe-<id> used a key captured at registration. Pi
+	// normally supplies the key; this covers a host that returns none.
 	it("gives /probe-<id> the configured key when Pi has no login stored", async () => {
 		const probe = async (id: string) => {
 			const notify = vi.fn();
@@ -124,7 +138,6 @@ describe("PROVIDER_META", () => {
 			expect(await probe(id)).toMatch(/^No .* API key configured$/);
 			vi.stubEnv(env, "env-key");
 			expect(await probe(id)).toMatch(/^Probing /);
-			vi.stubEnv(env, "");
 		}
 	});
 
