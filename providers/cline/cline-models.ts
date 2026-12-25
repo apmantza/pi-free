@@ -2,10 +2,9 @@
  * Cline model fetching.
  *
  * Fetches Cline's own model catalog from api.cline.bot instead of OpenRouter.
- * Cline also exposes a recommended/free-to-try list; those models may have
- * non-zero list pricing in the catalog, so we mark recommended-free IDs (and
- * their conservative provider/date aliases) as zero-cost for pi-free's
- * free-model filter.
+ * Cline also exposes a list of the models it serves for free. Those may have
+ * non-zero list pricing in the catalog, so they are marked zero-cost; no other
+ * model is free, whatever its price (#816).
  */
 
 import type { Model } from "@earendil-works/pi-ai/compat";
@@ -150,11 +149,12 @@ function modelFromRecommended(
 	};
 }
 
-// Cline's recommended-models `free` list is the authoritative free-to-try
-// source, and both it and the catalog use provider-qualified IDs. Match
-// exactly: fuzzy aliasing (e.g. stripping date suffixes) turned genuinely
-// paid dated variants like `deepseek/deepseek-v4-flash-0731` into free
-// models that then fail with 402 insufficient credits at request time.
+// Cline's recommended-models `free` list alone decides what is free. A $0 row
+// of the catalog is not enough: it copies OpenRouter's `:free` rows, which
+// Cline answers with 404 "model not supported" (#816). Match ids exactly:
+// fuzzy aliasing (e.g. stripping date suffixes) turned genuinely paid dated
+// variants like `deepseek/deepseek-v4-flash-0731` into free models that then
+// fail with 402 insufficient credits at request time.
 
 function modelFromCatalog(
 	info: ClineRaw,
@@ -172,14 +172,13 @@ function modelFromCatalog(
 	const outputCost = listed ? parsePricing(info.pricing?.completion) : 0;
 	const cacheRead = listed ? parsePricing(info.pricing?.input_cache_read) : 0;
 	const cacheWrite = listed ? parsePricing(info.pricing?.input_cache_write) : 0;
-	const isFree = !isRouted && inputCost === 0 && outputCost === 0;
 	const cleanName = info.name
 		? cleanModelName(info.name)
 		: extractNameFromId(info.id);
 
 	return {
 		id: info.id,
-		name: `${cleanName} (Cline)${isFree ? "" : " 💰"}`,
+		name: `${cleanName} (Cline)${isFreeToTry ? "" : " 💰"}`,
 		reasoning: isReasoning,
 		input: supportsImages(info) ? ["text", "image"] : ["text"],
 		cost: {
@@ -196,6 +195,8 @@ function modelFromCatalog(
 			: {}),
 		_pricingKnown:
 			!isRouted && info.pricing !== null && info.pricing !== undefined,
+		_freeKnown: true,
+		_isFree: isFreeToTry,
 	} as ProviderModelConfig & { _pricingKnown?: boolean; compat?: any };
 }
 
@@ -210,10 +211,15 @@ async function fetchClineRecommendedFreeModels(
 		DEFAULT_FETCH_TIMEOUT_MS,
 	);
 
-	if (!response.ok) return [];
+	if (!response.ok) {
+		throw new Error(`Cline's list of free models: HTTP ${response.status}`);
+	}
 
 	const json = (await response.json()) as ClineRecommendedModelsResponse;
-	return Array.isArray(json.free) ? json.free.filter((m) => m?.id) : [];
+	if (!Array.isArray(json.free)) {
+		throw new Error("Cline's list of free models is missing from its reply");
+	}
+	return json.free.filter((m) => m?.id);
 }
 
 async function fetchClineModels(
@@ -226,7 +232,7 @@ async function fetchClineModels(
 			signal,
 			headers: buildClineFetchHeaders(),
 		}),
-		fetchClineRecommendedFreeModels(signal).catch(() => []),
+		fetchClineRecommendedFreeModels(signal),
 	]);
 	const recommendedFreeIds = new Set(recommendedFreeModels.map((m) => m.id));
 

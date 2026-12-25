@@ -65,21 +65,24 @@ it("sends Cline's client headers and no key with the catalog request", async () 
 	expect(headers.has("Authorization")).toBe(false);
 });
 
-it("keeps the catalog when the optional free-to-try list is unreachable", async () => {
-	// Recurrence: failures are thrown now (#768); this one must not be.
+// Recurrence (#816): this list decides what is free. Without it, every $0 row
+// would count as free again, or none; a failed refresh keeps the last catalog.
+it.each([
+	["is not JSON", () => new Response("<html>", { status: 200 })],
+	["answers 403", () => new Response("no", { status: 403 })],
+	["has no `free` list", () => json({ recommended: [] })],
+])("fails the refresh when the free list %s", async (_case, reply) => {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: string | URL | Request) => {
 			const url = String(input);
-			if (url.endsWith("/ai/cline/recommended-models"))
-				return new Response("<html>", { status: 200 });
+			if (url.endsWith("/ai/cline/recommended-models")) return reply();
 			return json(
 				url.endsWith("/ai/cline/models") ? { data: catalog.data } : {},
 			);
 		}),
 	);
-	const { all } = await fetchClineCatalog();
-	expect(all.map((m) => m.id)).toContain("google/gemini-4-hydrogen");
+	await expect(fetchClineCatalog()).rejects.toThrow();
 });
 
 describe("Cline catalog: output-modality admission (#676)", () => {
@@ -106,14 +109,18 @@ describe("Cline catalog: output-modality admission (#676)", () => {
 		);
 	});
 
-	it("does not classify the $0 lyria music generators as free", async () => {
+	// Recurrence (#816): Cline answers 404 "model not supported" for $0 rows
+	// that are not on its free list, such as inclusionai/ling-3.2-flash:free.
+	it("classifies only Cline's own free list as free", async () => {
 		stubHttp();
-		const { free } = await fetchClineCatalog();
+		const { all, free } = await fetchClineCatalog();
+		const unlisted = all.find((m) => m.id.endsWith("ling-3.2-flash:free"));
+		expect(unlisted?.cost).toMatchObject({ input: 0, output: 0 });
+		expect(unlisted?.name).toContain("💰");
 		expect(free.map((m) => m.id).sort()).toEqual(
 			[
 				"cline-free/nemotron-3.5-super-vl",
 				"cline-free/solar-mini4",
-				"inclusionai/ling-3.2-flash:free",
 				"nvidia/nemotron-3.5-lightning-free",
 			].sort(),
 		);
