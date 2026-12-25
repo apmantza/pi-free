@@ -14,11 +14,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	applyHidden,
-	getAnyapiApiKey,
-	getAnyapiShowPaid,
-} from "../../config.ts";
+import { getAnyapiApiKey, getAnyapiShowPaid } from "../../config.ts";
 import {
 	BASE_URL_ANYAPI,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -202,13 +198,10 @@ async function fetchAnyApiModels(
 	// defaults in mapOpenRouterModel. The AnyAPI-scoped models.dev entry only
 	// contains a small paid subset and does not cover the free catalog.
 	const enriched = await safeEnrichModelsWithModelsDev(models);
-	return applyHidden(
-		enriched.map((model) => ({
-			...model,
-			_anyapiMetadataVersion: ANYAPI_METADATA_VERSION,
-		})),
-		PROVIDER_ANYAPI,
-	) as AnyApiProviderModel[];
+	return enriched.map((model) => ({
+		...model,
+		_anyapiMetadataVersion: ANYAPI_METADATA_VERSION,
+	})) as AnyApiProviderModel[];
 }
 
 export const anyapiProviderOptions: NativeOpenAIProviderOptions = {

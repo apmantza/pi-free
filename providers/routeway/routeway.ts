@@ -18,11 +18,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	applyHidden,
-	getRoutewayApiKey,
-	getRoutewayShowPaid,
-} from "../../config.ts";
+import { getRoutewayApiKey, getRoutewayShowPaid } from "../../config.ts";
 import {
 	BASE_URL_ROUTEWAY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -183,7 +179,7 @@ export async function fetchRoutewayModels(
 				providerId: PROVIDER_ROUTEWAY,
 			},
 		);
-		return applyHidden(enriched, PROVIDER_ROUTEWAY);
+		return enriched;
 	} catch (error) {
 		// Pi may abort a superseded refresh; cancellation is not a provider error.
 		if (signal?.aborted) return [];

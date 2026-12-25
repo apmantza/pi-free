@@ -28,6 +28,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { applyHidden } from "../../config.ts";
 import { getProviderRegistry } from "../registry.ts";
 import { fallbackState } from "../fallback-state.ts";
 import { recordAction } from "../action-log.ts";
@@ -221,7 +222,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 	}
 
 	function candidatesFor(
-		failingProvider: string,
+		failingProvider: string | undefined,
 		scopeOverride?: FallbackScope,
 	): FallbackCandidate[] {
 		const cfg = getAutoFallbackConfig();
@@ -239,7 +240,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 			) {
 				continue;
 			}
-			for (const m of entry.stored.free) {
+			for (const m of applyHidden(entry.stored.free, providerId)) {
 				out.push({
 					provider: providerId,
 					modelId: m.id,
@@ -534,31 +535,9 @@ export function createAutoFallback(): AutoFallbackHandle {
 	}
 
 	function noCandidatesAvailable(): boolean {
-		const cfg = getAutoFallbackConfig();
-		const registry = getProviderRegistry();
-		const failingProvider = lastSeenCtx?.model?.provider;
-		let hasAny = false;
-		for (const [providerId, entry] of registry) {
-			if (
-				!matchesScope(
-					providerId,
-					cfg.scope,
-					failingProvider,
-					cfg.whitelistProviders,
-				)
-			) {
-				continue;
-			}
-			for (const m of entry.stored.free) {
-				const key = modelKey(providerId, m.id);
-				if (!blacklist.isBlacklisted(key)) {
-					hasAny = true;
-					break;
-				}
-			}
-			if (hasAny) break;
-		}
-		return !hasAny;
+		return candidatesFor(lastSeenCtx?.model?.provider).every((candidate) =>
+			blacklist.isBlacklisted(modelKey(candidate.provider, candidate.modelId)),
+		);
 	}
 
 	async function safeSetModel(model: unknown): Promise<boolean> {

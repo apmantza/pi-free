@@ -452,6 +452,16 @@ it("exhausts same-model retries, then continues on the fallback before SDK settl
 	]);
 });
 
+// Recurrence (#766): hidden models stay in the stored catalog, and fallback
+// picked from it without asking whether the user hid the model.
+it("does not fall back to a hidden model", async () => {
+	const { events } = await runFallback({
+		config: { hidden_models: ["fallback-fixture/b"] },
+	});
+	expect(events).toContain("continue:c");
+	expect(events).not.toContain("request:b");
+});
+
 it("continues from a tool result without reinserting the user prompt", async () => {
 	const { events, requestBodies } = await runFallback({
 		toolBeforeFailure: true,

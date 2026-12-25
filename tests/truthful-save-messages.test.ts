@@ -229,11 +229,11 @@ describe.each([
 				getStartupSummary().detachedSessionWork.map((task) => task.label),
 			).toContain(autoProbe),
 		);
-		const probe = async (next: ProbeAnswers) => {
+		const probe = async (next: ProbeAnswers, count = 3) => {
 			Object.assign(answers, next);
 			notices.length = 0;
 			await session.prompt(command);
-			expect(notices.shift()).toMatch(/^Probing 3 /u);
+			expect(notices.shift()).toContain(`Probing ${count} `);
 			return notices.join("\n---\n");
 		};
 		return { probe, visible };
@@ -274,17 +274,16 @@ describe.each([
 	);
 
 	it.runIf(process.platform !== "win32")(
-		"an already hidden model needs no save, so a refused lock is not a failure",
+		"a hidden model is not probed again, so a refused lock is not a failure",
 		async () => {
 			const { probe } = await probeSession();
 			await probe({ b: gone });
 			REFUSED_LOCK[1]();
-			expect(await probe({ b: gone })).toBe(
-				`${label} probe: 2 accessible, 1 hidden, 0 inconclusive\nHidden:\nb`,
+			expect(await probe({ b: gone }, 2)).toBe(
+				`All ${label} models are accessible ✅`,
 			);
-			// Only the model whose hide was refused is reported as not hidden.
-			expect(await probe({ b: gone, c: gone })).toBe(
-				`${label} probe: 1 accessible, 1 hidden, 0 inconclusive\nHidden:\nb\nNot hidden: the setting could not be saved (see ~/.pi/free.log):\nc`,
+			expect(await probe({ b: gone, c: gone }, 2)).toBe(
+				`${label} probe: 1 accessible, 0 hidden, 0 inconclusive\nNot hidden: the setting could not be saved (see ~/.pi/free.log):\nc`,
 			);
 		},
 	);

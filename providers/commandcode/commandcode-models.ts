@@ -27,11 +27,9 @@
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
 import type { Api } from "@earendil-works/pi-ai/compat";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_COMMANDCODE,
 	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_COMMANDCODE,
 } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
@@ -171,7 +169,7 @@ export async function fetchCommandCodeModels(
 	if (models.length === 0) {
 		_logger.warn("CommandCode catalog returned no usable models");
 	}
-	return applyHidden(models, PROVIDER_COMMANDCODE);
+	return models;
 }
 
 /**

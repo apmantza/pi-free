@@ -252,4 +252,27 @@ describe("registerNativeProvider (#557)", () => {
 		refreshModels.mockRejectedValueOnce(new Error("network down"));
 		await expect(config.fetchDynamicModels()).resolves.toHaveLength(2);
 	});
+
+	it("hands the legacy host the narrowed view, at load and on fetch (#766)", async () => {
+		// Recurrence: the bridge read the complete catalog, so hidden models
+		// (once the fetchers stopped dropping them) and paid models in the
+		// free view both reached Oh My Pi.
+		const { pi, registerProvider } = makeOmpPi();
+		const provider = makeProvider();
+		provider.filterModels = (models) =>
+			models.filter((model) => model.id !== "probe-b");
+
+		registerNativeProvider(pi, provider);
+
+		const [, config] = registerProvider.mock.calls[0] as unknown as [
+			string,
+			{
+				models: { id: string }[];
+				fetchDynamicModels: () => Promise<{ id: string }[]>;
+			},
+		];
+		expect(config.models.map((model) => model.id)).toEqual(["probe-a"]);
+		const fetched = await config.fetchDynamicModels();
+		expect(fetched.map((model) => model.id)).toEqual(["probe-a"]);
+	});
 });

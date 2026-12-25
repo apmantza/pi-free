@@ -265,7 +265,7 @@ describe("createZenmuxProvider", () => {
 		).toEqual(["free-model"]);
 	});
 
-	it("applies hidden models before publishing", async () => {
+	it("keeps hidden models in the catalog and out of the list", async () => {
 		mockGetZenmuxApiKey.mockReturnValue("sk-ambient");
 		mockApplyHidden.mockImplementation((models: { id: string }[]) =>
 			models.filter((model) => model.id !== "hidden"),
@@ -282,8 +282,15 @@ describe("createZenmuxProvider", () => {
 		await handle.provider.refreshModels?.(
 			context(store, { allowNetwork: true }),
 		);
-		expect(mockApplyHidden).toHaveBeenCalledWith(expect.any(Array), "zenmux");
-		expect(handle.stored.all.map((model) => model.id)).toEqual(["visible"]);
+		expect(handle.stored.all.map((model) => model.id)).toEqual([
+			"visible",
+			"hidden",
+		]);
+		const listed = handle.provider.filterModels!(
+			handle.provider.getModels(),
+			undefined,
+		);
+		expect(listed.map((model) => model.id)).toEqual(["visible"]);
 	});
 
 	it("retains the previous catalog when the fetch is empty", async () => {

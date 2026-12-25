@@ -105,4 +105,4 @@ Probes test model availability. Automatic checks use a 24-hour probe cache; runn
 
 Each command ends with a count of accessible, hidden and inconclusive models. It says all models are accessible only when no probe was inconclusive, and it says so when newly hidden models could not be saved.
 
-Probes never treat a transient network failure or a 5xx response as proof that a model is broken: the model stays visible and the next check probes it again. Probes also never unhide a model; to restore one hidden earlier, remove its entry from `hidden_models`.
+Probes never treat a transient network failure or a 5xx response as proof that a model is broken: the model stays visible and the next check probes it again. Probes skip hidden models and never unhide one; to restore one hidden earlier, remove its entry from `hidden_models`.

@@ -1,7 +1,6 @@
 /** StepFun's OpenAI-compatible model catalog. */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import { BASE_URL_STEPFUN, PROVIDER_STEPFUN } from "../../constants.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
 
@@ -30,5 +29,5 @@ export async function fetchStepfunModels(
 		signal,
 		keySource,
 	);
-	return applyHidden(models, PROVIDER_STEPFUN);
+	return models;
 }

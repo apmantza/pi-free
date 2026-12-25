@@ -21,7 +21,11 @@ import type {
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_OPENCODE_FREE } from "../constants.ts";
-import { getOpencodeApiKey, toggleModelViewOverride } from "../config.ts";
+import {
+	applyHidden,
+	getOpencodeApiKey,
+	toggleModelViewOverride,
+} from "../config.ts";
 import { isChatModel, isChatModelConfig } from "./types.ts";
 import { recordAction } from "./action-log.ts";
 import { createLogger, withRunId } from "./logger.ts";
@@ -703,11 +707,15 @@ function createProviderState(
 	);
 
 	// Keep wire APIs in the catalog/cache, but publish one dispatch API so
-	// Pi calls our provider wrapper for every OpenCode model (#635).
+	// Pi calls our provider wrapper for every OpenCode model (#635). This is
+	// also where hidden models leave: Pi has no view filter for this provider.
 	const currentModels = (
 		models = stateForRefresh?.toggleState.getCurrentModels() ?? allModels,
 	): ProviderModelConfig[] =>
-		models.map((model) => ({ ...model, api: OPENCODE_DYNAMIC_API }));
+		applyHidden(models, config.id).map((model) => ({
+			...model,
+			api: OPENCODE_DYNAMIC_API,
+		}));
 
 	// No return-type annotation: Babel 8 (Stryker's instrumenter parser)
 	// rejects typed arrows in ternary position (UnexpectedTypeAnnotation).
@@ -1096,17 +1104,13 @@ function registerToggleCommand(
 			`${config.id} ${next === applied.mode ? "" : `(asked ${next}, got ${applied.mode}) `}${applied.mode} (${applied.models.length} models)`,
 		);
 
-		if (applied.mode === "all") {
-			ctx.ui.notify(
-				`${config.id}: showing all ${state.stored.all.length} models`,
-				"info",
-			);
-		} else {
-			ctx.ui.notify(
-				`${config.id}: showing ${state.stored.free.length} free models`,
-				"info",
-			);
-		}
+		const count = applyHidden(applied.models, config.id).length;
+		ctx.ui.notify(
+			applied.mode === "all"
+				? `${config.id}: showing all ${count} models`
+				: `${config.id}: showing ${count} free models`,
+			"info",
+		);
 	}
 }
 

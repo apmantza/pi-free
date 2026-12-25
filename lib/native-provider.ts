@@ -519,7 +519,7 @@ export function registerNativeAvailabilityProbe(
 				ctx.ui.notify(`No ${label} API key configured`, "warning");
 				return;
 			}
-			const models = handle.stored.all;
+			const models = applyHidden(handle.stored.all, providerId);
 			ctx.ui.notify(`Probing ${models.length} ${label} models…`, "info");
 			const summary = await probe.run(apiKey, models, {
 				onHidden: () => registerNativeProvider(pi, handle.provider),
@@ -541,8 +541,10 @@ export function registerNativeAvailabilityProbe(
 				const apiKey = await currentKey(ctx);
 				if (!apiKey) return;
 				await handle.firstCatalog;
-				autoProbe ??= probe.autoProbeHandler(apiKey, handle.stored.free, () =>
-					registerNativeProvider(pi, handle.provider),
+				autoProbe ??= probe.autoProbeHandler(
+					apiKey,
+					applyHidden(handle.stored.free, providerId),
+					() => registerNativeProvider(pi, handle.provider),
 				);
 				await autoProbe();
 			},
@@ -729,7 +731,7 @@ export function registerNativeProvider(
 ): void {
 	if (shouldUseLegacyProviderBridge(pi)) {
 		// Host expects the legacy (name, config) form — bridge to it.
-		registerLegacyProviderFromNative(pi, provider);
+		registerLegacyProviderFromNative(pi, withVisibleCatalog(provider));
 		return;
 	}
 
@@ -810,13 +812,14 @@ export function registerNativeProviderToggle(
 			// only by a network publication): never present subset counts
 			// as catalog totals (TLC ToggleB NoSubsetAsAll).
 			const complete = stored.complete === true;
-			const freeCount = stored.free.length;
-			const paidCount = stored.all.length - freeCount;
+			const allCount = applyHidden(stored.all, providerId).length;
+			const freeCount = applyHidden(stored.free, providerId).length;
+			const paidCount = allCount - freeCount;
 			if (showPaid && stored.all.length > 0) {
 				ctx.ui.notify(
 					complete
-						? `${providerId}: showing all ${stored.all.length} models (${freeCount} free, ${paidCount} paid)`
-						: `${providerId}: showing ${stored.all.length} restored models (full catalog not yet fetched; paid count unknown)`,
+						? `${providerId}: showing all ${allCount} models (${freeCount} free, ${paidCount} paid)`
+						: `${providerId}: showing ${allCount} restored models (full catalog not yet fetched; paid count unknown)`,
 					"info",
 				);
 			} else {

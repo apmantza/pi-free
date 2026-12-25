@@ -23,11 +23,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	applyHidden,
-	getOrcarouterApiKey,
-	getOrcarouterShowPaid,
-} from "../../config.ts";
+import { getOrcarouterApiKey, getOrcarouterShowPaid } from "../../config.ts";
 import {
 	BASE_URL_ORCAROUTER,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -264,13 +260,10 @@ async function fetchOrcaRouterModels(
 	_logger.info(`[orcarouter] Fetched ${models.length} text models`);
 
 	const enriched = await safeEnrichModelsWithModelsDev(models);
-	return applyHidden(
-		enriched.map((model) => ({
-			...model,
-			_orcarouterMetadataVersion: ORCAROUTER_METADATA_VERSION,
-		})),
-		PROVIDER_ORCAROUTER,
-	) as OrcaRouterProviderModel[];
+	return enriched.map((model) => ({
+		...model,
+		_orcarouterMetadataVersion: ORCAROUTER_METADATA_VERSION,
+	})) as OrcaRouterProviderModel[];
 }
 
 /** Everything Pi registers for OrcaRouter; tests drive the same object. */

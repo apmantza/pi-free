@@ -9,7 +9,6 @@
  */
 
 import type { Model } from "@earendil-works/pi-ai/compat";
-import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_CLINE,
 	CLINE_EXTENSION_VERSION,
@@ -277,12 +276,9 @@ async function fetchClineModels(
 		? models.filter((m) => m.cost.input === 0 && m.cost.output === 0)
 		: models;
 
-	return applyHidden(
-		await safeEnrichModelsWithModelsDev(filtered, {
-			providerId: PROVIDER_CLINE,
-		}),
-		PROVIDER_CLINE,
-	);
+	return safeEnrichModelsWithModelsDev(filtered, {
+		providerId: PROVIDER_CLINE,
+	});
 }
 
 // =============================================================================

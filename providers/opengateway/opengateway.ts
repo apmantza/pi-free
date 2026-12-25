@@ -14,11 +14,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	applyHidden,
-	getOpengatewayApiKey,
-	getOpengatewayShowPaid,
-} from "../../config.ts";
+import { getOpengatewayApiKey, getOpengatewayShowPaid } from "../../config.ts";
 import {
 	BASE_URL_OPENGATEWAY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -239,10 +235,7 @@ export function mapOpenGatewayModel(
 }
 
 export function getInitialOpenGatewayModels(): ProviderModelConfig[] {
-	return applyHidden(
-		INITIAL_OPEN_GATEWAY_MODELS.map(mapOpenGatewayModel),
-		PROVIDER_OPENGATEWAY,
-	);
+	return INITIAL_OPEN_GATEWAY_MODELS.map(mapOpenGatewayModel);
 }
 
 export async function fetchOpenGatewayModels(
@@ -282,7 +275,7 @@ export async function fetchOpenGatewayModels(
 	});
 
 	_logger.info(`[opengateway] Fetched ${models.length} models`);
-	return applyHidden(models, PROVIDER_OPENGATEWAY);
+	return models;
 }
 
 /** Everything Pi registers for OpenGateway; tests drive the same object. */

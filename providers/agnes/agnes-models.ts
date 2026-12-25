@@ -12,7 +12,6 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { applyHidden } from "../../config.ts";
 import { BASE_URL_AGNES, PROVIDER_AGNES } from "../../constants.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
 
@@ -69,5 +68,5 @@ export async function fetchAgnesModels(
 		return [{ ...model, _freeKnown: true, _isFree: known.free }];
 	});
 
-	return applyHidden(stamped, PROVIDER_AGNES);
+	return stamped;
 }
