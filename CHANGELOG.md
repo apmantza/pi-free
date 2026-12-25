@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A saved setting always takes effect at once** — a save made in the same clock tick as the write before it was ignored by the running Pi until the file changed again ([#780](https://github.com/apmantza/pi-free/issues/780)).
 - **`/toggle-free` hides StepFun's and GMI's paid models for good** — both are shown by default, and switching to free-only brought them back at the next start.
 - **A model you unhide comes back at once** — hidden models were dropped while a catalog was fetched, so one hidden during a refresh stayed missing after you unhid it until the next refresh. `/hide-provider opencode-free` and hidden `opencode-free` models said "hidden" and stayed listed; they are hidden now. Auto-fallback never picks a hidden model, `/probe-<provider>` skips them, and the model counts leave them out. On Oh My Pi, the list now follows the free view too; it used to show paid models as well. ([#766](https://github.com/apmantza/pi-free/issues/766)).
+- **A TokenRouter outage counts as a failed refresh** — a failed or rejected catalog request was reported as "no models", so when no other provider answered, pi-free waited an hour instead of five minutes before trying again. A reply without a model list from TokenRouter, B.AI, Routeway, Novita, StepFun, SambaNova, GMI, InferX or Agnes is now a failure too (#768)
 
 ## [2.10.0] - 2026-12-14
 
