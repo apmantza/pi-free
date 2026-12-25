@@ -105,11 +105,15 @@ describe("a corrupt free.json", () => {
 
 	it("is backed up once when it becomes corrupt while Pi runs", async () => {
 		const config = await start();
-		writeFileSync(file(), '{"kilo_api_key": "SECRET"');
+		writeFileSync(file(), '{"kilo_api_key": SECRET}');
 		// Recurrence: reads backed the file up too, so each start and each
 		// save added another copy of the user's keys.
 		for (let i = 0; i < 5; i++) expect(config.getFreeOnly()).toBe(true);
 		expect(backups()).toEqual([]);
+		// The parser's message quotes the text around the mistake: a key.
+		const log = await readLog();
+		expect(log).toContain("not valid JSON");
+		expect(log).not.toContain("SECRET");
 		await config.saveConfig({ free_only: false });
 		expect(backups()).toHaveLength(1);
 		expect(onDisk().free_only).toBe(false);

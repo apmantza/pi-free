@@ -426,7 +426,14 @@ export function loadConfigFile(): PiFreeConfig {
 		loggedLoadFailure = undefined;
 		return cachedConfig;
 	} catch (err) {
-		const error = err instanceof Error ? err.message : String(err);
+		// Never the parser's own message: it quotes the text around the
+		// mistake, which can be part of an API key.
+		const error =
+			err instanceof SyntaxError
+				? "the file is not valid JSON"
+				: err instanceof Error
+					? err.message
+					: String(err);
 		if (error !== loggedLoadFailure) {
 			loggedLoadFailure = error;
 			_logger.error("Could not read config file — using the defaults", {
