@@ -106,3 +106,42 @@ it.each(REFUSED_SAVES)(
 		expect(await readLog()).toContain("Free-only mode not saved");
 	},
 );
+
+it("/toggle-auto-fallback saves each new state", async () => {
+	await boot(true);
+	for (const [state, saved] of [
+		["ON", true],
+		["OFF", false],
+	] as const) {
+		notices.length = 0;
+		await session.prompt("/toggle-auto-fallback");
+		expect(notices.join("\n")).toContain(`Auto-fallback: ${state}`);
+		expect(readConfig().auto_fallback).toBe(saved);
+	}
+});
+
+it.each([
+	["/toggle-free", "Free-only mode: "],
+	["/toggle-auto-fallback", "Auto-fallback: "],
+])(
+	"two quick %s calls switch there and back (#756)",
+	async (command, toast) => {
+		// Recurrence: both calls read the mode before either had saved it, so
+		// both switched the same way and both said so.
+		await boot(true);
+		notices.length = 0;
+		const before = readConfig();
+		await Promise.all([session.prompt(command), session.prompt(command)]);
+		const toasts = () => notices.filter((notice) => notice.startsWith(toast));
+		await vi.waitFor(() => expect(toasts()).toHaveLength(2));
+		await settledWrites();
+		expect(
+			toasts()
+				.map((notice) => /ON|OFF/u.exec(notice)?.[0])
+				.sort(),
+		).toEqual(["OFF", "ON"]);
+		expect(readConfig().free_only).toBe(before.free_only);
+		expect(readConfig().auto_fallback).toBe(before.auto_fallback);
+		expect(await currentMode()).toBe(true);
+	},
+);
