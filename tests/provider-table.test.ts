@@ -24,6 +24,8 @@ let config: typeof import("../config.ts");
 let keyed: (Entry & { apiKey: NonNullable<Entry["apiKey"]> })[];
 let template: Record<string, unknown>;
 const registered = new Map<string, Provider>();
+type Handler = (args: string, ctx: unknown) => Promise<void>;
+const registeredCommands = new Map<string, Handler>();
 
 async function resolveKey(id: string): Promise<unknown> {
 	const auth = registered.get(id)?.auth.apiKey;
@@ -50,11 +52,13 @@ beforeAll(async () => {
 	template = JSON.parse(readFileSync(join(home, ".pi/free.json"), "utf8"));
 
 	const { default: piFree } = await import("../index.ts");
-	// Only registerProvider matters here; every other host call is a no-op.
+	// Providers and commands matter here; every other host call is a no-op.
 	const pi = new Proxy(
 		{
 			registerProvider: (provider: Provider) =>
 				registered.set(provider.id, provider),
+			registerCommand: (name: string, command: { handler: Handler }) =>
+				registeredCommands.set(name, command.handler),
 		} as Record<string, unknown>,
 		{ get: (target, name) => target[name as string] ?? (() => undefined) },
 	);
@@ -104,6 +108,24 @@ describe("PROVIDER_META", () => {
 		expect(registered.get("stepfun")?.auth.apiKey?.name).toBe(
 			"StepFun API key",
 		);
+	});
+
+	// Recurrence (#690): /probe-<id> used a key captured at registration. It
+	// now looks the key up in the table; losing that reports "No API key" to
+	// everyone who set an env var instead of using /login.
+	it("gives /probe-<id> the configured key when Pi has no login stored", async () => {
+		const probe = async (id: string) => {
+			const notify = vi.fn();
+			await registeredCommands.get(`probe-${id}`)?.("", { ui: { notify } });
+			return String(notify.mock.calls[0]?.[0]);
+		};
+		for (const id of ["deepinfra", "novita", "routeway", "sambanova"]) {
+			const env = config.getProviderApiKeyEnv(id) as string;
+			expect(await probe(id)).toMatch(/^No .* API key configured$/);
+			vi.stubEnv(env, "env-key");
+			expect(await probe(id)).toMatch(/^Probing /);
+			vi.stubEnv(env, "");
+		}
 	});
 
 	it("resolves each provider's key from the file, then the env var, and nothing without one", async () => {
