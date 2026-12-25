@@ -901,10 +901,6 @@ export function isOhMyPiCompat(): boolean {
 // API Keys (getters so runtime config changes are visible)
 // =============================================================================
 
-export function getNvidiaApiKey(): string | undefined {
-	return resolve("NVIDIA_API_KEY", loadConfigFile().nvidia_api_key);
-}
-
 export function getZenmuxApiKey(): string | undefined {
 	return resolve("ZENMUX_API_KEY", loadConfigFile().zenmux_api_key);
 }

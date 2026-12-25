@@ -343,37 +343,19 @@ describe("show-paid getters", () => {
 // =============================================================================
 
 describe("API key getters", () => {
-	it("getNvidiaApiKey reads from env var over file", async () => {
-		vi.stubEnv("NVIDIA_API_KEY", "nv-env-key");
+	it("a key getter falls back to the file, then to undefined", async () => {
 		vi.stubEnv("HOME", "/tmp");
+		vi.stubEnv("ZENMUX_API_KEY", "");
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
 		__mockData.set(
 			configPath(),
-			JSON.stringify({ nvidia_api_key: "nv-file-key" }),
+			JSON.stringify({ zenmux_api_key: "file-key" }),
 		);
 
-		const { getNvidiaApiKey } = await import("../config.ts");
-		expect(getNvidiaApiKey()).toBe("nv-env-key");
-	});
-
-	it("getNvidiaApiKey falls back to file value", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(
-			configPath(),
-			JSON.stringify({ nvidia_api_key: "nv-file-key" }),
-		);
-
-		const { getNvidiaApiKey } = await import("../config.ts");
-		expect(getNvidiaApiKey()).toBe("nv-file-key");
-	});
-
-	it("getNvidiaApiKey returns undefined when not set anywhere", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const { getNvidiaApiKey } = await import("../config.ts");
-		expect(getNvidiaApiKey()).toBeUndefined();
+		const { getGmiApiKey, getZenmuxApiKey } = await import("../config.ts");
+		expect(getZenmuxApiKey()).toBe("file-key");
+		expect(getGmiApiKey()).toBeUndefined();
 	});
 
 	it("getOpengatewayApiKey prefers the environment", async () => {

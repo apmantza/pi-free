@@ -14,12 +14,10 @@ export {
 	logWarning,
 	MAX_RETRY_BACKOFF_MS,
 	parseModelResponse,
-	withFetchDeadline,
 	withSignal,
 } from "./fetch.ts";
 export {
 	cleanModelName,
 	fetchOpenAICompatibleModels,
-	isUsableModel,
 	mapOpenRouterModel,
 } from "./model-map.ts";
