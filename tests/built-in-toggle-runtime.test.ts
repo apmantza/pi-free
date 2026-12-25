@@ -3,7 +3,7 @@
  * Only HTTP is mocked (host boundary); direct callback tests missed auth errors
  * raised by Pi before our refreshModels callback ever ran. No child processes.
  */
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
 	createAgentSession,
@@ -13,6 +13,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string;
 let session:
@@ -22,11 +23,9 @@ let session:
 afterEach(async () => {
 	session?.dispose();
 	session = undefined;
-	const { flushLogsSync } = await import("../lib/logger.ts");
-	flushLogsSync();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 it.each(["absent", "environment", "stored-go", "stored-free"])(

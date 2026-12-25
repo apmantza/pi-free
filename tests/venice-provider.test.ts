@@ -8,10 +8,11 @@
  * api.venice.ai/api/v1/models?type=text endpoint on 2026-11-15.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const fixture = JSON.parse(
 	readFileSync(
@@ -47,10 +48,10 @@ beforeEach(() => {
 	);
 });
 
-afterEach(() => {
+afterEach(async () => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 async function refreshed() {

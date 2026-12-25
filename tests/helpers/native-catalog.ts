@@ -9,10 +9,11 @@
  * body, and refuses all other hosts (models.dev enrichment fails open).
  */
 
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import { removeHome } from "./remove-home.ts";
 import type { NativeOpenAIProviderOptions } from "../../lib/native-provider.ts";
 
 export function useCatalogHttp(
@@ -46,10 +47,10 @@ export function useCatalogHttp(
 			}),
 		);
 	});
-	afterEach(() => {
+	afterEach(async () => {
 		vi.unstubAllGlobals();
 		vi.unstubAllEnvs();
-		rmSync(home, { recursive: true, force: true });
+		await removeHome(home);
 	});
 	return { bodies: () => bodies };
 }

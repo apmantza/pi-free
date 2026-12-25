@@ -7,10 +7,11 @@
  * `commandCodeProvider` registers with Pi; requests are built by pi-ai's real
  * anthropic-messages and openai-completions streams through the lazy bridge.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Api, Model, Provider } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 interface CatalogRow {
 	id: string;
@@ -60,10 +61,10 @@ beforeEach(() => {
 	);
 });
 
-afterEach(() => {
+afterEach(async () => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 /**

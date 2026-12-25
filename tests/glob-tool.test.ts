@@ -5,103 +5,86 @@
  * `tools[]` to carry `bash, edit, glob, grep, read`; Pi's file finder is named
  * `find` and its defaults omit `grep`, so an opencode-free request presented
  * fewer than the five and was refused with 403 FreeTierError.
- *
- * The find backend is stubbed via `FindOperations`, so the suite runs on any OS
- * with no `fd`/`rg` installed.
  */
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import {
-	addOpenCodeFreeGateTools,
-	GLOB_TOOL_NAME,
-	registerGlobTool,
-} from "../lib/glob-tool.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bootPiSession, disposePiSession } from "./helpers/pi-session.ts";
 
-interface CapturedPi {
-	tools: ToolDefinition[];
-}
+describe("glob in a session", () => {
+	afterEach(disposePiSession);
 
-function fakePi(): ExtensionAPI & CapturedPi {
-	const tools: ToolDefinition[] = [];
-	return {
-		tools,
-		registerTool: (tool: ToolDefinition) => {
-			tools.push(tool);
-		},
-	} as unknown as ExtensionAPI & CapturedPi;
-}
-
-/** OS-neutral fake root; the stubbed operations never touch the filesystem. */
-const FAKE_CWD = join(tmpdir(), "pi-free-glob-tool-test");
-
-describe("registerGlobTool", () => {
-	it("registers find's definition under the name glob", async () => {
-		const pi = fakePi();
-		await registerGlobTool(pi, FAKE_CWD, {
-			operations: {
-				exists: () => true,
-				glob: () => ["alpha.ts", "beta.ts"],
-			},
+	it("is inactive until an opencode-free turn, and then runs Pi's find", async () => {
+		// Recurrence (#764): the tool was built from an import of the host that
+		// fails in a real install, so it was missing there without a word.
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(null, { status: 503 })),
+		);
+		const { session, runtime } = await bootPiSession({
+			config: { free_only: false },
+			auth: { opencode: { type: "api_key", key: "k" } },
 		});
+		// The user's own `grep` must outlive the opencode-free turn.
+		session.setActiveToolsByName(["read", "bash", "edit", "grep"]);
+		const before = session.getActiveToolNames();
+		expect(session.getAllTools().map(({ name }) => name)).not.toContain("glob");
+		await session.setModel(runtime.getModel("opencode-free", "big-pickle")!);
 
-		expect(pi.tools).toHaveLength(1);
-		const tool = pi.tools[0]!;
-		expect(tool.name).toBe(GLOB_TOOL_NAME);
-		expect(tool.name).toBe("glob");
-		expect(tool.label).toBe("glob");
-		// Find's own schema is reused verbatim (pattern + optional path/limit).
-		expect(tool.parameters).toBeDefined();
-
-		const result = (await tool.execute(
-			"call-1",
-			{ pattern: "**/*.ts" } as never,
-			undefined,
-			undefined,
-			{ cwd: FAKE_CWD } as never,
-		)) as { content: Array<{ type: string; text?: string }> };
-		const text = result.content.map((part) => part.text ?? "").join("");
-		expect(text).toContain("alpha.ts");
-		expect(text).toContain("beta.ts");
-	});
-});
-
-describe("addOpenCodeFreeGateTools", () => {
-	it("adds glob and grep for opencode-free, preserving the current selection", () => {
-		const event = {
-			systemPromptOptions: { selectedTools: ["read", "bash", "edit"] },
+		const {
+			fauxAssistantMessage,
+			fauxToolCall,
+			createAssistantMessageEventStream,
+		} = await import("@earendil-works/pi-ai/compat");
+		const replies = [
+			fauxAssistantMessage([fauxToolCall("glob", { pattern: "*.none" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+			fauxAssistantMessage("done"),
+		];
+		session.agent.streamFunction = () => {
+			const message = replies.shift()!;
+			const stream = createAssistantMessageEventStream();
+			stream.push({
+				type: "done",
+				reason: message.stopReason as "stop" | "toolUse",
+				message,
+			});
+			return stream;
 		};
-		addOpenCodeFreeGateTools(event, "opencode-free");
-		expect(event.systemPromptOptions.selectedTools).toEqual([
-			"read",
-			"bash",
-			"edit",
-			"glob",
-			"grep",
+		const calls: unknown[] = [];
+		session.subscribe((event) => {
+			if (event.type === "tool_execution_start") {
+				calls.push([event.toolName, event.args]);
+			}
+		});
+		await session.prompt("find files");
+		expect(session.getActiveToolNames()).toEqual(
+			expect.arrayContaining(["bash", "edit", "glob", "grep", "read"]),
+		);
+		expect(calls).toEqual([
+			["glob", { pattern: "*.none" }],
+			["find", { pattern: "*.none" }],
 		]);
-	});
+		const reply = session.messages.find((m) => m.role === "toolResult");
+		// Whatever find answers here, it was reachable.
+		expect(JSON.stringify(reply)).not.toMatch(/not found|not callable/u);
 
-	it("is idempotent across repeated turns", () => {
-		const event = {
-			systemPromptOptions: { selectedTools: ["read", "bash", "edit"] },
-		};
-		addOpenCodeFreeGateTools(event, "opencode-free");
-		addOpenCodeFreeGateTools(event, "opencode-free");
-		expect(event.systemPromptOptions.selectedTools).toEqual([
-			"read",
-			"bash",
-			"edit",
-			"glob",
-			"grep",
-		]);
-	});
+		// Pi before 0.99 passes no executeTool.
+		const glob = session.getToolDefinition("glob")!;
+		await expect(
+			glob.execute("1", { pattern: "*" }, undefined, undefined, {} as never),
+		).rejects.toThrow("glob needs Pi 0.99 or newer");
+		for (const isError of [true, false]) {
+			const ctx = { executeTool: async () => ({ result: {}, isError }) };
+			expect(
+				await glob.execute("1", {}, undefined, undefined, ctx as never),
+			).toEqual({ isError });
+		}
 
-	it("does not touch other providers", () => {
-		const event = { systemPromptOptions: { selectedTools: ["read"] } };
-		addOpenCodeFreeGateTools(event, "zenmux");
-		addOpenCodeFreeGateTools(event, undefined);
-		expect(event.systemPromptOptions.selectedTools).toEqual(["read"]);
+		// Recurrence: Pi keeps an edited selection, so the gate's tools stayed
+		// active for every provider used afterwards.
+		await session.setModel(runtime.getModel("llm7", "default")!);
+		await session.prompt("hello");
+		expect(session.getActiveToolNames()).toEqual(before);
 	});
 });

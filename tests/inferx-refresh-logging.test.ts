@@ -5,10 +5,11 @@
  * the logger mirrors warnings to console.warn at LOG_LEVEL=warn.
  */
 
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Provider } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string;
 let warn: ReturnType<typeof vi.spyOn>;
@@ -37,11 +38,11 @@ beforeEach(() => {
 	);
 });
 
-afterEach(() => {
+afterEach(async () => {
 	warn.mockRestore();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 async function registered(): Promise<Provider> {

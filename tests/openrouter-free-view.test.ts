@@ -35,6 +35,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const STORED_KEY = "stored-openrouter-fixture";
 const PAID_ROUTERS = [
@@ -51,10 +52,9 @@ let notices: string[];
 afterEach(async () => {
 	owner?.session.dispose();
 	owner = undefined;
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 	home = undefined;
 });
 
@@ -201,9 +201,12 @@ function expectFreeView(native: ModelRuntime, runtime: ModelRuntime): void {
 		expect(nativeIds.has(model.id), model.id).toBe(true);
 		expect([model.cost.input, model.cost.output], model.id).toEqual([0, 0]);
 	}
-	// Every model OpenRouter publishes as `:free` stays visible.
+	// Every model OpenRouter publishes as `:free` stays visible, except the one
+	// that never returns text (#774).
+	const noText = "scaledown/toolcall:free";
+	expect(runtime.getModel("openrouter", noText)).toBeUndefined();
 	const published = nativeChat
-		.filter((model) => model.id.endsWith(":free"))
+		.filter((model) => model.id.endsWith(":free") && model.id !== noText)
 		.map((model) => model.id);
 	expect(published.length).toBeGreaterThan(0);
 	expect(visible.map((model) => model.id)).toEqual(

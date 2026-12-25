@@ -36,6 +36,7 @@ import {
 } from "./refresh-sync.ts";
 import { saveOrNotify } from "./save-or-notify.ts";
 import { isStaleContextError } from "./stale-ctx.ts";
+import { isForCoding } from "./not-for-coding.ts";
 import {
 	isFreeModel,
 	registerWithGlobalToggle,
@@ -280,9 +281,9 @@ export function filterNativeModels<T extends Model<Api>>(
 	const freeOnly =
 		options.forceFree === true || resolveModelView(providerId) === "free";
 	const freeIds = new Set(options.freeModels.map((model) => model.id));
-	const visible = freeOnly
-		? models.filter((model) => freeIds.has(model.id))
-		: models;
+	const visible = models.filter(
+		(model) => isForCoding(model.id) && (!freeOnly || freeIds.has(model.id)),
+	);
 	// SAFETY: T extends Model<Api> (declared on the function), and every Model
 	// carries the same fields as ProviderModelConfig plus provider/api/baseUrl.
 	// applyHidden is a plain passthrough filter on shared fields, so the cast
