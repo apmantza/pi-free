@@ -472,104 +472,184 @@ function resolveBool(envKey: string, fileVal?: boolean): boolean {
 
 // =============================================================================
 // Per-provider metadata table
-// Adding a new provider only requires a single entry here plus the
-// corresponding field in the PiFreeConfig interface and CONFIG_TEMPLATE.
-// Each entry pairs the provider ID with its env-var prefix (used for both
-// the API key and show_paid flag) and the typed key on PiFreeConfig.
+// Each entry pairs the provider ID with the env vars and PiFreeConfig keys it
+// reads. tests/provider-table.test.ts fails when an entry lacks its template
+// keys, its docs, or an auth that reads them.
 // =============================================================================
 
 interface ProviderMeta {
 	id: string;
-	/** Env var prefix, e.g. "KILO" => KILO_SHOW_PAID and KILO_API_KEY */
+	/** Env var prefix, e.g. "KILO" => KILO_SHOW_PAID */
 	prefix: string;
 	/** Key in PiFreeConfig holding the show_paid value */
 	showPaidKey: keyof PiFreeConfig;
+	/** Where the API key is read from; absent when Pi owns the credential. */
+	apiKey?: { env: string; field: keyof PiFreeConfig & `${string}_api_key` };
 }
 
-const PROVIDER_META: readonly ProviderMeta[] = [
-	{ id: PROVIDER_KILO, prefix: "KILO", showPaidKey: "kilo_show_paid" },
-	{ id: PROVIDER_CLINE, prefix: "CLINE", showPaidKey: "cline_show_paid" },
-	{ id: PROVIDER_ZENMUX, prefix: "ZENMUX", showPaidKey: "zenmux_show_paid" },
-	{ id: PROVIDER_LLM7, prefix: "LLM7", showPaidKey: "llm7_show_paid" },
+export const PROVIDER_META: readonly ProviderMeta[] = [
+	{
+		id: PROVIDER_KILO,
+		prefix: "KILO",
+		showPaidKey: "kilo_show_paid",
+		apiKey: { env: "KILO_API_KEY", field: "kilo_api_key" },
+	},
+	{
+		id: PROVIDER_CLINE,
+		prefix: "CLINE",
+		showPaidKey: "cline_show_paid",
+		apiKey: { env: "CLINE_API_KEY", field: "cline_api_key" },
+	},
+	{
+		id: PROVIDER_ZENMUX,
+		prefix: "ZENMUX",
+		showPaidKey: "zenmux_show_paid",
+		apiKey: { env: "ZENMUX_API_KEY", field: "zenmux_api_key" },
+	},
+	{
+		id: PROVIDER_LLM7,
+		prefix: "LLM7",
+		showPaidKey: "llm7_show_paid",
+		apiKey: { env: "LLM7_API_KEY", field: "llm7_api_key" },
+	},
 	{
 		id: PROVIDER_DEEPINFRA,
 		prefix: "DEEPINFRA",
 		showPaidKey: "deepinfra_show_paid",
+		apiKey: { env: "DEEPINFRA_TOKEN", field: "deepinfra_api_key" },
 	},
 	{
 		id: PROVIDER_SAMBANOVA,
 		prefix: "SAMBANOVA",
 		showPaidKey: "sambanova_show_paid",
+		apiKey: { env: "SAMBANOVA_API_KEY", field: "sambanova_api_key" },
 	},
-	{ id: PROVIDER_NOVITA, prefix: "NOVITA", showPaidKey: "novita_show_paid" },
-	{ id: PROVIDER_VENICE, prefix: "VENICE", showPaidKey: "venice_show_paid" },
-	{ id: PROVIDER_INFRON, prefix: "INFRON", showPaidKey: "infron_show_paid" },
-	{ id: PROVIDER_MERGE, prefix: "MERGE", showPaidKey: "merge_show_paid" },
+	{
+		id: PROVIDER_NOVITA,
+		prefix: "NOVITA",
+		showPaidKey: "novita_show_paid",
+		apiKey: { env: "NOVITA_API_KEY", field: "novita_api_key" },
+	},
+	{
+		id: PROVIDER_VENICE,
+		prefix: "VENICE",
+		showPaidKey: "venice_show_paid",
+		apiKey: { env: "VENICE_API_KEY", field: "venice_api_key" },
+	},
+	{
+		id: PROVIDER_INFRON,
+		prefix: "INFRON",
+		showPaidKey: "infron_show_paid",
+		apiKey: { env: "INFRON_API_KEY", field: "infron_api_key" },
+	},
+	{
+		id: PROVIDER_MERGE,
+		prefix: "MERGE",
+		showPaidKey: "merge_show_paid",
+		apiKey: { env: "MERGE_API_KEY", field: "merge_api_key" },
+	},
 	{
 		id: PROVIDER_COMMANDCODE,
 		prefix: "COMMANDCODE",
 		showPaidKey: "commandcode_show_paid",
+		apiKey: { env: "COMMAND_CODE_API_KEY", field: "commandcode_api_key" },
 	},
 	{
 		id: PROVIDER_ROUTEWAY,
 		prefix: "ROUTEWAY",
 		showPaidKey: "routeway_show_paid",
+		apiKey: { env: "ROUTEWAY_API_KEY", field: "routeway_api_key" },
 	},
 	{
 		id: PROVIDER_OPENGATEWAY,
 		prefix: "OPENGATEWAY",
 		showPaidKey: "opengateway_show_paid",
+		apiKey: { env: "OPENGATEWAY_API_KEY", field: "opengateway_api_key" },
 	},
 	{
 		id: PROVIDER_TOKENROUTER,
 		prefix: "TOKENROUTER",
 		showPaidKey: "tokenrouter_show_paid",
+		apiKey: { env: "TOKENROUTER_API_KEY", field: "tokenrouter_api_key" },
 	},
-	{ id: PROVIDER_ANYAPI, prefix: "ANYAPI", showPaidKey: "anyapi_show_paid" },
-	{ id: PROVIDER_BAI, prefix: "BAI", showPaidKey: "bai_show_paid" },
+	{
+		id: PROVIDER_ANYAPI,
+		prefix: "ANYAPI",
+		showPaidKey: "anyapi_show_paid",
+		apiKey: { env: "ANYAPI_API_KEY", field: "anyapi_api_key" },
+	},
+	{
+		id: PROVIDER_BAI,
+		prefix: "BAI",
+		showPaidKey: "bai_show_paid",
+		apiKey: { env: "BAI_API_KEY", field: "bai_api_key" },
+	},
 	{
 		id: PROVIDER_ORCAROUTER,
 		prefix: "ORCAROUTER",
 		showPaidKey: "orcarouter_show_paid",
+		apiKey: { env: "ORCAROUTER_API_KEY", field: "orcarouter_api_key" },
 	},
-	{ id: PROVIDER_XKIRO, prefix: "XKIRO", showPaidKey: "xkiro_show_paid" },
-	{ id: PROVIDER_INFERX, prefix: "INFERX", showPaidKey: "inferx_show_paid" },
+	{
+		id: PROVIDER_XKIRO,
+		prefix: "XKIRO",
+		showPaidKey: "xkiro_show_paid",
+		apiKey: { env: "XKIRO_API_KEY", field: "xkiro_api_key" },
+	},
+	{
+		id: PROVIDER_INFERX,
+		prefix: "INFERX",
+		showPaidKey: "inferx_show_paid",
+		apiKey: { env: "INFERX_API_KEY", field: "inferx_api_key" },
+	},
 	{
 		id: PROVIDER_AMD_TOKENLAB,
 		prefix: "AMD_TOKENLAB",
 		showPaidKey: "amd_tokenlab_show_paid",
+		apiKey: { env: "AMD_TOKENLAB_API_KEY", field: "amd_tokenlab_api_key" },
 	},
 	{
 		id: PROVIDER_TRUSTEDROUTER,
 		prefix: "TRUSTEDROUTER",
 		showPaidKey: "trustedrouter_show_paid",
+		apiKey: { env: "TRUSTEDROUTER_API_KEY", field: "trustedrouter_api_key" },
 	},
 	{
 		id: PROVIDER_FASTROUTER,
 		prefix: "FASTROUTER",
 		showPaidKey: "fastrouter_show_paid",
+		apiKey: { env: "FASTROUTER_API_KEY", field: "fastrouter_api_key" },
 	},
 	{
 		id: PROVIDER_REQUESTY,
 		prefix: "REQUESTY",
 		showPaidKey: "requesty_show_paid",
+		apiKey: { env: "REQUESTY_API_KEY", field: "requesty_api_key" },
 	},
 	{
 		id: PROVIDER_STEPFUN,
 		prefix: "STEPFUN",
 		showPaidKey: "stepfun_show_paid",
+		apiKey: { env: "STEPFUN_API_KEY", field: "stepfun_api_key" },
 	},
 	{
 		id: PROVIDER_GMI,
 		prefix: "GMI",
 		showPaidKey: "gmi_show_paid",
+		apiKey: { env: "GMI_API_KEY", field: "gmi_api_key" },
 	},
 	{
 		id: PROVIDER_AGNES,
 		prefix: "AGNES",
 		showPaidKey: "agnes_show_paid",
+		apiKey: { env: "AGNES_API_KEY", field: "agnes_api_key" },
 	},
-	{ id: PROVIDER_OLLAMA, prefix: "OLLAMA", showPaidKey: "ollama_show_paid" },
+	{
+		id: PROVIDER_OLLAMA,
+		prefix: "OLLAMA",
+		showPaidKey: "ollama_show_paid",
+		apiKey: { env: "OLLAMA_API_KEY", field: "ollama_api_key" },
+	},
 	{
 		id: PROVIDER_OPENCODE,
 		prefix: "OPENCODE",
@@ -797,8 +877,15 @@ export function getRequestyApiKey(): string | undefined {
 	return resolve("REQUESTY_API_KEY", loadConfigFile().requesty_api_key);
 }
 
-export function getStepfunApiKey(): string | undefined {
-	return resolve("STEPFUN_API_KEY", loadConfigFile().stepfun_api_key);
+/** The configured key of a provider in PROVIDER_META: env var, then file. */
+export function getProviderApiKey(providerId: string): string | undefined {
+	const key = PROVIDER_META_BY_ID.get(providerId)?.apiKey;
+	return key && resolve(key.env, loadConfigFile()[key.field]);
+}
+
+/** The env var a provider's API key is read from. */
+export function getProviderApiKeyEnv(providerId: string): string | undefined {
+	return PROVIDER_META_BY_ID.get(providerId)?.apiKey?.env;
 }
 
 export function getGmiApiKey(): string | undefined {

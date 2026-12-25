@@ -20,6 +20,8 @@ import type {
 import type { ChatModelConfig } from "./types.ts";
 import {
 	applyHidden,
+	getProviderApiKey,
+	getProviderApiKeyEnv,
 	isOhMyPiCompat,
 	toggleModelViewOverride,
 } from "../config.ts";
@@ -130,8 +132,10 @@ export interface NativeOpenAIProviderOptions {
 	providerId: string;
 	name: string;
 	baseUrl: string;
-	auth: ProviderAuth;
-	getApiKey: () => string | undefined;
+	/** Default: an API-key login reading the key named in PROVIDER_META. */
+	auth?: ProviderAuth;
+	/** Default: the key named in PROVIDER_META. */
+	getApiKey?: () => string | undefined;
 	initialModels?: ProviderModelConfig[] | undefined;
 	fetchModels: (
 		apiKey: string,
@@ -289,10 +293,31 @@ export function filterNativeModels<T extends Model<Api>>(
 	) as T[];
 }
 
+/** Fill in the key lookup and login that PROVIDER_META describes. */
+function withKeyDefaults(options: NativeOpenAIProviderOptions) {
+	const { providerId, name } = options;
+	const getApiKey = options.getApiKey ?? (() => getProviderApiKey(providerId));
+	if (options.auth) return { ...options, auth: options.auth, getApiKey };
+	const source = getProviderApiKeyEnv(providerId);
+	if (!source) throw new Error(`${providerId} has no API key in PROVIDER_META`);
+	const label = `${name} API key`;
+	return {
+		...options,
+		getApiKey,
+		auth: createNativeApiKeyAuth({
+			name: label,
+			prompt: label,
+			source,
+			getApiKey,
+		}),
+	};
+}
+
 /** Build a keyed OpenAI-compatible native provider with shared catalog lifecycle. */
 export function createNativeOpenAIProvider(
-	options: NativeOpenAIProviderOptions,
+	input: NativeOpenAIProviderOptions,
 ): NativeOpenAIProviderHandle {
+	const options = withKeyDefaults(input);
 	const streams = options.streams ?? lazyOpenAICompletionsApi();
 	const stored: StoredModels = { free: [], all: [] };
 	let markCatalog!: () => void;
@@ -434,8 +459,9 @@ export function createNativeOpenAIProvider(
 /** Register a shared keyed OpenAI-compatible native provider and its lifecycle. */
 export function registerNativeOpenAIProvider(
 	pi: ExtensionAPI,
-	options: NativeOpenAIProviderOptions,
+	input: NativeOpenAIProviderOptions,
 ): NativeOpenAIProviderHandle {
+	const options = withKeyDefaults(input);
 	const handle = createNativeOpenAIProvider(options);
 	registerNativeProvider(pi, handle.provider);
 	const reRegister = () => {

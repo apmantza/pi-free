@@ -20,7 +20,6 @@ vi.mock("../config.ts", () => ({
 	getCommandCodeApiKey: () => undefined,
 	getInfronApiKey: () => undefined,
 	getVeniceApiKey: () => undefined,
-	getStepfunApiKey: () => undefined,
 	getAnyapiApiKey: () => undefined,
 	getBaiApiKey: () => undefined,
 	getOpengatewayApiKey: () => undefined,
@@ -44,7 +43,6 @@ import { sambanovaAuth } from "../providers/sambanova/sambanova-auth.ts";
 import { commandCodeAuth } from "../providers/commandcode/commandcode-auth.ts";
 import { infronAuth } from "../providers/infron/infron-auth.ts";
 import { veniceAuth } from "../providers/venice/venice-auth.ts";
-import { stepfunAuth } from "../providers/stepfun/stepfun-auth.ts";
 import { anyapiAuth } from "../providers/anyapi/anyapi-auth.ts";
 import { baiAuth } from "../providers/bai/bai-auth.ts";
 import { opengatewayAuth } from "../providers/opengateway/opengateway-auth.ts";
@@ -74,7 +72,6 @@ describe("shared-factory providers hide without a key (#530)", () => {
 		["commandcode", commandCodeAuth],
 		["infron", infronAuth],
 		["venice", veniceAuth],
-		["stepfun", stepfunAuth],
 		["anyapi", anyapiAuth],
 		["bai", baiAuth],
 		["opengateway", opengatewayAuth],

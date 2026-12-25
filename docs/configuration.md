@@ -24,6 +24,8 @@ These are the pi-free config keys and their environment variables:
 | `tokenrouter_api_key` | `TOKENROUTER_API_KEY` |
 | `anyapi_api_key` | `ANYAPI_API_KEY` |
 | `bai_api_key` | `BAI_API_KEY` |
+| `orcarouter_api_key` | `ORCAROUTER_API_KEY` |
+| `xkiro_api_key` | `XKIRO_API_KEY` |
 | `stepfun_api_key` | `STEPFUN_API_KEY` |
 | `requesty_api_key` | `REQUESTY_API_KEY` |
 | `gmi_api_key` | `GMI_API_KEY` |
@@ -49,7 +51,7 @@ Example file:
   "cline_api_key": "...",
   "ollama_api_key": "...",
   "anyapi_api_key": "...",
-  "stepfun_api_key": "..."
+  "stepfun_api_key": "...",
   "venice_api_key": "...",
   "infron_api_key": "...",
   "merge_api_key": "...",
