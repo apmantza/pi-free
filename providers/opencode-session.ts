@@ -337,13 +337,16 @@ export function resolveOpenCodeModelApi(
 	return "openai-completions";
 }
 
-// OpenCode 2.x publishes a per-protocol root per model (below /inference:
-// openai, anthropic, google, xai), but the flat <root>/v1 form below still
-// reaches the model (openai-completions verified 2026-11-26). Since 2026-10-15
-// /zen/v1 refuses every free-tier request with 403 FreeTierError, including
-// ones copied byte for byte from the CLI. Captured Pi catalogs and persisted
-// caches still carry /zen/v1, so rewrite it here. /zen/go/v1 is left alone.
-const OPENCODE_ZEN_ROOT = /^https:\/\/opencode\.ai\/zen$/u;
+// Pi's catalog gives one root per protocol (/inference/openai/v1,
+// /inference/anthropic, /inference/google/v1beta). The flat /inference/v1
+// has a route for each (checked 2026-12-25), and it is the one the Bun relay
+// accepts: any other root skips the relay, and the free tier answers 429 (#815).
+// Since 2026-10-15 /zen/v1 refuses every free-tier request with 403
+// FreeTierError, including ones copied byte for byte from the CLI. Captured Pi
+// catalogs and persisted caches still carry both forms, so rewrite them here.
+// OpenCode Go's roots (/zen/go, /inference/go) are left alone.
+const OPENCODE_REWRITTEN_ROOT =
+	/^https:\/\/opencode\.ai\/(zen|inference\/(?!go(\/|$)).+)$/u;
 const OPENCODE_INFERENCE_ROOT = "https://opencode.ai/inference";
 
 export function getOpenCodeModelBaseUrl(
@@ -357,7 +360,7 @@ export function getOpenCodeModelBaseUrl(
 	void _api; // Kept in the helper signature for callers that pass the wire API.
 	const root = fallbackBaseUrl
 		.replace(/\/v1\/?$/u, "")
-		.replace(OPENCODE_ZEN_ROOT, OPENCODE_INFERENCE_ROOT);
+		.replace(OPENCODE_REWRITTEN_ROOT, OPENCODE_INFERENCE_ROOT);
 	return `${root}/v1`;
 }
 
