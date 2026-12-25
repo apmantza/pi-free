@@ -36,7 +36,11 @@ vi.mock("node:fs", () => {
 		closeSync: vi.fn(),
 		mkdirSync: vi.fn(),
 		openSync: vi.fn(() => 999),
-		readFileSync: vi.fn((path: string) => mockData.get(path) ?? ""),
+		readFileSync: vi.fn((path: string) => {
+			const content = mockData.get(path);
+			if (content !== undefined) return content;
+			throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+		}),
 		writeFileSync: vi.fn((path: string, content: string) => {
 			mockData.set(path, content);
 		}),
@@ -526,6 +530,26 @@ describe("updateConfig", () => {
 		// The update proceeds against a fresh template
 		const written = parseMockJson(__mockData.get(configPath()));
 		expect(written.nvidia_api_key).toBe("recovered-write");
+	});
+
+	it("does not overwrite a corrupt config file it could not back up", async () => {
+		// Recurrence this prevents (#753): the failed backup was only logged,
+		// and the template then replaced the one copy of the user's keys.
+		vi.stubEnv("HOME", "/tmp");
+		vi.resetModules();
+		const { __mockData, copyFileSync } = (await import("node:fs")) as any;
+		__mockData.set(configPath(), "not json {{{");
+		const copy = copyFileSync.getMockImplementation();
+		copyFileSync.mockImplementation(() => {
+			throw new Error("ENOSPC");
+		});
+		try {
+			const { saveConfig } = await import("../config.ts");
+			await expect(saveConfig({ free_only: false })).rejects.toThrow("ENOSPC");
+			expect(__mockData.get(configPath())).toBe("not json {{{");
+		} finally {
+			copyFileSync.mockImplementation(copy);
+		}
 	});
 });
 
