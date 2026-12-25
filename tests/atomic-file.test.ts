@@ -23,6 +23,8 @@ import {
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withFileLock, writeFileAtomicSync } from "../lib/atomic-file.ts";
+import { flushLogsSync } from "../lib/logger.ts";
+import { PI_DATA_DIR } from "../lib/paths.ts";
 
 const TEST_DIR = join(
 	process.env.HOME || process.env.USERPROFILE || "",
@@ -181,7 +183,8 @@ describe("withFileLock", () => {
 		async () => {
 			// Drift this prevents: retrying at once after a failed removal spun
 			// forever without yielding, which froze the whole session.
-			const file = join(TEST_DIR, "store.json");
+			// It also logged every retry, 1,400 lines for one refused save.
+			const file = join(TEST_DIR, `unremovable-${Date.now()}.json`);
 			const lockDir = `${file}.lock`;
 			mkdirSync(lockDir);
 			writeFileSync(
@@ -193,6 +196,12 @@ describe("withFileLock", () => {
 				withFileLock(file, () => "ok", { timeoutMs: 60 }),
 			).rejects.toThrow(/Timed out acquiring file lock/);
 			chmodSync(lockDir, 0o700);
+			flushLogsSync();
+			const log = readFileSync(join(PI_DATA_DIR, "free.log"), "utf8");
+			const lines = log.split("\n").filter((line) => line.includes(lockDir));
+			expect(
+				lines.filter((line) => line.includes("Could not remove")),
+			).toHaveLength(1);
 		},
 	);
 });

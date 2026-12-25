@@ -106,11 +106,13 @@ describe("a corrupt free.json", () => {
 	it("is backed up once when it becomes corrupt while Pi runs", async () => {
 		const config = await start();
 		writeFileSync(file(), '{"kilo_api_key": "SECRET"');
-		for (let i = 0; i < 5; i++) {
-			expect(config.getFreeOnly()).toBe(true);
-			await new Promise((done) => setTimeout(done, 2));
-		}
+		// Recurrence: reads backed the file up too, so each start and each
+		// save added another copy of the user's keys.
+		for (let i = 0; i < 5; i++) expect(config.getFreeOnly()).toBe(true);
+		expect(backups()).toEqual([]);
+		await config.saveConfig({ free_only: false });
 		expect(backups()).toHaveLength(1);
+		expect(onDisk().free_only).toBe(false);
 	});
 });
 
@@ -131,8 +133,48 @@ describe("a start while another process is saving", () => {
 		});
 	});
 
+	it("keeps a save made between its first read and its lock", async () => {
+		// Recurrence: moving the read out of the lock passes every other test
+		// here, and real processes then lose saves again (review of #758).
+		vi.doMock("node:fs", async (importOriginal) => {
+			const fs = await importOriginal<typeof import("node:fs")>();
+			return {
+				...fs,
+				mkdirSync: (path: string, options?: object) => {
+					if (path === `${file()}.lock`) {
+						fs.writeFileSync(file(), JSON.stringify({ free_only: true }));
+					}
+					return fs.mkdirSync(path, options);
+				},
+			};
+		});
+		try {
+			await start();
+		} finally {
+			vi.doUnmock("node:fs");
+		}
+		expect(onDisk()).toMatchObject({
+			free_only: true,
+			fallback_restore: "manual",
+		});
+	});
+
 	it("adds the missing keys at a start that gets the lock", async () => {
 		await start();
 		expect(onDisk()).toMatchObject({ ...SETTINGS, fallback_restore: "manual" });
 	});
 });
+
+it.each(["stepfun", "gmi"])(
+	"/toggle-free leaves %s, shown by default, to the global mode",
+	async (provider) => {
+		// Recurrence: erasing the key let the default `true` come back, which
+		// counts as an explicit "all", so free-only kept showing paid models.
+		const config = await start();
+		expect(config.getModelViewOverride(provider)).toBe("all");
+		await config.saveGlobalFreeOnly(true);
+		expect(config.getModelViewOverride(provider)).toBeUndefined();
+		const restarted = await start();
+		expect(restarted.getModelViewOverride(provider)).toBeUndefined();
+	},
+);

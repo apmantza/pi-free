@@ -420,9 +420,8 @@ export function loadConfigFile(): PiFreeConfig {
 	cachedConfig = null;
 	try {
 		const raw = readFileSync(CONFIG_PATH, "utf8");
-		// Frozen so callers cannot mutate the shared cache. Corrupt content is
-		// cached as the defaults, so it is backed up once, not on every read.
-		cachedConfig = Object.freeze(parseOrBackUp(raw));
+		// Frozen so callers cannot mutate the shared cache.
+		cachedConfig = Object.freeze(parseConfig(raw));
 		cachedConfigMtime = mtime ?? -1;
 		loggedLoadFailure = undefined;
 		return cachedConfig;
@@ -436,22 +435,6 @@ export function loadConfigFile(): PiFreeConfig {
 			});
 		}
 		return Object.freeze({ ...CONFIG_TEMPLATE });
-	}
-}
-
-function parseOrBackUp(raw: string): PiFreeConfig {
-	try {
-		return parseConfig(raw);
-	} catch {
-		try {
-			backupCorruptConfigFile();
-		} catch (err) {
-			_logger.warn("Could not back up corrupt config file", {
-				path: CONFIG_PATH,
-				error: err instanceof Error ? err.message : String(err),
-			});
-		}
-		return { ...CONFIG_TEMPLATE };
 	}
 }
 
@@ -725,6 +708,7 @@ export async function setModelViewOverride(
  * on every new session (#510).
  * JSON.stringify drops undefined values, so the merged write removes the
  * keys from free.json; the mtime bump invalidates the memoized parse.
+ * A key whose template default is `true` is set to `false` instead.
  * Rejects when nothing was saved.
  */
 export async function saveGlobalFreeOnly(freeOnly: boolean): Promise<void> {
@@ -733,7 +717,12 @@ export async function saveGlobalFreeOnly(freeOnly: boolean): Promise<void> {
 		model_view_overrides: undefined,
 	};
 	for (const meta of PROVIDER_META_BY_ID.values()) {
-		cleared[meta.showPaidKey] = undefined;
+		// Where the default is `true`, an erased key would come back as an
+		// explicit "all"; `false` never counts as a choice.
+		const shownByDefault = CONFIG_TEMPLATE[meta.showPaidKey] === true;
+		Object.assign(cleared, {
+			[meta.showPaidKey]: shownByDefault ? false : undefined,
+		});
 	}
 	await saveConfig(cleared);
 }

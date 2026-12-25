@@ -74,6 +74,8 @@ let _tmpCounter = 0;
 const _chains = new Map<string, Promise<void>>();
 /** Per-path once-per-session contention log (bounded observability). */
 const _waitLogged = new Set<string>();
+/** Per-path once-per-session record of a lock that cannot be removed. */
+const _removeFailureLogged = new Set<string>();
 
 function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
@@ -117,10 +119,14 @@ function removeLockDir(lockDir: string): boolean {
 		rmSync(lockDir, { recursive: true, force: true });
 		return true;
 	} catch (err) {
-		_logger.debug("Could not remove lock directory", {
-			lockDir,
-			error: err instanceof Error ? err.message : String(err),
-		});
+		// Waiters retry every few milliseconds, so log it once per path.
+		if (!_removeFailureLogged.has(lockDir)) {
+			_removeFailureLogged.add(lockDir);
+			_logger.warn("Could not remove lock directory", {
+				lockDir,
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
 		return false;
 	}
 }
