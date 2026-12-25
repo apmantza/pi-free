@@ -61,6 +61,7 @@ afterEach(async () => {
 async function boot(
 	freeJson: Record<string, unknown>,
 	modelsJson?: Record<string, unknown>,
+	auth: object = { openrouter: { type: "api_key", key: STORED_KEY } },
 ) {
 	vi.resetModules();
 	mkdirSync(resolve(".smoke-artifacts"), { recursive: true });
@@ -75,10 +76,7 @@ async function boot(
 	vi.stubEnv("OPENROUTER_SHOW_PAID", undefined);
 	vi.stubEnv("PI_FREE_ONLY", undefined);
 	writeFileSync(resolve(home, ".pi/free.json"), JSON.stringify(freeJson));
-	writeFileSync(
-		resolve(agentDir, "auth.json"),
-		JSON.stringify({ openrouter: { type: "api_key", key: STORED_KEY } }),
-	);
+	writeFileSync(resolve(agentDir, "auth.json"), JSON.stringify(auth));
 	if (modelsJson)
 		writeFileSync(resolve(agentDir, "models.json"), JSON.stringify(modelsJson));
 	requests = [];
@@ -414,6 +412,34 @@ it("/toggle-free still toasts and stays handled when Pi refuses the OpenRouter r
 	expect(unhandled).toEqual([]);
 	expect(notices.some((n) => n.startsWith("openrouter: could not"))).toBe(true);
 	expectNative(native, runtime);
+});
+
+const REFUSED = { providers: { openrouter: {} } };
+const refusals = () =>
+	notices.filter((n) => n.startsWith("openrouter: could not"));
+
+it("says once per run that the host refused the free view, and in the toggle", async () => {
+	// Recurrence (#800): Oh My Pi refuses the view at every start. Only the log
+	// said so, while paid models stayed listed under the free view.
+	const { native, runtime } = await boot({ free_only: true }, REFUSED);
+	expectNative(native, runtime);
+	expect(refusals()).toHaveLength(1);
+	await owner!.newSession();
+	expect(refusals()).toHaveLength(1);
+	await command("toggle-openrouter");
+	expect(notices.at(-1)).toContain("showing all");
+	await command("toggle-openrouter");
+	expect(refusals()).toHaveLength(2);
+	expectNative(native, runtime);
+	// Its models are still listed, so /free-usage must not call them hidden.
+	const { isOpenRouterPaidModel } =
+		await import("../lib/openrouter-free-view.ts");
+	expect(isOpenRouterPaidModel("openrouter/auto")).toBe(false);
+});
+
+it("says nothing about a refused free view to a user without OpenRouter", async () => {
+	await boot({ free_only: true }, REFUSED, {});
+	expect(refusals()).toEqual([]);
 });
 
 it("/toggle-free resumed on a replaced session finishes quietly (#509)", async () => {
