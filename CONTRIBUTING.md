@@ -27,7 +27,7 @@ In [`constants.ts`](constants.ts), add the provider ID and base URL when appropr
 
 ### 2. Add configuration
 
-In [`config.ts`](config.ts), add the config field, template entry, API-key getter, and provider `show_paid` metadata. Keep environment variables ahead of `~/.pi/free.json`, and document unusual names such as `DEEPINFRA_TOKEN`.
+In [`config.ts`](config.ts), add the config fields, their template entries, and a `PROVIDER_META` entry with the env var and both config keys. `tests/provider-table.test.ts` fails when one is missing; [`agents.md`](agents.md) has the full checklist. Keep environment variables ahead of `~/.pi/free.json`, and document unusual names such as `DEEPINFRA_TOKEN`.
 
 Do not add keys for Pi-built-in providers. Pi owns those credentials.
 
@@ -35,10 +35,12 @@ Do not add keys for Pi-built-in providers. Pi owns those credentials.
 
 For an OpenAI-compatible native provider, use `registerNativeOpenAIProvider` with:
 
-- a `ProviderAuth` implementation;
+- the provider id, name and base URL;
 - `fetchModels(apiKey, signal)`;
 - an appropriate initial paid/trial policy; and
 - any provider-specific terms or probe support.
+
+The login and key lookup come from `PROVIDER_META`. Pass `auth` and `getApiKey` only for OAuth, keyless or otherwise special logins.
 
 For a custom wire protocol, implement both native stream entry points when the public `Provider` contract requires them. Cline is the native custom-API example.
 

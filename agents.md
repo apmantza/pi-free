@@ -97,7 +97,7 @@ tla/                              ← TLA+ specs + TLC gate (see TLC Model Check
 
 ### Provider Registration Pattern
 
-All pi-free providers register through Pi's native lifecycle (single-argument `registerProvider(provider)`); Pi owns the models store, credentials, refresh timing, and offline init. Native `Provider` objects expose the complete catalog from `getModels()`, apply free/paid policy in `filterModels`, and implement `refreshModels(context)` — restore from `context.stored`/`context.store`, fetch with `context.credential` when `allowNetwork`, honor `context.signal`, retain the previous list on empty/failed fetch, publish via `context.publish`. No internal freshness gating (Pi owns throttle + `force`); never copy native catalogs into `provider-cache.json`. For a new OpenAI-compatible provider use `registerNativeOpenAIProvider()` (auth + catalog fetcher); for custom wire protocols assemble the `Provider` interface directly. Pi owns the built-in OpenCode catalog that `opencode-free` captures; Pi's native `opencode-go` is never overridden, and `openrouter` gets only the filter-only free view (Standing Invariants).
+All pi-free providers register through Pi's native lifecycle (single-argument `registerProvider(provider)`); Pi owns the models store, credentials, refresh timing, and offline init. Native `Provider` objects expose the complete catalog from `getModels()`, apply free/paid policy in `filterModels`, and implement `refreshModels(context)` — restore from `context.stored`/`context.store`, fetch with `context.credential` when `allowNetwork`, honor `context.signal`, retain the previous list on empty/failed fetch, publish via `context.publish`. No internal freshness gating (Pi owns throttle + `force`); never copy native catalogs into `provider-cache.json`. For a new OpenAI-compatible provider use `registerNativeOpenAIProvider()` (catalog fetcher; login and key lookup come from `PROVIDER_META`); for custom wire protocols assemble the `Provider` interface directly. Pi owns the built-in OpenCode catalog that `opencode-free` captures; Pi's native `opencode-go` is never overridden, and `openrouter` gets only the filter-only free view (Standing Invariants).
 
 ### Native `Provider` providers
 
@@ -328,7 +328,14 @@ Screen against these BEFORE writing code — each one cost a real incident:
 
 ## Adding a New Provider
 
-1. Constant (`constants.ts`) + key getter (`config.ts` template). 2. `providers/{name}/` per the registration pattern. 3. Wire into `index.ts` `Promise.allSettled` (toggles automatic via `registerWithGlobalToggle`). 4. Tests for provider-specific logic.
+`tests/provider-table.test.ts` fails when a step marked (T) is missing.
+
+1. `constants.ts`: provider id and base URL.
+2. `config.ts`: `{id}_api_key` and `{id}_show_paid` in `PiFreeConfig` and `CONFIG_TEMPLATE` (T), and a `PROVIDER_META` entry with the env var and both keys (T).
+3. `providers/{id}/{id}.ts`: `registerNativeOpenAIProvider({ providerId, name, baseUrl, fetchModels })`. It builds the login and key lookup from `PROVIDER_META`; pass `auth` and `getApiKey` only for OAuth, keyless or otherwise special logins. StepFun is the smallest example.
+4. `index.ts`: import it and add it to the provider list (T).
+5. Docs: `docs/configuration.md` key row (T), `docs/providers.md` section (T), `docs/commands.md` toggle (T), `docs/free_models.md` or `docs/catalog-audit.md` with what the live catalog says about free models, the category table above, CHANGELOG.
+6. Tests for the provider's own rules: which rows are free, which are chat models with tool support, and unknown prices staying paid.
 
 ---
 
