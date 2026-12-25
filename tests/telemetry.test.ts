@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	rmSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -144,6 +145,69 @@ describe("telemetry", () => {
 				reason: "quit",
 			});
 			expect(existsSync(lock)).toBe(true);
+			// Recurrence (#786): the wait for the lock went on after that and kept
+			// `pi -p` running for 16 seconds. If it still ran, it would save now.
+			rmSync(lock, { recursive: true });
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const file = join(piDir(), "free-telemetry.json");
+			const saved = existsSync(file) ? readFileSync(file, "utf-8") : "";
+			expect(saved).not.toContain("p/m");
+		} finally {
+			await disposePiSession();
+		}
+	}, 8000);
+
+	// Recurrence (#786): the first save after loading such a file wrote a record
+	// without `models`, and every later call then threw.
+	it.each(["{}", "[]", "5", '{"models":null}'])(
+		"treats a telemetry file holding %s as damaged",
+		async (content) => {
+			mkdirSync(join(tempDir, ".pi"), { recursive: true });
+			writeFileSync(telemetryFile(), content);
+			const telemetry = await import("../lib/telemetry.ts");
+			await telemetry.recordPiAiDiagnostics(shadowedSnapshot());
+			const usage = { input: 1, output: 2, totalTokens: 3 };
+			await telemetry.recordModelCall(undefined, "p", "m", usage, 0, {
+				success: true,
+			});
+			await telemetry.flushTelemetry();
+			const saved = JSON.parse(readFileSync(telemetryFile(), "utf-8"));
+			expect(saved.models["p/m"].recentCalls).toHaveLength(1);
+			expect(saved.diagnostics.piAi).toBeDefined();
+		},
+	);
+
+	it("keeps the history when the file is overwritten with the wrong shape", async () => {
+		const telemetry = await import("../lib/telemetry.ts");
+		const usage = { input: 1, output: 2, totalTokens: 3 };
+		const call = () =>
+			telemetry.recordModelCall(undefined, "p", "m", usage, 0, {
+				success: true,
+			});
+		await call();
+		await telemetry.flushTelemetry();
+		const before = telemetry.getModelTelemetry("p", "m")?.recentCalls;
+		writeFileSync(telemetryFile(), "{}");
+		await call();
+		// Each update runs twice, on memory and on the file (#759): one that
+		// changed its input would count a call twice.
+		expect(before).toHaveLength(1);
+		await telemetry.flushTelemetry();
+		const saved = JSON.parse(readFileSync(telemetryFile(), "utf-8"));
+		expect(saved.models["p/m"].recentCalls).toHaveLength(2);
+	});
+
+	it("does not say cleared when the file still holds the data", async () => {
+		// Recurrence (#786): the command said "cleared" whatever happened.
+		const { session, notices } = await bootPiSession({ config: {} });
+		const lock = join(piDir(), "free-telemetry.json.lock");
+		try {
+			mkdirSync(lock);
+			await session.prompt("/clear-free-telemetry");
+			expect(notices.at(-1)).toContain("could not be updated");
+			rmSync(lock, { recursive: true });
+			await session.prompt("/clear-free-telemetry");
+			expect(notices.at(-1)).toBe("Telemetry data cleared");
 		} finally {
 			await disposePiSession();
 		}
