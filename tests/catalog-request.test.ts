@@ -93,8 +93,24 @@ it("records one failure when the answer holds no model list", async () => {
 			"xkiro",
 			"opengateway",
 			"deepinfra",
+			"venice",
+			"requesty",
+			"infron",
+			"commandcode",
 		]),
 	).toEqual([]);
+});
+
+it("tries a catalog again after a server error", async () => {
+	// Venice, Requesty, Infron and CommandCode gave up after one 503.
+	for (const id of ["venice", "requesty", "infron", "commandcode"]) {
+		let tries = 0;
+		answer = () =>
+			++tries === 1
+				? new Response(null, { status: 503 })
+				: Response.json({ data: [] });
+		expect([id, await unrecorded([id]), tries]).toEqual([id, [`${id}: 0`], 2]);
+	}
 });
 
 it("introduces itself to OpenGateway by name", async () => {
