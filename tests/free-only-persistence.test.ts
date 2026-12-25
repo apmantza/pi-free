@@ -145,3 +145,18 @@ it.each([
 		expect(await currentMode()).toBe(true);
 	},
 );
+
+it("/toggle-free still works after one that failed unexpectedly (#756)", async () => {
+	// Recurrence this would catch: calls run in a queue, so one that throws
+	// would stop every later one in the session.
+	await boot(true);
+	const push = vi.spyOn(notices, "push").mockImplementationOnce(() => {
+		throw new Error("ui is gone");
+	});
+	await session.prompt("/toggle-free");
+	await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+	await session.prompt("/toggle-free");
+	await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(2));
+	expect(await currentMode()).toBe(true);
+	expect(await readLog()).toContain("/toggle-free failed");
+});
