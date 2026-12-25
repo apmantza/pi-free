@@ -12,10 +12,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getRequestyApiKey } from "../../config.ts";
 import { BASE_URL_REQUESTY, PROVIDER_REQUESTY } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { requestyAuth } from "./requesty-auth.ts";
 import { fetchRequestyModels } from "./requesty-models.ts";
 
 export default function requestyProvider(pi: ExtensionAPI): Promise<void> {
@@ -23,8 +21,6 @@ export default function requestyProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_REQUESTY,
 		name: "Requesty",
 		baseUrl: BASE_URL_REQUESTY,
-		auth: requestyAuth,
-		getApiKey: getRequestyApiKey,
 		fetchModels: (apiKey, signal) => fetchRequestyModels(apiKey, signal),
 	});
 	return Promise.resolve();

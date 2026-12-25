@@ -53,7 +53,6 @@ import type {
 	AssistantMessage,
 	ThinkingContent,
 } from "@earendil-works/pi-ai/compat";
-import { getTokenrouterApiKey } from "../../config.ts";
 import {
 	BASE_URL_TOKENROUTER,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -72,7 +71,6 @@ import {
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
 import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { tokenRouterAuth } from "./tokenrouter-auth.ts";
 
 const _logger = createLogger("tokenrouter");
 
@@ -447,8 +445,6 @@ export const tokenRouterProviderOptions: NativeOpenAIProviderOptions = {
 	providerId: PROVIDER_TOKENROUTER,
 	name: "TokenRouter",
 	baseUrl: BASE_URL_TOKENROUTER,
-	auth: tokenRouterAuth,
-	getApiKey: getTokenrouterApiKey,
 	fetchModels: (apiKey, signal) => fetchTokenRouterModels(apiKey, signal),
 };
 

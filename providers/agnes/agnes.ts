@@ -20,21 +20,17 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getAgnesApiKey } from "../../config.ts";
 import { BASE_URL_AGNES, PROVIDER_AGNES } from "../../constants.ts";
 import {
 	registerNativeOpenAIProvider,
 	type NativeOpenAIProviderOptions,
 } from "../../lib/native-provider.ts";
-import { agnesAuth } from "./agnes-auth.ts";
 import { fetchAgnesModels } from "./agnes-models.ts";
 
 export const agnesProviderOptions: NativeOpenAIProviderOptions = {
 	providerId: PROVIDER_AGNES,
 	name: "Agnes AI",
 	baseUrl: BASE_URL_AGNES,
-	auth: agnesAuth,
-	getApiKey: getAgnesApiKey,
 	fetchModels: (apiKey, signal) => fetchAgnesModels(apiKey, signal),
 };
 

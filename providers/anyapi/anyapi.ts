@@ -14,7 +14,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getAnyapiApiKey } from "../../config.ts";
 import {
 	BASE_URL_ANYAPI,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -31,7 +30,6 @@ import {
 	registerNativeOpenAIProvider,
 	type NativeOpenAIProviderOptions,
 } from "../../lib/native-provider.ts";
-import { anyapiAuth } from "./anyapi-auth.ts";
 
 const _logger = createLogger("anyapi");
 
@@ -208,8 +206,6 @@ export const anyapiProviderOptions: NativeOpenAIProviderOptions = {
 	providerId: PROVIDER_ANYAPI,
 	name: "AnyAPI",
 	baseUrl: BASE_URL_ANYAPI,
-	auth: anyapiAuth,
-	getApiKey: getAnyapiApiKey,
 	fetchModels: (apiKey, signal) => fetchAnyApiModels(apiKey, signal),
 	tosUrl: "https://anyapi.ai/terms-of-service",
 	suppressTosWhenKey: true,

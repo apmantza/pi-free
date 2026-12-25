@@ -25,7 +25,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getNovitaApiKey } from "../../config.ts";
 import {
 	BASE_URL_NOVITA,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -45,7 +44,6 @@ import {
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { novitaAuth } from "./novita-auth.ts";
 
 const _logger = createLogger("novita");
 
@@ -226,8 +224,6 @@ export default function novitaProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_NOVITA,
 		name: "Novita AI",
 		baseUrl: BASE_URL_NOVITA,
-		auth: novitaAuth,
-		getApiKey: getNovitaApiKey,
 		fetchModels: (apiKey, signal) => fetchNovitaModels(apiKey, signal),
 		tosUrl: "https://novita.ai/terms",
 	});
@@ -236,7 +232,6 @@ export default function novitaProvider(pi: ExtensionAPI): Promise<void> {
 	registerNativeAvailabilityProbe(pi, {
 		providerId: PROVIDER_NOVITA,
 		label: "Novita AI",
-		getApiKey: getNovitaApiKey,
 		probe: createOpenAIAvailabilityProbe(PROVIDER_NOVITA, BASE_URL_NOVITA),
 		handle,
 	});

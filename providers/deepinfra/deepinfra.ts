@@ -33,7 +33,6 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getDeepinfraApiKey } from "../../config.ts";
 import {
 	BASE_URL_DEEPINFRA,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -51,7 +50,6 @@ import {
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
 import { fetchWithRetry, withSignal } from "../../lib/util.ts";
-import { deepinfraAuth } from "./deepinfra-auth.ts";
 
 const _logger = createLogger("deepinfra");
 
@@ -167,8 +165,6 @@ export default function deepinfraProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_DEEPINFRA,
 		name: "DeepInfra",
 		baseUrl: BASE_URL_DEEPINFRA,
-		auth: deepinfraAuth,
-		getApiKey: getDeepinfraApiKey,
 		fetchModels: (apiKey, signal) => fetchDeepinfraModels(apiKey, signal),
 		tosUrl: "https://deepinfra.com/pricing",
 	});
@@ -178,7 +174,6 @@ export default function deepinfraProvider(pi: ExtensionAPI): Promise<void> {
 	registerNativeAvailabilityProbe(pi, {
 		providerId: PROVIDER_DEEPINFRA,
 		label: "DeepInfra",
-		getApiKey: getDeepinfraApiKey,
 		probe: createOpenAIAvailabilityProbe(
 			PROVIDER_DEEPINFRA,
 			BASE_URL_DEEPINFRA,

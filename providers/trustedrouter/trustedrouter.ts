@@ -18,7 +18,6 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getTrustedrouterApiKey } from "../../config.ts";
 import {
 	BASE_URL_TRUSTEDROUTER,
 	PROVIDER_TRUSTEDROUTER,
@@ -27,7 +26,6 @@ import {
 	type NativeOpenAIProviderOptions,
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
-import { trustedrouterAuth } from "./trustedrouter-auth.ts";
 import { fetchTrustedrouterModels } from "./trustedrouter-models.ts";
 
 /** Everything Pi registers for TrustedRouter; tests drive the same object. */
@@ -35,8 +33,6 @@ export const trustedrouterProviderOptions: NativeOpenAIProviderOptions = {
 	providerId: PROVIDER_TRUSTEDROUTER,
 	name: "TrustedRouter",
 	baseUrl: BASE_URL_TRUSTEDROUTER,
-	auth: trustedrouterAuth,
-	getApiKey: getTrustedrouterApiKey,
 	fetchModels: (apiKey, signal) => fetchTrustedrouterModels(apiKey, signal),
 };
 

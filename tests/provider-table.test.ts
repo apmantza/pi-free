@@ -6,12 +6,21 @@
  * keys, a docs row or a no-key test and nothing noticed. OrcaRouter and Xkiro
  * were missing from docs/configuration.md that way.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Provider } from "@earendil-works/pi-ai/compat";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import type { PROVIDER_META as Table } from "../config.ts";
+import { removeHome } from "./helpers/remove-home.ts";
 
 type Entry = (typeof Table)[number];
 
@@ -23,6 +32,8 @@ let config: typeof import("../config.ts");
 let keyed: (Entry & { apiKey: NonNullable<Entry["apiKey"]> })[];
 let template: Record<string, unknown>;
 const registered = new Map<string, Provider>();
+type Handler = (args: string, ctx: unknown) => Promise<void>;
+const registeredCommands = new Map<string, Handler>();
 
 async function resolveKey(id: string): Promise<unknown> {
 	const auth = registered.get(id)?.auth.apiKey;
@@ -49,11 +60,13 @@ beforeAll(async () => {
 	template = JSON.parse(readFileSync(join(home, ".pi/free.json"), "utf8"));
 
 	const { default: piFree } = await import("../index.ts");
-	// Only registerProvider matters here; every other host call is a no-op.
+	// Providers and commands matter here; every other host call is a no-op.
 	const pi = new Proxy(
 		{
 			registerProvider: (provider: Provider) =>
 				registered.set(provider.id, provider),
+			registerCommand: (name: string, command: { handler: Handler }) =>
+				registeredCommands.set(name, command.handler),
 		} as Record<string, unknown>,
 		{ get: (target, name) => target[name as string] ?? (() => undefined) },
 	);
@@ -61,10 +74,16 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
-	rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
+});
+
+afterEach(async () => {
+	for (const { apiKey } of keyed) vi.stubEnv(apiKey.env, "");
+	await config.saveConfig(
+		Object.fromEntries(keyed.map((e) => [e.apiKey.field, ""])),
+	);
 });
 
 describe("PROVIDER_META", () => {
@@ -104,6 +123,22 @@ describe("PROVIDER_META", () => {
 		expect(registered.get("stepfun")?.auth.apiKey?.name).toBe(
 			"StepFun API key",
 		);
+	});
+
+	// Recurrence (#690): /probe-<id> used a key captured at registration. Pi
+	// normally supplies the key; this covers a host that returns none.
+	it("gives /probe-<id> the configured key when Pi has no login stored", async () => {
+		const probe = async (id: string) => {
+			const notify = vi.fn();
+			await registeredCommands.get(`probe-${id}`)?.("", { ui: { notify } });
+			return String(notify.mock.calls[0]?.[0]);
+		};
+		for (const id of ["deepinfra", "novita", "routeway", "sambanova"]) {
+			const env = config.getProviderApiKeyEnv(id) as string;
+			expect(await probe(id)).toMatch(/^No .* API key configured$/);
+			vi.stubEnv(env, "env-key");
+			expect(await probe(id)).toMatch(/^Probing /);
+		}
 	});
 
 	it("resolves each provider's key from the file, then the env var, and nothing without one", async () => {
