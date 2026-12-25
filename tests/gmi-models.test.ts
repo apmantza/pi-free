@@ -9,7 +9,7 @@
  * stops publishing the `is_free` row.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	refreshNativeCatalog,
 	useCatalogHttp,
