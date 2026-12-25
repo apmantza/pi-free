@@ -997,23 +997,74 @@ function finishSyncRound(outcome: "success" | "failure"): void {
 }
 
 /**
- * What a round in which every scoped provider completed tells the other
- * processes. How each way a round can end maps onto the shared state:
+ * The providers in `ids` whose auth does not resolve. Pi skips their network
+ * refresh, so their silence is final; silence from any other provider means
+ * its refresh was superseded and must be retried.
+ *
+ * Pi's status is a synchronous snapshot with no side effects, but the
+ * re-registrations of a normal session start leave it stale: it then calls
+ * keyed providers unconfigured, exactly when their refresh was superseded.
+ * So "configured" is taken from the snapshot, and "not configured" only
+ * after Pi resolves the auth live. Live resolution is not free: it runs a
+ * models.json `!command` key again and renews an expired OAuth token, so
+ * providers the snapshot already calls configured are not asked.
+ * A live check that throws, or a host without the status method, counts as
+ * "has auth" (retry). On Pi 0.86 that includes a stored key that does not
+ * resolve, so such a round still retries and records a failure there.
+ */
+async function providersWithoutAuth(
+	registry: ExtensionContext["modelRegistry"] | undefined,
+	ids: readonly string[],
+): Promise<Set<string>> {
+	const unkeyed = new Set<string>();
+	await Promise.all(
+		ids.map(async (id) => {
+			if (registry?.getProviderAuthStatus?.(id).configured !== false) return;
+			try {
+				if (!(await registry.getProviderAuth(id))) unkeyed.add(id);
+			} catch (error) {
+				_logger.debug("[native-model-refresh] auth check failed", {
+					provider: id,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}),
+	);
+	return unkeyed;
+}
+
+/**
+ * What a complete round tells the other processes. How each way a round can
+ * end maps onto the shared state:
  *
  * | round ends with                                  | shared state        |
  * | ------------------------------------------------ | ------------------- |
  * | complete, some provider fetched a catalog        | success (1h TTL)    |
  * | complete, none fetched and some failed           | failure (5 min)     |
  * | complete, none fetched, none failed              | success (1h TTL)    |
+ * | complete, no provider has auth (static ones aside) | none; lease released |
  * | incomplete, attempts left                        | none; retry         |
  * | incomplete, attempts exhausted                   | failure (5 min)     |
  * | provider errors or a thrown refresh              | failure (5 min)     |
  * | superseded, stale ctx, no registry, none in scope | none; lease released |
  *
- * "Complete" needs every scoped provider to fetch, retain or fail. Pi skips
- * the refresh of a provider whose auth does not resolve, so one provider
- * without a key leaves the round incomplete: it runs all attempts and ends
- * as a failure, whatever the others fetched.
+ * "Complete" needs every scoped provider to fetch, retain or fail, except
+ * those whose auth does not resolve (#749):
+ *
+ * | auth after the refresh             | effect on the round                |
+ * | ---------------------------------- | ---------------------------------- |
+ * | resolves, something recorded       | complete                           |
+ * | resolves, nothing recorded         | incomplete (superseded or aborted) |
+ * | does not resolve                   | nothing to wait for                |
+ * | Pi's refresh failed to resolve it  | provider error: failure            |
+ * | only our own check throws          | incomplete                         |
+ * | key added during the round         | resolves now: incomplete           |
+ * | anonymous (LLM7)                   | resolves, but its static catalog   |
+ * |                                    | never proves a working network     |
+ *
+ * With no auth anywhere nothing was asked, so nothing is recorded: the next
+ * start after the user adds a key must fetch, not find an hour of quiet.
+ * After `/login`, Pi refreshes that provider itself, outside this gate.
  *
  * A mixed complete round is a success: one dead key or one gateway outage must not
  * make every process refetch every catalog each 5 minutes. With nothing
@@ -1024,7 +1075,12 @@ function finishSyncRound(outcome: "success" | "failure"): void {
 function completedRoundOutcome(
 	before: Map<string, CompletionCounts>,
 	after: Map<string, CompletionCounts>,
-): "success" | "failure" {
+	unkeyed: ReadonlySet<string>,
+): "success" | "failure" | "unmarked" {
+	const canFetch = [...after.keys()].some(
+		(id) => !staticCatalogIds.has(id) && !unkeyed.has(id),
+	);
+	if (!canFetch) return "unmarked";
 	const fetched = [...providersThatMoved(before, after, "refreshOks")].some(
 		(id) => !staticCatalogIds.has(id),
 	);
@@ -1078,10 +1134,25 @@ async function runRefreshNudge(
 		}
 		const scopedIds = [...nudgeProviderIds];
 		const before = nativeCompletionSnapshot(scopedIds);
-		const result = await ctx.modelRegistry?.refresh?.({
+		const registry = ctx.modelRegistry;
+		const result = await registry?.refresh?.({
 			allowNetwork: true,
 			providers: scopedIds,
 		});
+		// Pi swallows per-provider aborts, so a clean result is not proof
+		// that anything published: retry while a provider that can fetch
+		// shows no completion stamp (TLC RefreshB).
+		const after = nativeCompletionSnapshot(scopedIds);
+		const completed = providersThatMoved(
+			before,
+			after,
+			"refreshOks",
+			"emptyRetains",
+			"networkFailures",
+		);
+		const silent = scopedIds.filter((id) => !completed.has(id));
+		const unkeyed = await providersWithoutAuth(registry, silent);
+		const incomplete = silent.filter((id) => !unkeyed.has(id));
 		// A newer session started mid-refresh: its nudge owns the next attempt.
 		// Release unmarked: this round neither succeeded nor failed — the
 		// superseding round decides the outcome.
@@ -1107,29 +1178,18 @@ async function runRefreshNudge(
 						.join(" | "),
 			);
 		}
-		// Pi swallows per-provider aborts, so a clean result is not proof
-		// that anything published: retry while scoped providers show no
-		// completion stamp (TLC RefreshB).
-		const after = nativeCompletionSnapshot(scopedIds);
-		const completed = providersThatMoved(
-			before,
-			after,
-			"refreshOks",
-			"emptyRetains",
-			"networkFailures",
-		);
-		const incomplete = scopedIds.filter((id) => !completed.has(id));
 		if (incomplete.length === 0) {
-			const outcome = completedRoundOutcome(before, after);
-			finishSyncRound(outcome);
+			const outcome = completedRoundOutcome(before, after, unkeyed);
+			if (outcome === "unmarked") releaseSyncLeaseUnmarked();
+			else finishSyncRound(outcome);
 			trackDetachedSessionStart(
 				"native-model-refresh",
 				Promise.resolve(),
 				undefined,
 			);
 			_logger.debug(
-				`[native-model-refresh] ${scopedIds.length} provider(s) completed`,
-				{ outcome },
+				`[native-model-refresh] ${completed.size} provider(s) completed`,
+				{ outcome, withoutAuth: unkeyed.size },
 			);
 			return;
 		}
