@@ -22,9 +22,9 @@ export const GLOB_TOOL_NAME = "glob";
 /**
  * Names missing from Pi's default active roster (`read`, `write`, `edit`,
  * `bash`): the gate wants `glob` and `grep`, and `glob` can only run `find`
- * while `find` is active. Added per turn to opencode-free requests only.
+ * while `find` is active.
  */
-export const OPENCODE_FREE_GATE_TOOLS = ["glob", "grep", "find"] as const;
+const OPENCODE_FREE_GATE_TOOLS = [GLOB_TOOL_NAME, "grep", "find"] as const;
 
 /**
  * Every name the free-tier gate requires in `tools[]`. Requests built outside
@@ -57,8 +57,7 @@ const GLOB_PARAMETERS = {
 	required: ["pattern"],
 };
 
-/** Register `glob`, inactive until {@link addOpenCodeFreeGateTools} selects it. */
-export function registerGlobTool(pi: ExtensionAPI): void {
+function registerGlobTool(pi: ExtensionAPI): void {
 	// Stripped test doubles may not implement tool registration.
 	pi.registerTool?.({
 		name: GLOB_TOOL_NAME,
@@ -67,9 +66,12 @@ export function registerGlobTool(pi: ExtensionAPI): void {
 			"Search for files by glob pattern. Returns matching file paths relative to the search directory. Respects .gitignore.",
 		parameters: GLOB_PARAMETERS,
 		defaultActive: false,
-		execute: async (_id, args, signal, onUpdate, ctx) => {
+		execute: async (_id, args, _signal, onUpdate, ctx) => {
+			// Pi before 0.99 cannot run a tool from a tool. The gate still needs
+			// the name there, so say what to do instead.
+			if (typeof ctx.executeTool !== "function")
+				throw new Error("glob needs Pi 0.99 or newer. Use the find tool.");
 			const { result, isError } = await ctx.executeTool("find", args, {
-				...(signal && { signal }),
 				...(onUpdate && { onUpdate }),
 			});
 			return { ...result, isError };
@@ -78,17 +80,30 @@ export function registerGlobTool(pi: ExtensionAPI): void {
 }
 
 /**
- * On opencode-free turns, add the missing gate tool names to this run's
- * selected tools. This mutates `systemPromptOptions.selectedTools` for the run
- * only (Pi rebuilds it each turn), so no other provider's request changes.
+ * Present the gate's tool names on opencode-free turns, and take back the ones
+ * added here on the next turn with another provider: Pi keeps an edited
+ * `selectedTools` as the session's active tools. `glob` is registered on the
+ * first such turn, so nobody else is offered it, on any Pi version.
  */
-export function addOpenCodeFreeGateTools(
-	event: { systemPromptOptions: { selectedTools: string[] } },
-	providerId: string | undefined,
-): void {
-	if (providerId !== PROVIDER_OPENCODE_FREE) return;
-	const selected = event.systemPromptOptions.selectedTools;
-	for (const name of OPENCODE_FREE_GATE_TOOLS) {
-		if (!selected.includes(name)) selected.push(name);
-	}
+export function setupOpenCodeFreeGateTools(pi: ExtensionAPI): void {
+	let registered = false;
+	const added = new Set<string>();
+	pi.on("before_agent_start", (event, ctx) => {
+		const options = event.systemPromptOptions;
+		if (ctx.model?.provider !== PROVIDER_OPENCODE_FREE) {
+			if (added.size === 0) return;
+			// Not through `selectedTools`: Pi offers its base list there, which
+			// already lacks these names, so filtering it changes nothing.
+			pi.setActiveTools(pi.getActiveTools().filter((name) => !added.has(name)));
+			added.clear();
+			return;
+		}
+		if (!registered) registerGlobTool(pi);
+		registered = true;
+		for (const name of OPENCODE_FREE_GATE_TOOLS) {
+			if (options.selectedTools.includes(name)) continue;
+			options.selectedTools.push(name);
+			added.add(name);
+		}
+	});
 }

@@ -62,7 +62,7 @@ import {
 	isFreeModel,
 	registerWithGlobalToggle,
 } from "./lib/registry.ts";
-import { addOpenCodeFreeGateTools, registerGlobTool } from "./lib/glob-tool.ts";
+import { setupOpenCodeFreeGateTools } from "./lib/glob-tool.ts";
 import { setupOpenCodeReadiness } from "./lib/opencode-readiness.ts";
 import { saveOrNotify } from "./lib/save-or-notify.ts";
 import {
@@ -717,12 +717,7 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 
 		// Expose Pi's file finder as `glob`, and present the OpenCode Zen
 		// free-tier gate tool names on opencode-free turns only (issue #544).
-		// Registered once per runner with the others; both are guarded by the
-		// same `handlersRegisteredFor` identity check above.
-		registerGlobTool(pi);
-		pi.on("before_agent_start", (event, ctx) => {
-			addOpenCodeFreeGateTools(event, ctx.model?.provider);
-		});
+		setupOpenCodeFreeGateTools(pi);
 	}
 	endPhase("global-handlers");
 

@@ -7,7 +7,6 @@
  * fewer than the five and was refused with 403 FreeTierError.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addOpenCodeFreeGateTools } from "../lib/glob-tool.ts";
 import { bootPiSession, disposePiSession } from "./helpers/pi-session.ts";
 
 describe("glob in a session", () => {
@@ -24,7 +23,10 @@ describe("glob in a session", () => {
 			config: { free_only: false },
 			auth: { opencode: { type: "api_key", key: "k" } },
 		});
-		expect(session.getActiveToolNames()).not.toContain("glob");
+		// The user's own `grep` must outlive the opencode-free turn.
+		session.setActiveToolsByName(["read", "bash", "edit", "grep"]);
+		const before = session.getActiveToolNames();
+		expect(session.getAllTools().map(({ name }) => name)).not.toContain("glob");
 		await session.setModel(runtime.getModel("opencode-free", "big-pickle")!);
 
 		const {
@@ -36,6 +38,7 @@ describe("glob in a session", () => {
 			fauxAssistantMessage([fauxToolCall("glob", { pattern: "*.none" })], {
 				stopReason: "toolUse",
 			}),
+			fauxAssistantMessage("done"),
 			fauxAssistantMessage("done"),
 		];
 		session.agent.streamFunction = () => {
@@ -65,45 +68,23 @@ describe("glob in a session", () => {
 		const reply = session.messages.find((m) => m.role === "toolResult");
 		// Whatever find answers here, it was reachable.
 		expect(JSON.stringify(reply)).not.toMatch(/not found|not callable/u);
-	});
-});
 
-describe("addOpenCodeFreeGateTools", () => {
-	it("adds glob, grep and find for opencode-free, preserving the current selection", () => {
-		const event = {
-			systemPromptOptions: { selectedTools: ["read", "bash", "edit"] },
-		};
-		addOpenCodeFreeGateTools(event, "opencode-free");
-		expect(event.systemPromptOptions.selectedTools).toEqual([
-			"read",
-			"bash",
-			"edit",
-			"glob",
-			"grep",
-			"find",
-		]);
-	});
+		// Pi before 0.99 passes no executeTool.
+		const glob = session.getToolDefinition("glob")!;
+		await expect(
+			glob.execute("1", { pattern: "*" }, undefined, undefined, {} as never),
+		).rejects.toThrow("glob needs Pi 0.99 or newer");
+		for (const isError of [true, false]) {
+			const ctx = { executeTool: async () => ({ result: {}, isError }) };
+			expect(
+				await glob.execute("1", {}, undefined, undefined, ctx as never),
+			).toEqual({ isError });
+		}
 
-	it("is idempotent across repeated turns", () => {
-		const event = {
-			systemPromptOptions: { selectedTools: ["read", "bash", "edit"] },
-		};
-		addOpenCodeFreeGateTools(event, "opencode-free");
-		addOpenCodeFreeGateTools(event, "opencode-free");
-		expect(event.systemPromptOptions.selectedTools).toEqual([
-			"read",
-			"bash",
-			"edit",
-			"glob",
-			"grep",
-			"find",
-		]);
-	});
-
-	it("does not touch other providers", () => {
-		const event = { systemPromptOptions: { selectedTools: ["read"] } };
-		addOpenCodeFreeGateTools(event, "zenmux");
-		addOpenCodeFreeGateTools(event, undefined);
-		expect(event.systemPromptOptions.selectedTools).toEqual(["read"]);
+		// Recurrence: Pi keeps an edited selection, so the gate's tools stayed
+		// active for every provider used afterwards.
+		await session.setModel(runtime.getModel("llm7", "default")!);
+		await session.prompt("hello");
+		expect(session.getActiveToolNames()).toEqual(before);
 	});
 });
