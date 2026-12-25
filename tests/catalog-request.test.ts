@@ -82,8 +82,31 @@ it("records one failure per provider when the key is rejected", async () => {
 it("records one failure when the answer holds no model list", async () => {
 	answer = () => Response.json({ message: "maintenance" });
 	expect(
-		await unrecorded(["tokenrouter", "bai", "routeway", "novita", "sambanova"]),
+		await unrecorded([
+			"tokenrouter",
+			"bai",
+			"routeway",
+			"novita",
+			"sambanova",
+			"anyapi",
+			"orcarouter",
+			"xkiro",
+			"opengateway",
+			"deepinfra",
+		]),
 	).toEqual([]);
+});
+
+it("introduces itself to OpenGateway by name", async () => {
+	// Kept from before the shared request, which sends no name of its own.
+	answer = () => Response.json({ data: [] });
+	await unrecorded(["opengateway"]);
+	const [, init] = vi.mocked(fetch).mock.lastCall ?? [];
+	const sent = new Headers(init?.headers);
+	expect([sent.get("user-agent"), sent.get("authorization")]).toEqual([
+		"pi-free-providers",
+		"Bearer test-key",
+	]);
 });
 
 it("reads both list shapes, and leaves out an empty key", async () => {
