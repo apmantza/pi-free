@@ -8,7 +8,6 @@ import { isChatModelConfig } from "../../lib/types.ts";
 import { PROVIDER_KILO } from "../../constants.ts";
 import { isFreeModel } from "../../lib/registry.ts";
 import { withGatewayCompat } from "../../lib/native-provider.ts";
-import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import { fetchOpenRouterCompatibleModels } from "../model-fetcher.ts";
 
 const KILO_API_BASE = process.env.KILO_API_URL || "https://api.kilo.ai";
@@ -67,14 +66,12 @@ export function applyKiloCompat(
 
 async function fetchKiloModels(options?: {
 	token?: string | undefined;
-	freeOnly?: boolean;
 	signal?: AbortSignal | undefined;
 }): Promise<ProviderModelConfig[]> {
 	const models = await fetchOpenRouterCompatibleModels({
 		providerId: PROVIDER_KILO,
 		baseUrl: KILO_GATEWAY_BASE,
 		apiKey: options?.token,
-		freeOnly: options?.freeOnly,
 		signal: options?.signal,
 		// Gateways serve image/audio/video generators through the chat surface
 		// with "text" beside the media output (gemini-*-image, gpt-5-image,
@@ -88,46 +85,14 @@ async function fetchKiloModels(options?: {
 }
 
 /**
- * Fetch the full Kilo catalog (CI-enhanced + compat-shaped), falling back to a
- * free-only fetch when the authenticated catalog is unavailable. Returns the
- * catalog split into `{ all, free }` using the shared adaptive free detection.
- *
- * Never throws: on a total failure both arrays are empty so callers can register
- * an empty (dynamic) provider and recover on a later refresh.
+ * Fetch the full Kilo catalog, split into `{ all, free }` by the shared free
+ * detection. Throws when the request fails; the refresh keeps the old list.
  */
 export async function fetchKiloCatalog(options?: {
 	token?: string | undefined;
 	signal?: AbortSignal;
 }): Promise<{ all: ProviderModelConfig[]; free: ProviderModelConfig[] }> {
-	const signal = options?.signal;
-	let all: ProviderModelConfig[];
-	try {
-		all = await fetchKiloModels({
-			token: options?.token,
-			freeOnly: false,
-			signal,
-		});
-	} catch {
-		// Abort is cancellation, not failure: no free-only retry (convention 15).
-		if (signal?.aborted) return { all: [], free: [] };
-		try {
-			all = await fetchKiloModels({
-				token: options?.token,
-				freeOnly: true,
-				signal,
-			});
-		} catch {
-			if (!signal?.aborted) {
-				recordNetworkFetch(PROVIDER_KILO, undefined, false);
-			}
-			all = [];
-		}
-	}
-
-	if (options?.signal?.aborted) {
-		return { all: [], free: [] };
-	}
-
+	const all = await fetchKiloModels(options);
 	const free = all.filter((m) =>
 		isFreeModel({ ...m, provider: PROVIDER_KILO }, all),
 	);

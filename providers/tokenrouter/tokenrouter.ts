@@ -53,11 +53,8 @@ import type {
 	AssistantMessage,
 	ThinkingContent,
 } from "@earendil-works/pi-ai/compat";
-import {
-	BASE_URL_TOKENROUTER,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_TOKENROUTER,
-} from "../../constants.ts";
+import { BASE_URL_TOKENROUTER, PROVIDER_TOKENROUTER } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { isChatModelConfig, type ChatModelConfig } from "../../lib/types.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
@@ -70,7 +67,7 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
-import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
+import { cleanModelName } from "../../lib/util.ts";
 
 const _logger = createLogger("tokenrouter");
 
@@ -394,47 +391,20 @@ async function fetchTokenRouterModels(
 ): Promise<ProviderModelConfig[]> {
 	_logger.info("[tokenrouter] Fetching models from TokenRouter API...");
 
-	try {
-		const response = await fetchWithRetry(
-			`${BASE_URL_TOKENROUTER}/models`,
-			withSignal(
-				{
-					headers: {
-						Authorization: `Bearer ${apiKey}`,
-						Accept: "application/json",
-						"Content-Type": "application/json",
-					},
-				},
-				signal,
-			),
-			3,
-			1000,
-			DEFAULT_FETCH_TIMEOUT_MS,
-		);
+	const rows = await fetchCatalogRows<TokenRouterModel>({
+		providerId: PROVIDER_TOKENROUTER,
+		url: `${BASE_URL_TOKENROUTER}/models`,
+		apiKey,
+		signal,
+	});
+	const models = rows.filter(isTextChatModel);
 
-		if (!response.ok) {
-			throw new Error(`TokenRouter API error: ${response.status}`);
-		}
-
-		const json = (await response.json()) as { data?: TokenRouterModel[] };
-		const models = (json.data ?? []).filter(isTextChatModel);
-
-		_logger.info(`[tokenrouter] Fetched ${models.length} text chat models`);
-		const enriched = await safeEnrichModelsWithModelsDev(
-			models.map(mapTokenRouterModel),
-			{ providerId: PROVIDER_TOKENROUTER },
-		);
-		return stripEnrichedTokenRouterCompat(enriched);
-	} catch (error) {
-		// Pi may abort a superseded refresh; cancellation is not a provider error.
-		if (signal?.aborted) {
-			return [];
-		}
-		_logger.error("[tokenrouter] Failed to fetch models", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		return [];
-	}
+	_logger.info(`[tokenrouter] Fetched ${models.length} text chat models`);
+	const enriched = await safeEnrichModelsWithModelsDev(
+		models.map(mapTokenRouterModel),
+		{ providerId: PROVIDER_TOKENROUTER },
+	);
+	return stripEnrichedTokenRouterCompat(enriched);
 }
 
 // =============================================================================

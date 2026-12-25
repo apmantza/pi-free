@@ -67,6 +67,7 @@ import {
 import { buildUsageReport, formatSessionRequests } from "./lib/usage-report.ts";
 import { describePiAiResolution } from "./lib/pi-ai-loader.ts";
 import {
+	applyFilterToProvider,
 	applyGlobalFilter,
 	getGlobalFreeOnly,
 	getProviderRegistry,
@@ -299,7 +300,8 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			);
 			return;
 		}
-		if (!getProviderRegistry().has(providerId)) {
+		const entry = getProviderRegistry().get(providerId);
+		if (!entry) {
 			ctx.ui.notify(`Unknown provider: ${providerId}`, "warning");
 			return;
 		}
@@ -314,9 +316,10 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			setProviderHidden(providerId, hidden),
 		);
 		if (!done) return;
-		// Re-apply the current view so the change is live: native providers
-		// re-run filterModels (which calls applyHidden) on invalidate.
-		applyGlobalFilter(getGlobalFreeOnly());
+		// Re-apply this provider's view so the change is live: native providers
+		// re-run filterModels (which calls applyHidden) on invalidate. Only this
+		// one: on Oh My Pi each re-applied provider can cost a catalog request.
+		applyFilterToProvider(providerId, entry);
 		ctx.ui.notify(
 			`${providerId}: ${hidden ? "hidden from the model picker" : "visible again"}`,
 			"info",
@@ -464,8 +467,14 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 	pi.registerCommand("clear-free-telemetry", {
 		description: "Clear all model telemetry data",
 		handler: async (_args, ctx) => {
-			await clearTelemetry();
-			ctx.ui.notify("Telemetry data cleared", "info");
+			if (await clearTelemetry()) {
+				ctx.ui.notify("Telemetry data cleared", "info");
+				return;
+			}
+			ctx.ui.notify(
+				`Telemetry cleared for this session, but ${getTelemetryPath()} could not be updated. pi-free tries again after the next model call.`,
+				"warning",
+			);
 		},
 	});
 	// /pi-free-health — Show a credential-free diagnostic report and log path
@@ -561,15 +570,16 @@ function setupQuotaMonitoring(pi: ExtensionAPI) {
 /**
  * The free view's verdict on a selected model. Judged against the provider's
  * catalog: alone, a model whose provider publishes no prices looks like $0.
+ * Pi lists some paid plans at $0, so a provider pi-free has no free view for
+ * is never free.
  */
 function isShownAsFree(model: Model<Api>): boolean {
 	if (model.provider === PROVIDER_OPENROUTER) {
 		return isOpenRouterFreeModel(model);
 	}
-	return isFreeModel(
-		model as unknown as ProviderModelConfig,
-		getProviderRegistry().get(model.provider)?.stored.all,
-	);
+	const entry = getProviderRegistry().get(model.provider);
+	if (!entry) return false;
+	return isFreeModel(model as unknown as ProviderModelConfig, entry.stored.all);
 }
 
 function setupUsageStatus(pi: ExtensionAPI) {

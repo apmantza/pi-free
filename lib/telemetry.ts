@@ -187,11 +187,18 @@ function telemetryKey(provider: string, model: string): string {
 // durable right away.
 const TELEMETRY_WRITE_DEBOUNCE_MS = 1500;
 /** The longest a stuck lock may delay quitting, /new or /reload. */
-const SESSION_END_FLUSH_MS = 1500;
+const TELEMETRY_LOCK_TIMEOUT_MS = 1500;
 const _store = createJSONStore<TelemetryStore>(
 	TELEMETRY_FILE,
 	{ models: {}, lastUpdated: Date.now() },
-	{ debounceMs: TELEMETRY_WRITE_DEBOUNCE_MS },
+	{
+		debounceMs: TELEMETRY_WRITE_DEBOUNCE_MS,
+		lockTimeoutMs: TELEMETRY_LOCK_TIMEOUT_MS,
+		isValid: (data) => {
+			const models = (data as Partial<TelemetryStore> | null)?.models;
+			return typeof models === "object" && models !== null;
+		},
+	},
 );
 
 // =============================================================================
@@ -525,31 +532,24 @@ export async function recordModelCall(
 
 /** Write the calls still waiting for the debounce, before the process exits. */
 export async function flushTelemetry(): Promise<void> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const deadline = new Promise<never>((_resolve, reject) => {
-		timer = setTimeout(
-			() => reject(new Error("telemetry file stayed locked")),
-			SESSION_END_FLUSH_MS,
-		);
-	});
-	try {
-		await Promise.race([_store.flush(), deadline]);
-	} finally {
-		clearTimeout(timer);
-	}
+	await _store.flush();
 }
 
 /**
- * Clear all telemetry data.
+ * Clear all telemetry data. False when the file still holds it: the clear then
+ * waits for the next write.
  */
-export async function clearTelemetry(): Promise<void> {
+export async function clearTelemetry(): Promise<boolean> {
 	await _store.update(() => ({
 		models: {},
 		lastUpdated: Date.now(),
 	}));
 	// Explicit user action (/clear-free-telemetry) — flush the debounced
 	// write so the clear is durable immediately rather than after the debounce.
-	await _store.flush();
+	return _store.flush().catch((error: unknown) => {
+		_logger.warn("Could not clear the telemetry file", { error });
+		return false;
+	});
 }
 
 /**

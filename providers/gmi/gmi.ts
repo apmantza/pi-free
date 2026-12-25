@@ -24,8 +24,7 @@ export const gmiProviderOptions: NativeOpenAIProviderOptions = {
 	providerId: PROVIDER_GMI,
 	name: "GMI Cloud",
 	baseUrl: BASE_URL_GMI,
-	fetchModels: (apiKey, signal, keySource) =>
-		fetchGmiModels(apiKey, signal, keySource),
+	fetchModels: (apiKey, signal) => fetchGmiModels(apiKey, signal),
 };
 
 export default function gmiProvider(pi: ExtensionAPI): Promise<void> {

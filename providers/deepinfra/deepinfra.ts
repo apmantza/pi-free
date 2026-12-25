@@ -33,11 +33,8 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_DEEPINFRA,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_DEEPINFRA,
-} from "../../constants.ts";
+import { BASE_URL_DEEPINFRA, PROVIDER_DEEPINFRA } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
@@ -49,7 +46,6 @@ import {
 	registerNativeAvailabilityProbe,
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("deepinfra");
 
@@ -91,34 +87,16 @@ export async function fetchDeepinfraModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_DEEPINFRA}/models`,
-		withSignal(
-			{
-				headers: {
-					...(apiKey && { Authorization: `Bearer ${apiKey}` }),
-					"Content-Type": "application/json",
-				},
-			},
-			signal,
-		),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
+	const rows = await fetchCatalogRows<DeepInfraModel>({
+		providerId: PROVIDER_DEEPINFRA,
+		url: `${BASE_URL_DEEPINFRA}/models`,
+		apiKey,
+		signal,
+	});
 
-	if (!response.ok) {
-		throw new Error(
-			`DeepInfra API error: ${response.status} ${response.statusText}`,
-		);
-	}
+	_logger.info(`[deepinfra] Fetched ${rows.length} models`);
 
-	const json = (await response.json()) as { data?: DeepInfraModel[] };
-	const models = json.data ?? [];
-
-	_logger.info(`[deepinfra] Fetched ${models.length} models`);
-
-	const mapped = models
+	const mapped = rows
 		.filter((m) => isChatTagged(m.metadata?.tags))
 		.map((m): ProviderModelConfig => {
 			const meta = m.metadata;

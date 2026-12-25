@@ -13,7 +13,6 @@ export {
 	fetchWithTimeout,
 	logWarning,
 	MAX_RETRY_BACKOFF_MS,
-	parseModelResponse,
 	withSignal,
 } from "./fetch.ts";
 export {

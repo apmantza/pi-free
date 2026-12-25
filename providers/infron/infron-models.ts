@@ -24,10 +24,10 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import { BASE_URL_INFRON, DEFAULT_FETCH_TIMEOUT_MS } from "../../constants.ts";
+import { BASE_URL_INFRON, PROVIDER_INFRON } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { isLikelyReasoningModel } from "../../lib/provider-compat.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("infron-models");
 
@@ -175,34 +175,12 @@ export async function fetchInfronModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-	};
-	if (apiKey) {
-		headers.Authorization = `Bearer ${apiKey}`;
-	}
-	const response = await fetchWithRetry(
-		`${BASE_URL_INFRON}/models`,
-		withSignal(
-			{
-				headers,
-			},
-			signal,
-		),
-		1,
-		1_000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-	if (!response.ok) {
-		throw new Error(`Infron catalog returned HTTP ${response.status}`);
-	}
-	const payload: unknown = await response.json();
-	const entries =
-		payload &&
-		typeof payload === "object" &&
-		Array.isArray((payload as { data?: unknown }).data)
-			? ((payload as { data: unknown[] }).data as InfronCatalogModel[])
-			: [];
+	const entries = await fetchCatalogRows<InfronCatalogModel>({
+		providerId: PROVIDER_INFRON,
+		url: `${BASE_URL_INFRON}/models`,
+		apiKey,
+		signal,
+	});
 	const models: ProviderModelConfig[] = [];
 	for (const entry of entries) {
 		const mapped = mapInfronModel(entry);

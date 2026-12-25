@@ -582,6 +582,67 @@ describe("built-in provider toggles", () => {
 		expect(fetchCalls).toBe(1);
 	});
 
+	it("counts one failed request once, however many refreshes wait for it", async () => {
+		// Recurrence (#806): every waiting refresh recorded the same failure, so
+		// /free-health said "3 failed" after a single 503.
+		const { getStartupSummary } = await import("../lib/startup-timing.ts");
+		const failures = () =>
+			getStartupSummary().cacheNetwork.find(
+				(entry) => entry.provider === "opencode-free",
+			)?.networkFailures ?? 0;
+		const before = failures();
+		setupBuiltInProviderToggles(mockPi);
+		let failRequest!: (value: Response) => void;
+		const fetchMock = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					failRequest = resolve;
+				}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const model = {
+			provider: "opencode",
+			id: "free-model",
+			name: "Free Model",
+			api: "openai-completions",
+			reasoning: false,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			baseUrl: "https://example.com",
+		};
+		await handlers.session_start!(
+			{},
+			{ modelRegistry: { getAvailable: () => [model] } },
+		);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		const { refreshModels } = mockRegisterProvider.mock.calls.at(-1)![1] as {
+			refreshModels: (context: {
+				allowNetwork: boolean;
+				signal: AbortSignal;
+			}) => Promise<unknown>;
+		};
+		const refresh = () =>
+			refreshModels({
+				allowNetwork: true,
+				signal: new AbortController().signal,
+			});
+		const waiting = [refresh(), refresh()];
+		failRequest(new Response(null, { status: 503 }));
+		await Promise.all(waiting);
+		await settleDetachedCapture();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(failures() - before).toBe(1);
+
+		// The next request is a new one, and its failure counts too.
+		const next = refresh();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		failRequest(new Response(null, { status: 503 }));
+		await next;
+		expect(failures() - before).toBe(2);
+	});
+
 	it("retains the captured catalog when the live endpoint returns no models", async () => {
 		// Explicit all-view: this pins the retain-on-empty rule, not view
 		// resolution (pinned separately).

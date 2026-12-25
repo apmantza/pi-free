@@ -138,3 +138,12 @@ export const KILO_TOKEN_EXPIRATION_MS = 365 * 24 * 60 * 60 * 1000; // 1 year
 // - together: use pi's built-in with TOGETHER_API_KEY (pi-free used TOGETHER_AI_API_KEY)
 // - ollama: add to ~/.pi/agent/models.json as custom provider
 // =============================================================================
+
+/**
+ * Sent when no key is configured. pi-ai's OpenAI-compatible stream refuses to
+ * send without an API key ("No API key for provider: llm7"), and LLM7 serves
+ * its public tier to any bearer (verified 2026-11-14: no header and
+ * `Bearer unused` both answer 200), so an empty auth made every logged-out
+ * turn fail before reaching the network.
+ */
+export const LLM7_ANONYMOUS_KEY = "unused";
