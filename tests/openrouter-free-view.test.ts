@@ -35,6 +35,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const STORED_KEY = "stored-openrouter-fixture";
 const PAID_ROUTERS = [
@@ -51,10 +52,9 @@ let notices: string[];
 afterEach(async () => {
 	owner?.session.dispose();
 	owner = undefined;
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 	home = undefined;
 });
 

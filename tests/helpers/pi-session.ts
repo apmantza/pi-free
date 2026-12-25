@@ -20,6 +20,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { expect, vi } from "vitest";
+import { removeHome } from "./remove-home.ts";
 
 let home: string;
 let session: Awaited<ReturnType<typeof createAgentSession>>["session"];
@@ -119,9 +120,8 @@ export async function readLog(): Promise<string> {
 
 export async function disposePiSession(): Promise<void> {
 	session?.dispose();
-	(await import("../../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	chmodSync(piDir(), 0o700);
-	rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+	await removeHome(home);
 }

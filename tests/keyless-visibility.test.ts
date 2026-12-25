@@ -15,13 +15,7 @@
  * boundary is substituted: each provider's captured public catalog where a
  * fixture exists (tests/fixtures/catalogs), 401 for everything else.
  */
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
 	createAgentSession,
@@ -31,16 +25,16 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string | undefined;
 const sessions: { dispose(): void }[] = [];
 
 afterEach(async () => {
 	for (const session of sessions.splice(0)) session.dispose();
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 	home = undefined;
 });
 

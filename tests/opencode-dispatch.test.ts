@@ -4,7 +4,7 @@
  * Only HTTP/process boundaries are fixtures; no registry or stream mocks.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { resolve } from "node:path";
 import {
@@ -15,6 +15,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const hasBun = spawnSync("bun", ["--version"]).status === 0;
 const realFetch = globalThis.fetch;
@@ -174,10 +175,9 @@ afterEach(async () => {
 		await new Promise<void>((done) => upstream!.close(() => done()));
 		upstream = undefined;
 	}
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	if (home) rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 it("dispatches every registered OpenCode model through its wrapper across refresh and toggle", async () => {
