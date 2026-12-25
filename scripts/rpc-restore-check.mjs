@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * RPC restore check — pi-free's deferred saved-model restore end to end,
  * over a real Pi boot with pi-free installed. Headless and model-free

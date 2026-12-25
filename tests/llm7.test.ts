@@ -5,8 +5,6 @@
  * unset), /toggle-llm7, the global /toggle-free re-register hook, the ToS
  * notice, and the session_start refresh nudge.
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";

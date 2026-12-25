@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { getNovitaApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

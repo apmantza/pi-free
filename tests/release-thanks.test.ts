@@ -7,8 +7,6 @@
  * credited dependabot seven times alongside the real contributors (@jperla,
  * @ilteoood), so these cases pin the exclusions and the block shape.
  */
-// @ts-nocheck
-
 
 import { describe, expect, it } from "vitest";
 

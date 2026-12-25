@@ -6,8 +6,6 @@
  * Catalog rows are trimmed copies of the live public catalog
  * (llm.onerouter.pro/v1/models, read 2026-11-14).
  */
-// @ts-nocheck
-
 
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

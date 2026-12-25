@@ -2,8 +2,6 @@
  * Shared model fetching for OpenRouter-compatible APIs.
  * Consolidates duplicate logic from openrouter.ts and kilo-models.ts
  */
-// @ts-nocheck
-
 
 import { DEFAULT_FETCH_TIMEOUT_MS } from "../constants.ts";
 import type { OpenRouterCatalogRow } from "../lib/model-map.ts";

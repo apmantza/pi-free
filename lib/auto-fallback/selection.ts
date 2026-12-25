@@ -23,8 +23,6 @@
  * Selection is a pure decision: it does NOT call `pi.setModel`. The caller
  * (auto-fallback entry point) takes the returned candidate and applies it.
  */
-// @ts-nocheck
-
 
 import { getHardcodedScore } from "../../provider-failover/benchmark-lookup.ts";
 import type { Blacklist } from "./blacklist.ts";

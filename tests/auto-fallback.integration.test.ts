@@ -12,8 +12,6 @@
  *
  * Mocks the registry + config so we don't touch the user's ~/.pi/free.json.
  */
-// @ts-nocheck
-
 
 // Mock config + registry so the test can run without disk I/O.
 type MockFallbackConfig = {

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_FETCH_TIMEOUT_MS, URL_MODELS_DEV } from "../constants.ts";
 import { createLogger } from "./logger.ts";

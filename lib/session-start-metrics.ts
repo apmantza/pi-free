@@ -6,8 +6,6 @@
  * increase that cost (model refresh, accessibility probes, etc.). This module
  * wraps handlers so those delays show up in the logs and can be audited.
  */
-// @ts-nocheck
-
 
 import { createLogger } from "./logger.ts";
 import {

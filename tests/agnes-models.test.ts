@@ -9,8 +9,6 @@
  * from Agnes's docs (wiki.agnes-ai.com llms.txt "Text" section and the
  * pricing page, read 2026-11-15).
  */
-// @ts-nocheck
-
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

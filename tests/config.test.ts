@@ -11,8 +11,6 @@
  *  - writeFileSync writes to the map
  * Tests configure the initial state via __mockData.set().
  */
-// @ts-nocheck
-
 
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";

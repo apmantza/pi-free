@@ -21,8 +21,6 @@
  *   BAI_API_KEY=sk-...
  *   # or add bai_api_key to ~/.pi/free.json
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

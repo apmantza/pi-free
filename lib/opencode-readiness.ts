@@ -4,8 +4,6 @@
  * relay; selecting a free model on Pi's built-in opencode provider warns, because
  * that route never uses the relay.
  */
-// @ts-nocheck
-
 import type {
 	ExtensionAPI,
 	ExtensionContext,

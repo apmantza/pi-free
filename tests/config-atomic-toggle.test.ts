@@ -12,8 +12,6 @@
  * observable: a concurrent writer updates the file without bumping the
  * cached mtime, exactly as a missed invalidation does in production.
  */
-// @ts-nocheck
-
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

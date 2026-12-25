@@ -23,8 +23,6 @@
  * provider pairs this with a dual-stream override that dispatches on the
  * runtime model api.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";

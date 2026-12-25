@@ -7,8 +7,6 @@
  * Pricing is exposed inline for every model, which feeds pi-free's
  * cost-based free-model detection (Route A) without any curated list.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";

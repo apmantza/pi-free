@@ -8,8 +8,6 @@
  * answers every other request to `host` with a 400 after recording its JSON
  * body, and refuses all other hosts (models.dev enrichment fails open).
  */
-// @ts-nocheck
-
 
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

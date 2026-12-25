@@ -10,8 +10,6 @@
  *
  * Usage: /toggle-opencode-free
  */
-// @ts-nocheck
-
 
 import type {
 	Api,

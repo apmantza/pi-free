@@ -5,8 +5,6 @@
  * tokens, capability flags, strict non-text filtering). The network fetch
  * path is exercised by the live drive smoke test, not here.
  */
-// @ts-nocheck
-
 
 import { describe, expect, it } from "vitest";
 

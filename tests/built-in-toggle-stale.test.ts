@@ -11,8 +11,6 @@
  * session-start-metrics is mocked with a spy around the real contract so the
  * test can observe each detached task's outcome directly.
  */
-// @ts-nocheck
-
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

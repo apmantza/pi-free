@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { readFileSync } from "node:fs";
 
 // Minimal structural contract for PR bodies (advisory): a body must exist

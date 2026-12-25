@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 // Print the curated CHANGELOG.md section body for a version.
 //
 //   node scripts/changelog-extract.mjs 2.2.4          # to stdout

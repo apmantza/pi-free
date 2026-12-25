@@ -15,8 +15,6 @@
  * cline 22/470, requesty 12/769) shows the same collapse on either
  * /toggle-<provider> or /toggle-free.
  */
-// @ts-nocheck
-
 import type {
 	ModelsStoreEntry,
 	RefreshModelsContext,

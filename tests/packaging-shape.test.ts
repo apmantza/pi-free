@@ -17,8 +17,6 @@
  * the INSTALLED RESULT in CI, which is what a real install actually leaves on
  * disk.
  */
-// @ts-nocheck
-
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";

@@ -8,8 +8,6 @@
  * snapshot, so `/pi-free-health` always reports current state even after
  * an extension reload replaces the handle.
  */
-// @ts-nocheck
-
 
 import type { AutoFallbackHandle } from "./auto-fallback/index.ts";
 

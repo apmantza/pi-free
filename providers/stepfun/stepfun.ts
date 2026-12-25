@@ -10,8 +10,6 @@
  *   STEPFUN_API_KEY=...
  *   # or add stepfun_api_key to ~/.pi/free.json
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getStepfunApiKey, getStepfunShowPaid } from "../../config.ts";

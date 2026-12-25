@@ -7,8 +7,6 @@
  * catalog publishes no prices, so every model maps to $0 and `isFreeModel`
  * falls back to "free" in the name, which no Ollama id carries.
  */
-// @ts-nocheck
-
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

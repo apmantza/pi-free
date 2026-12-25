@@ -18,8 +18,6 @@
  * persist "model X was bad last week" because that signal decays fast
  * (free providers flip free/paid status frequently).
  */
-// @ts-nocheck
-
 
 interface BlacklistEntry {
 	/** Consecutive failure count within the current TTL window. */

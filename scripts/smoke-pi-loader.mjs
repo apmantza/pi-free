@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Load the compiled extension through Pi's real extension loader.
  *

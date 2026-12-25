@@ -8,8 +8,6 @@
  *   - free/paid toggle via filterModels / decideView
  *   - the native provider object shape (auth, getModels, stream wiring)
  */
-// @ts-nocheck
-
 
 import type {
 	Credential,

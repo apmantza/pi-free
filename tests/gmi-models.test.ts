@@ -8,8 +8,6 @@
  * capture). Free weeks need no hardcoded window: the promotion ends when GMI
  * stops publishing the `is_free` row.
  */
-// @ts-nocheck
-
 
 import { describe, expect, it, vi } from "vitest";
 import {

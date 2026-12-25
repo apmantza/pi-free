@@ -5,8 +5,6 @@
  * user-pasteable summary. No I/O, no TUI writes — the health command is
  * the only consumer-facing surface.
  */
-// @ts-nocheck
-
 
 import { getActiveRunId } from "./logger.ts";
 

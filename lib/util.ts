@@ -6,8 +6,6 @@
  * keeps the 25+ existing importers (providers, tests, scripts) working
  * untouched. New code should import from the focused modules directly.
  */
-// @ts-nocheck
-
 
 export {
 	computeRetryBackoffMs,

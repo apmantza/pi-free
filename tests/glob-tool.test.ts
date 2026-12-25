@@ -9,8 +9,6 @@
  * The find backend is stubbed via `FindOperations`, so the suite runs on any OS
  * with no `fd`/`rg` installed.
  */
-// @ts-nocheck
-
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

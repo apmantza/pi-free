@@ -10,8 +10,6 @@
  *     wire api are normalized to "openai-completions"
  *   - the shared mutable headers record (task-id rotation without re-register)
  */
-// @ts-nocheck
-
 
 import { createModels } from "@earendil-works/pi-ai";
 import type {

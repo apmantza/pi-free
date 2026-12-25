@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Assert a production install (`npm install --omit=dev`, the `pi install
  * git:…` path) has the expected peer shape. #447.

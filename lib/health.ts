@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { getProviderRegistry } from "./registry.ts";
 import {
 	formatStartupSummary,

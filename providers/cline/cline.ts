@@ -20,8 +20,6 @@
  * Run /login cline to authenticate and make API calls; /toggle-cline shows the
  * paid catalog.
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getClineApiKey, PROVIDER_CLINE } from "../../config.ts";

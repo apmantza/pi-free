@@ -14,8 +14,6 @@
  * never a silent auth change (the lane stays anonymous; the Go lane keeps its
  * own credential and never touches this relay).
  */
-// @ts-nocheck
-
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";

@@ -8,8 +8,6 @@
  * Mocks stop at honest seams (ExtensionAPI surface, modelRegistry.refresh);
  * Pi's refresh orchestration itself is covered by the RPC session check.
  */
-// @ts-nocheck
-
 import {
 	existsSync,
 	mkdirSync,

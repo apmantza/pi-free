@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { readFileSync } from "node:fs";
 
 // Repo convention: conventional-commit-style prefix, then an issue

@@ -1,8 +1,6 @@
 /**
  * Unit tests for lib/stale-ctx.ts — Pi's session-replacement guard helpers.
  */
-// @ts-nocheck
-
 import { describe, expect, it, vi } from "vitest";
 import {
 	isStaleContextError,

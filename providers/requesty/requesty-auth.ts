@@ -6,8 +6,6 @@
  * visible but chat needs a key — the gateway rejects unauthenticated
  * completions — so a logged-out listing is clutter, not discovery.
  */
-// @ts-nocheck
-
 
 import type {
 	ApiKeyAuth,

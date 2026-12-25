@@ -9,8 +9,6 @@
  *   OPENGATEWAY_API_KEY=ogw_live_...
  *   # or add opengateway_api_key to ~/.pi/free.json
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

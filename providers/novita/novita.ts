@@ -20,8 +20,6 @@
  *   # Set NOVITA_API_KEY env var
  *   # Models appear in /model selector
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

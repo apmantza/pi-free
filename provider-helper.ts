@@ -3,8 +3,6 @@
  * Native providers use lib/native-provider.ts; this module keeps the shared
  * model-store types, CI name enhancement, and the legacy cache-first fetcher.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { STARTUP_FETCH_DEADLINE_MS } from "./constants.ts";

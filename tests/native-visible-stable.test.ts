@@ -21,8 +21,6 @@
  * Drives Pi's real loader, session, models store and refresh dispatcher;
  * only the catalog fetch (the host network boundary) is substituted.
  */
-// @ts-nocheck
-
 import {
 	chmodSync,
 	mkdtempSync,

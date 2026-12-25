@@ -5,8 +5,6 @@
  * conversion, modality casing, reasoning heuristics) against the live
  * OneRouter gateway schema.
  */
-// @ts-nocheck
-
 
 import { describe, expect, it } from "vitest";
 

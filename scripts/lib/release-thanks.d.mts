@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Type declarations for release-thanks.mjs (untyped .mjs imported from a .ts
 // test file, the same shape as tlc-coverage.d.mts).
 //

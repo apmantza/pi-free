@@ -44,8 +44,6 @@
  *    `<think> … </think>` reasoning tags in the assistant text; they are
  *    extracted into proper ThinkingContent blocks.
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

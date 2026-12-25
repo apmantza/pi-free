@@ -46,8 +46,6 @@
  *   pi install git:github.com/apmantza/pi-free
  *   # Models appear in /model selector as "llm7/default", "llm7/fast", "llm7/pro"
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getLlm7ApiKey } from "../../config.ts";

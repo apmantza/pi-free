@@ -9,8 +9,6 @@
  *   ANYAPI_API_KEY=...
  *   # or add anyapi_api_key to ~/.pi/free.json
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

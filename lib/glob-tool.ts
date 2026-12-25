@@ -21,8 +21,6 @@
  * load. A production-shaped tree without it still loads; the tool simply is not
  * registered there. In a real Pi host the package is always present.
  */
-// @ts-nocheck
-
 import type {
 	ExtensionAPI,
 	FindToolOptions,

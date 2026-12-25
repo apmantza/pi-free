@@ -7,8 +7,6 @@
  * The fixture holds rows captured verbatim from the public
  * api.venice.ai/api/v1/models?type=text endpoint on 2026-11-15.
  */
-// @ts-nocheck
-
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

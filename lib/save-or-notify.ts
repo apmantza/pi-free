@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createLogger } from "./logger.ts";
 import { type NotifyCtxLike, safeNotify } from "./stale-ctx.ts";
 

@@ -14,8 +14,6 @@
  *
  * Toggle with `/toggle-inferx`; the catalog shows in the paid view.
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getInferxApiKey, getInferxShowPaid } from "../../config.ts";

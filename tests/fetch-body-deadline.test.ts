@@ -3,8 +3,6 @@
  * body stalls. A mocked `fetch` cannot show this defect, because the bug
  * was in what happens to the request after `fetch()` resolves.
  */
-// @ts-nocheck
-
 import { getEventListeners, once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";

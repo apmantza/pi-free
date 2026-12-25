@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { getAmdTokenlabApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

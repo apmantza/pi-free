@@ -18,8 +18,6 @@
  * `OH_MY_PI_COMPAT` remains as a force-legacy override. Stock Pi keeps the
  * native single-arg call byte-for-byte.
  */
-// @ts-nocheck
-
 import type { Provider } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";

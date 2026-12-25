@@ -11,8 +11,6 @@
  * factory so tests can drive commands without standing up the full
  * auto-fallback pipeline.
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { saveConfig } from "../../config.ts";

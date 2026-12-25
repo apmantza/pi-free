@@ -3,8 +3,6 @@
  * Only HTTP is mocked (host boundary); direct callback tests missed auth errors
  * raised by Pi before our refreshModels callback ever ran. No child processes.
  */
-// @ts-nocheck
-
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {

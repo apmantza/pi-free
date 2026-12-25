@@ -4,8 +4,6 @@
  * fetchInferxModels -> fetchOpenAICompatibleModels). Only HTTP is stubbed;
  * the logger mirrors warnings to console.warn at LOG_LEVEL=warn.
  */
-// @ts-nocheck
-
 
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

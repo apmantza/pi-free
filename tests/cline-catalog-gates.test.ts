@@ -6,8 +6,6 @@
  * api.cline.bot/api/v1/ai/cline/{models,recommended-models} endpoints on
  * 2026-11-14.
  */
-// @ts-nocheck
-
 
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile } from "node:fs/promises";

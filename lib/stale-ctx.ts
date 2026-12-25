@@ -21,8 +21,6 @@
  * and treat a stale-context throw after an `await` as "session moved on" —
  * log at debug/info and stop work for the dead session instead of throwing.
  */
-// @ts-nocheck
-
 
 import { createLogger } from "./logger.ts";
 

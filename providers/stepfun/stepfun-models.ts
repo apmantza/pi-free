@@ -1,6 +1,4 @@
 /** StepFun's OpenAI-compatible model catalog. */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

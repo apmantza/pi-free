@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Verify pi-ai's runtime dependency closure resolves from an installed tree.
  *

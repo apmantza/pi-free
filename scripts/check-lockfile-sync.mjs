@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Fail if package-lock.json's root dependency specs drift from package.json.
  *

@@ -10,8 +10,6 @@
  * values unchanged. Free/paid is not read from this
  * table: the catalog's `:free` id suffix decides it (commandcode-models.ts).
  */
-// @ts-nocheck
-
 
 interface CommandCodeModelCostRates {
 	input: number;

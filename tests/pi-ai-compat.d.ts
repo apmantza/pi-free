@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type { ModelsStoreEntry } from "@earendil-works/pi-ai/compat";
 
 declare module "@earendil-works/pi-ai/compat" {

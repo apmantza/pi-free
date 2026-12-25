@@ -7,8 +7,6 @@
  * The unique provider list is defined in `UNIQUE_PROVIDERS` below; see
  * `README.md` for the full provider catalog.
  */
-// @ts-nocheck
-
 
 // MUST be the first import: its module body captures the startup timing
 // origin (performance.now()) at module scope, and ES modules evaluate

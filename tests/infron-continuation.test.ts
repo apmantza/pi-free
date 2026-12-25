@@ -1,4 +1,3 @@
-// @ts-nocheck
 // #646: UI retry summaries are not assistant errors. Drive real HTTP failures,
 // Pi retries, settlement and active-run cancellation; only HTTP is replaced.
 import {

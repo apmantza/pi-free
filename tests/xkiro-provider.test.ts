@@ -6,8 +6,6 @@
  * The catalog is the live public api.xkiro.com/v1/models response, read
  * 2026-11-15 without a credential (tests/fixtures/catalogs).
  */
-// @ts-nocheck
-
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

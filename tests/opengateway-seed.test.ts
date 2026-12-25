@@ -5,8 +5,6 @@
  * refresh. Only HTTP is stubbed: /v1/models answers rows captured live on
  * 2026-11-14 (unchanged apart from the dropped `description` prose).
  */
-// @ts-nocheck
-
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

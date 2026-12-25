@@ -1,6 +1,4 @@
 /** Native API-key authentication for Ollama Cloud. */
-// @ts-nocheck
-
 
 import type {
 	ApiKeyAuth,

@@ -7,8 +7,6 @@
  * answers an empty catalog so the values are the mapper's own) and charges
  * one million input and one million output tokens through pi-ai.
  */
-// @ts-nocheck
-
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { calculateCost } from "@earendil-works/pi-ai";

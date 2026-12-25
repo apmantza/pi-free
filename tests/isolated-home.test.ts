@@ -1,6 +1,4 @@
 /** Pins the setup in vitest.config.ts: without it tests use the real ~/.pi (#762). */
-// @ts-nocheck
-
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";

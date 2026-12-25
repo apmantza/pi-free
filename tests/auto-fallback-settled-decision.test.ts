@@ -3,8 +3,6 @@
  * These pin the exact verdicts the agent_settled handler acts on, so the
  * orchestration refactor in index.ts stays behavior-identical.
  */
-// @ts-nocheck
-
 
 import { describe, expect, it } from "vitest";
 import {

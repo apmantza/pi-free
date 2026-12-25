@@ -6,8 +6,6 @@
  * undocumented and could change or disappear. Self-contained: no
  * dependency on provider registration or model fetching.
  */
-// @ts-nocheck
-
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { BASE_URL_OLLAMA, DEFAULT_FETCH_TIMEOUT_MS } from "../../constants.ts";

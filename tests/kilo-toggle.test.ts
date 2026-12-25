@@ -3,8 +3,6 @@
  * network mocked). Verifies /toggle-kilo and the global /toggle-free re-register
  * hook both drive the native provider's visible catalog without dropping auth.
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";

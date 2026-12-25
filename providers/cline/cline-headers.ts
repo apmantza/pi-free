@@ -12,8 +12,6 @@
  * toClineModel / normalizeStoredClineModels), and the same shared mutable
  * record is exposed as `provider.headers` for symmetry/inspection.
  */
-// @ts-nocheck
-
 import { CLINE_EXTENSION_VERSION, VS_CODE_VERSION } from "../../constants.ts";
 
 function generateUlid(): string {

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Execute pi-ai's entry points from an installed tree whose walk-up chain is
  * shadowed by a stale pi-ai copy.

@@ -25,8 +25,6 @@
  * - Where a row publishes `reasoning.supported_efforts`, Pi's thinking levels
  *   map strictly to those declared values via `thinkingLevelMapFromEfforts`.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

@@ -19,8 +19,6 @@
  * resetting monthly, and 20 requests per minute; observed 2026-11-14), not on
  * the user's money.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden } from "../../config.ts";

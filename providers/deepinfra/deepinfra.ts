@@ -28,8 +28,6 @@
  *   # Set DEEPINFRA_TOKEN env var
  *   # Models appear in /model selector as "deepinfra/meta-llama/..."
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

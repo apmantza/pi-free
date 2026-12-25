@@ -21,8 +21,6 @@
  * - macOS:   `/usr/bin/open`
  * - Linux:   `/usr/bin/xdg-open`
  */
-// @ts-nocheck
-
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";

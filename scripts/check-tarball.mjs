@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Verify the npm tarball contains the files pi needs and excludes common
  * accidental/secrets/debug artifacts.

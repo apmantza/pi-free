@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Exercise the real Pi boundary and SDK settlement notification; only HTTP is stubbed.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";

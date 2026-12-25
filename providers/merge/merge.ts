@@ -31,8 +31,6 @@
  *   pi install git:github.com/apmantza/pi-free
  *   # Models appear in /model selector as "merge/nvidia/nemotron-..."
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getMergeApiKey, getMergeShowPaid } from "../../config.ts";

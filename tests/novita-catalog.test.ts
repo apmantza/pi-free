@@ -7,8 +7,6 @@
  * The fixture holds rows captured verbatim from the public
  * api.novita.ai/openai/v1/models endpoint on 2026-11-15.
  */
-// @ts-nocheck
-
 
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

@@ -11,8 +11,6 @@
  * Drives the real entry through Pi's loader and command dispatcher; only HTTP
  * is stubbed.
  */
-// @ts-nocheck
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	bootPiSession,

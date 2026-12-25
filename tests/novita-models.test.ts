@@ -6,8 +6,6 @@
  * legitimate free chat models (qwen/qwen3.5-plus etc.), so only the test ids
  * must be dropped.
  */
-// @ts-nocheck
-
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 

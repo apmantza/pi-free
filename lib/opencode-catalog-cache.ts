@@ -3,8 +3,6 @@
  * Captures/refreshes write it; the next process registers from it before
  * model resolution. A miss is a no-op; the async path self-heals the cache.
  */
-// @ts-nocheck
-
 
 import type { Api } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";

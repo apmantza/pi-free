@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 

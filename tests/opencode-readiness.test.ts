@@ -2,8 +2,6 @@
  * Selecting a free OpenCode model reports a known problem before the first 429:
  * a relay that cannot start, or a route that never uses the relay.
  */
-// @ts-nocheck
-
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";

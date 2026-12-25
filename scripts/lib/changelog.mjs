@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Shared CHANGELOG.md parsing/extraction helpers (Keep a Changelog format).
 //
 // One source of truth: the curated CHANGELOG section for a version IS the body

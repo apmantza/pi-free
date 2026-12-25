@@ -27,8 +27,6 @@
  *   pi install git:github.com/apmantza/pi-free
  *   # Models appear in /model selector as "infron/deepseek/deepseek-v4-flash:free"
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getInfronApiKey, getInfronShowPaid } from "../../config.ts";

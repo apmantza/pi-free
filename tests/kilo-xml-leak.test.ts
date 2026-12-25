@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it } from "vitest";
 
 // Test the XML detection and parsing helpers used in kilo.ts.

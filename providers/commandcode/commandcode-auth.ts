@@ -7,8 +7,6 @@
  * includes Provider API access; keys are issued at commandcode.ai (format
  * `user_...`).
  */
-// @ts-nocheck
-
 
 import { getCommandCodeApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";

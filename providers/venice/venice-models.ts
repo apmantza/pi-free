@@ -19,8 +19,6 @@
  * free-only view; the balance requirement surfaces as a request-time error,
  * consistent with how every other keyed gateway behaves.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";

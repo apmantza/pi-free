@@ -4,8 +4,6 @@
  * is pinned, so only the URL's origin is rewritten on the way out and the
  * real fetch does the rest.
  */
-// @ts-nocheck
-
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";

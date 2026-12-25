@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { beforeEach, describe, expect, it } from "vitest";
 
 describe("session-start-metrics", () => {

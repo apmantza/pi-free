@@ -19,8 +19,6 @@
  *   - Auto-hiding broken models in config (provider-scoped)
  *   - Re-registration after hiding
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { applyHidden, hideModels } from "../config.ts";

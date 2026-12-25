@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type { ChatModelConfig, ModelIdentity } from "./types.ts";
 
 export type ProviderModelIdentity = ModelIdentity;

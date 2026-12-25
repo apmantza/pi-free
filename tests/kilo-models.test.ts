@@ -6,8 +6,6 @@
  * The fixture holds rows captured verbatim from the public
  * api.kilo.ai/api/gateway/models endpoint on 2026-11-14.
  */
-// @ts-nocheck
-
 
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";

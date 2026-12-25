@@ -11,8 +11,6 @@
  * which creates/merges ~/.pi/free.json. Tests therefore import first, then
  * control the file's content + mtime explicitly before/after the calls.
  */
-// @ts-nocheck
-
 
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import {

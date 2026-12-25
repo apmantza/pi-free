@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createModels } from "@earendil-works/pi-ai";
 import type {
 	ModelsStoreEntry,

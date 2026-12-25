@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * TLC model-checking gate for tla/*.tla (see tla/README.md).
  *

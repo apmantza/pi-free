@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it } from "vitest";
 import {
 	DEEPSEEK_PROXY_COMPAT,

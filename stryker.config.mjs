@@ -8,8 +8,6 @@
  * an advisory lane. Thresholds never break the build; the diff script
  * reports the score and the survivors, and a human decides.
  */
-// @ts-nocheck
-
 export default {
 	// inPlace: Stryker's sandbox copy runs a tsconfig preprocessor that
 	// calls ts.parseConfigFileTextToJson, which the TypeScript 7 native API

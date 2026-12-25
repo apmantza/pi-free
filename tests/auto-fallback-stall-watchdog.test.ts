@@ -11,8 +11,6 @@
  * Timers are fake so the test asserts the exact idle boundary instead of
  * sleeping.
  */
-// @ts-nocheck
-
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStallWatchdog } from "../lib/auto-fallback/stall-watchdog.ts";

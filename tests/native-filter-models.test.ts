@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type { Model, Provider } from "@earendil-works/pi-ai/compat";
 import { createModels } from "@earendil-works/pi-ai/compat";
 import { describe, expect, it } from "vitest";

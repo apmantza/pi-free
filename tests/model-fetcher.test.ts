@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/model-metadata.ts", () => ({

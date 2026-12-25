@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { getAgnesApiKey } from "../../config.ts";
 import { createNativeApiKeyAuth } from "../../lib/native-provider.ts";
 

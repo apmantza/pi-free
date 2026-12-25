@@ -6,8 +6,6 @@
  * provider-failover/benchmarks.json, the lazily loaded runtime
  * catalog used by provider-failover/hardcoded-benchmarks.ts.
  */
-// @ts-nocheck
-
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

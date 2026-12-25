@@ -3,8 +3,6 @@
  * Drive the real loader, provider registration, refresh and ModelRuntime stream.
  * Only HTTP/process boundaries are fixtures; no registry or stream mocks.
  */
-// @ts-nocheck
-
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";

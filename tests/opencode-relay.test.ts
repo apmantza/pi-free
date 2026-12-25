@@ -6,8 +6,6 @@
  * replay of a captured CLI request) receives 429 FreeUsageLimitError. The
  * relay defers the hop to bun's TLS stack on a loopback child.
  */
-// @ts-nocheck
-
 import { spawnSync } from "node:child_process";
 import {
 	afterAll,

@@ -4,8 +4,6 @@
  * Decoupled from index.ts so providers can import toggle logic
  * without creating a circular dependency.
  */
-// @ts-nocheck
-
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { getFreeOnly, getModelViewOverride } from "../config.ts";

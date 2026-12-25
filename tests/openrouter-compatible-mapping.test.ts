@@ -7,8 +7,6 @@
  * own. The same mapper serves Kilo, FastRouter, AMD Token Lab, the built-in
  * OpenRouter refresh, OrcaRouter and AnyAPI.
  */
-// @ts-nocheck
-
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

@@ -29,8 +29,6 @@
  *   COMMAND_CODE_API_KEY=user_...
  *   # or add commandcode_api_key to ~/.pi/free.json
  */
-// @ts-nocheck
-
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Api, Model, ProviderStreams } from "@earendil-works/pi-ai/compat";

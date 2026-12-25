@@ -25,8 +25,6 @@
  *   bug can never break or stall startup.
  * - No new runtime deps, no build step.
  */
-// @ts-nocheck
-
 
 import { createLogger } from "./logger.ts";
 

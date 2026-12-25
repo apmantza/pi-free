@@ -7,8 +7,6 @@
  * their conservative provider/date aliases) as zero-cost for pi-free's
  * free-model filter.
  */
-// @ts-nocheck
-
 
 import type { Model } from "@earendil-works/pi-ai/compat";
 import { applyHidden } from "../../config.ts";

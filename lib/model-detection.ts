@@ -3,8 +3,6 @@
  * Extracts and adapts model family detection from pi-models.
  * Used for failover when providers hit rate limits.
  */
-// @ts-nocheck
-
 
 import type { Model } from "@earendil-works/pi-ai/compat";
 import type { ProviderModelConfig } from "./types.ts";

@@ -20,8 +20,6 @@
  * a clean tree and opens no PR, so a bad refresh costs a red scheduled run
  * instead of a silently degraded catalog.
  */
-// @ts-nocheck
-
 
 /** Minimum share of the previous catalog a refresh may keep. */
 const MIN_CATALOG_SHARE = 0.5;

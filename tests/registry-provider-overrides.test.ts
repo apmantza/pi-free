@@ -3,8 +3,6 @@
  * every filter decision: an explicit per-provider choice wins, otherwise
  * the global default applies. No force flags, no preservation branches.
  */
-// @ts-nocheck
-
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

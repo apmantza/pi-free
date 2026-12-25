@@ -13,8 +13,6 @@
  *   ROUTEWAY_API_KEY=sk-...
  *   # or add routeway_api_key to ~/.pi/free.json
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

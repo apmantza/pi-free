@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it } from "vitest";
 import { PI_DATA_DIR, resolveSafeDataFile } from "../lib/paths.ts";
 import { join, sep } from "node:path";

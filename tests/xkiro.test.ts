@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it } from "vitest";
 import { isXkiroFreeModel, mapXkiroModel } from "../providers/xkiro/xkiro.ts";
 

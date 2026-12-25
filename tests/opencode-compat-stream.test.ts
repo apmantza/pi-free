@@ -8,8 +8,6 @@
  * `403 Model access is disabled` while the identical anonymous request
  * succeeds — so the free provider broke again, just on a different path.
  */
-// @ts-nocheck
-
 import { describe, expect, it, vi } from "vitest";
 import {
 	createOpenCodeCompatStream,

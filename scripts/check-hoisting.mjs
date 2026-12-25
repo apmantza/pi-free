@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck
 /**
  * Hoisting canary: fail when pi-ai resolves a runtime dependency from a
  * nested copy instead of the hoisted tree.

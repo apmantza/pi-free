@@ -16,8 +16,6 @@
  *   # Use /probe-ollama to detect and hide 403 models
  *   # Use /ollama-cloud-refresh to re-fetch models live
  */
-// @ts-nocheck
-
 
 import type {
 	ExtensionAPI,

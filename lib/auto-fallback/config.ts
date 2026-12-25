@@ -17,8 +17,6 @@
  * `/toggle-auto-fallback` writes and the next event handler read see
  * the same value without a cache-invalidation step.
  */
-// @ts-nocheck
-
 
 import { loadConfigFile } from "../../config.ts";
 import { createLogger } from "../logger.ts";

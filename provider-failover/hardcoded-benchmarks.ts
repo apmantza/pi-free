@@ -4,8 +4,6 @@
  * The generated JSON is loaded synchronously on first access so importing the
  * provider extension does not parse the benchmark catalog during startup.
  */
-// @ts-nocheck
-
 
 import { readFileSync } from "node:fs";
 import { createLogger } from "../lib/logger.ts";

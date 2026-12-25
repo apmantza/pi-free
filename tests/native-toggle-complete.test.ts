@@ -10,8 +10,6 @@
  * Mocks stop at honest seams; the refresh store harness mirrors
  * tests/native-openai-provider.test.ts.
  */
-// @ts-nocheck
-
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

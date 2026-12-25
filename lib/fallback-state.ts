@@ -11,8 +11,6 @@
  * State lives in memory only. It is keyed on `provider/modelId` so the
  * value naturally co-locates with the blacklist key.
  */
-// @ts-nocheck
-
 
 class FallbackSharedState {
 	private readonly lastStatusByKey = new Map<string, number>();

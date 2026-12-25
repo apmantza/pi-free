@@ -8,8 +8,6 @@
  * 2. On extension load: register cached models immediately (shows in --list-models)
  * 3. If API fails: use cached models as fallback
  */
-// @ts-nocheck
-
 
 import { createJSONStore } from "./json-persistence.ts";
 import { createLogger } from "./logger.ts";

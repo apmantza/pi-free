@@ -31,8 +31,6 @@
  *
  * Exit codes: 0 on a completed stream, 1 on an error event or setup failure.
  */
-// @ts-nocheck
-
 
 import fs from "node:fs";
 import path from "node:path";

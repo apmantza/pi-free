@@ -16,8 +16,6 @@
  * lib/model-metadata.ts) are on the runtime allow-list — see
  * scripts/check-runtime-imports.mjs.
  */
-// @ts-nocheck
-
 
 import type {
 	Api,
