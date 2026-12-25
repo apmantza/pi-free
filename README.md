@@ -62,6 +62,7 @@ Every provider except LLM7 needs a login or API key before its models appear in 
 /toggle-free
 /toggle-auto-fallback
 /free-providers
+/free-usage
 /free-fallback-history
 /reset-fallback-blacklist
 /pi-free-health
