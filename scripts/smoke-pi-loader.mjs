@@ -6,6 +6,9 @@
  * aliases a smaller set of packages for extensions, so this catches imports
  * that work in Node but fail at the extension boundary.
  *
+ * Also takes one opencode-free turn's start, which must register `glob`: an
+ * installed pi-free once left it out without an error (#764).
+ *
  * Usage:
  *   node scripts/smoke-pi-loader.mjs                 # ./dist/index.js
  *   node scripts/smoke-pi-loader.mjs <entry.js>
@@ -64,6 +67,21 @@ try {
 			`Expected one loaded extension, received ${result.extensions.length}`,
 		);
 	} else {
+		const [{ handlers, tools }] = result.extensions;
+		const startTurn = async (provider) => {
+			const event = { systemPromptOptions: { selectedTools: ["read"] } };
+			for (const handler of handlers.get("before_agent_start") ?? [])
+				await handler(event, {
+					model: { provider, id: "smoke", name: "smoke" },
+				});
+			return event.systemPromptOptions.selectedTools.join();
+		};
+		const other = await startTurn("openrouter");
+		if (other !== "read" || tools.has("glob"))
+			throw new Error(`An openrouter turn got pi-free's tools: ${other}`);
+		const free = await startTurn("opencode-free");
+		if (free !== "read,glob,grep,find" || !tools.has("glob"))
+			throw new Error(`An opencode-free turn is missing tools: ${free}`);
 		console.log(`Pi extension loader smoke passed: ${entry}`);
 	}
 } finally {

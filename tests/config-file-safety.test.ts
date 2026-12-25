@@ -22,6 +22,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const SETTINGS = { free_only: false, kilo_api_key: "SECRET" };
 let home: string;
@@ -55,9 +56,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+	await removeHome(home);
 });
 
 // Windows has no read bit, and root reads everything.

@@ -14,7 +14,6 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
@@ -26,6 +25,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const CREDENTIAL_ENV =
 	/(API_KEY|_TOKEN|_SECRET|_KEY$|^AWS_|^GOOGLE_|^AZURE_|^GEMINI_|^VERTEX)/;
@@ -97,11 +97,10 @@ beforeEach(() => {
 
 afterEach(async () => {
 	for (const session of sessions.splice(0)) session.dispose();
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+	await removeHome(home);
 });
 
 const statePath = () => resolve(home, ".pi/free-refresh-sync.json");

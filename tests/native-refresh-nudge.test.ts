@@ -13,12 +13,12 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 const mockRefresh = vi.fn();
 
@@ -65,13 +65,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	// The logger opens ~/.pi/free.log asynchronously. Unflushed, it wrote into
-	// the home while rmSync deleted it and failed CI with ENOTEMPTY (#746).
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+	await removeHome(home);
 });
 
 async function fireSessionStart(pi: ReturnType<typeof mockPi>, ctx: unknown) {

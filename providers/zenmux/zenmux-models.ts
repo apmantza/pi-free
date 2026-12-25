@@ -63,14 +63,16 @@ function zenmuxCacheWritePrice(pricings: ZenMuxModel["pricings"]): number {
 /**
  * Whether a catalog entry can produce chat text. ZenMux lists image/video
  * generation, speech/transcription, embeddings and rerank endpoints alongside
- * chat models; only text-output entries belong in the model picker. Entries
- * with no `output_modalities` are kept (older/partial rows) to avoid
+ * chat models; only entries that both read and write text belong in the model
+ * picker (a transcription model reads audio and writes text, #774). Entries
+ * that list no modalities are kept (older/partial rows) to avoid
  * over-filtering — the same rule the shared OpenRouter-compatible fetcher
  * applies.
  */
 function isChatModel(model: ZenMuxModel): boolean {
-	const outputModalities = model.output_modalities ?? [];
-	return outputModalities.length === 0 || outputModalities.includes("text");
+	return [model.input_modalities, model.output_modalities].every(
+		(modalities) => !modalities?.length || modalities.includes("text"),
+	);
 }
 
 /**
@@ -113,7 +115,8 @@ export async function fetchZenmuxCatalog(options: {
 		// Chat entries only; see isChatModel.
 		const chatModels = (data.data ?? []).filter(isChatModel);
 		const mapped = chatModels.map((model) => {
-			const hasPricings = model.pricings !== undefined;
+			const inputPrice = zenmuxPrice(model.pricings, "prompt");
+			const outputPrice = zenmuxPrice(model.pricings, "completion");
 			return {
 				id: model.id,
 				name: model.display_name || model.id,
@@ -122,8 +125,8 @@ export async function fetchZenmuxCatalog(options: {
 					? ["text", "image"]
 					: ["text"],
 				cost: {
-					input: zenmuxPrice(model.pricings, "prompt") ?? 0,
-					output: zenmuxPrice(model.pricings, "completion") ?? 0,
+					input: inputPrice ?? 0,
+					output: outputPrice ?? 0,
 					cacheRead: zenmuxPrice(model.pricings, "input_cache_read") ?? 0,
 					cacheWrite: zenmuxCacheWritePrice(model.pricings),
 				},
@@ -134,7 +137,8 @@ export async function fetchZenmuxCatalog(options: {
 					firstPositiveLimit(model.max_tokens) ??
 					(model.context_length ? Math.floor(model.context_length / 2) : 4096),
 				compat: getProxyModelCompat(model),
-				_pricingKnown: hasPricings,
+				// Other prices (audio, search) do not make a missing token price $0.
+				_pricingKnown: inputPrice !== undefined && outputPrice !== undefined,
 			} as ProviderModelConfig & { _pricingKnown?: boolean };
 		});
 

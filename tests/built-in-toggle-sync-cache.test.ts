@@ -4,10 +4,11 @@
  * real ~/.pi cache can never leak in; modules are re-imported per test.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string;
 
@@ -32,10 +33,10 @@ beforeEach(() => {
 	vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
+	await removeHome(home);
 	delete process.env.HOME;
 	delete process.env.USERPROFILE;
-	rmSync(home, { recursive: true, force: true });
 });
 
 function mockPi() {

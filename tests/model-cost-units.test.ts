@@ -7,11 +7,12 @@
  * answers an empty catalog so the values are the mapper's own) and charges
  * one million input and one million output tokens through pi-ai.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { calculateCost } from "@earendil-works/pi-ai";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { removeHome } from "./helpers/remove-home.ts";
 
 function fixture(name: string): unknown[] {
 	return (
@@ -103,6 +104,9 @@ beforeEach(() => {
 	vi.stubEnv("HOME", home);
 	vi.stubEnv("USERPROFILE", home);
 	vi.stubEnv("PI_CODING_AGENT_DIR", resolve(home, ".pi/agent"));
+	// The logger fixes its path on import: one per test, or every later test
+	// writes into the first test's deleted home.
+	vi.resetModules();
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: string | URL | Request) => {
@@ -116,10 +120,10 @@ beforeEach(() => {
 	);
 });
 
-afterEach(() => {
+afterEach(async () => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 /** pi-ai's charge for one million input and one million output tokens. */
