@@ -41,12 +41,13 @@ vi.mock("../lib/logger.ts", () => ({
 	}),
 }));
 
+import { saveConfig } from "../config.ts";
 import {
 	registerNativeProvider,
 	shouldUseLegacyProviderBridge,
 } from "../lib/native-provider.ts";
 
-function makeProvider(): Provider {
+function makeProvider(overrides: object = {}): Provider {
 	return {
 		id: "probe-provider",
 		name: "Probe",
@@ -60,6 +61,7 @@ function makeProvider(): Provider {
 		refreshModels: async () => {},
 		stream: (() => {}) as never,
 		streamSimple: (() => {}) as never,
+		...overrides,
 	} as unknown as Provider;
 }
 
@@ -92,7 +94,10 @@ function makeOmpPi() {
 		(_id: string, _config: unknown, _sourceId?: unknown) => {},
 	);
 	const unregisterProvider = vi.fn((_id: string) => {});
-	const refreshProvider = vi.fn(async (_id: string, _strategy: string) => {});
+	const refreshDiscoverableProviders = vi.fn(
+		async (_ids: string[], _strategy: string) => {},
+	);
+	const listed: { provider: string; id: string; cost: object }[] = [];
 	let sessionStart: ((event: unknown, ctx: unknown) => void) | undefined;
 	return {
 		pi: {
@@ -106,10 +111,29 @@ function makeOmpPi() {
 		} as unknown as ExtensionAPI,
 		registerProvider,
 		unregisterProvider,
-		refreshProvider,
-		startSession: () =>
-			sessionStart?.({}, { modelRegistry: { refreshProvider } }),
+		refreshDiscoverableProviders,
+		listed,
+		startSession: (settled = Promise.resolve()) =>
+			sessionStart?.(
+				{},
+				{
+					modelRegistry: {
+						refreshDiscoverableProviders,
+						getAll: () => listed,
+						awaitInitialBackgroundRefresh: () => settled,
+					},
+				},
+			),
 	};
+}
+
+/** The list callback of the host's nth registration. */
+function fetcherOf(host: ReturnType<typeof makeOmpPi>, nth: number) {
+	const [, config] = host.registerProvider.mock.calls[nth] as unknown as [
+		string,
+		{ fetchDynamicModels: () => Promise<unknown[]> },
+	];
+	return config.fetchDynamicModels;
 }
 
 beforeEach(() => {
@@ -287,49 +311,89 @@ describe("registerNativeProvider (#557)", () => {
 		expect(fetched.map((model) => model.id)).toEqual(["probe-a"]);
 	});
 
-	it("has the host drop its rows and its saved list when the view changes (#791)", () => {
+	it("has the host drop its rows and its saved list when the view changes (#791)", async () => {
 		// Recurrence: Oh My Pi ignores a registration without models, so
-		// /hide-provider changed nothing, and it reuses a fetched list for two
+		// /hide-provider changed nothing, and it reuses a saved list for two
 		// hours, so a restart brought hidden and paid models back.
 		const host = makeOmpPi();
-		const provider = makeProvider();
+		const refreshModels = vi.fn(async () => {});
+		const provider = makeProvider({ refreshModels });
 		registerNativeProvider(host.pi, provider);
 		// While the host loads, a registration is just that.
 		registerNativeProvider(host.pi, provider);
 		expect(host.unregisterProvider).not.toHaveBeenCalled();
-		expect(host.refreshProvider).not.toHaveBeenCalled();
+		expect(host.refreshDiscoverableProviders).not.toHaveBeenCalled();
 
 		host.startSession();
 		provider.filterModels = () => [];
 		registerNativeProvider(host.pi, provider);
 
 		expect(host.unregisterProvider.mock.calls).toEqual([["probe-provider"]]);
-		expect(host.refreshProvider.mock.calls).toEqual([
-			["probe-provider", "online"],
+		expect(host.refreshDiscoverableProviders.mock.calls).toEqual([
+			[["probe-provider"], "online"],
 		]);
 		const [dropped] = host.unregisterProvider.mock.invocationCallOrder;
 		const added = host.registerProvider.mock.invocationCallOrder[2];
-		const [fetched] = host.refreshProvider.mock.invocationCallOrder;
+		const [asked] = host.refreshDiscoverableProviders.mock.invocationCallOrder;
 		expect(dropped).toBeLessThan(added!);
-		expect(added).toBeLessThan(fetched!);
+		expect(added).toBeLessThan(asked!);
+
+		// The catalog did not change: /toggle-free would send 27 requests.
+		const fetchList = fetcherOf(host, 2);
+		expect(await fetchList()).toEqual([]);
+		expect(refreshModels).not.toHaveBeenCalled();
+		await fetchList();
+		expect(refreshModels).toHaveBeenCalledTimes(1);
 	});
 
-	it("answers 'nothing to show' only when it knows the catalog (#791)", async () => {
-		// The host saves an empty answer for two hours. Offline after a restart
-		// pi-free has no catalog: that must not be saved as "no models".
-		const { pi, registerProvider } = makeOmpPi();
-		const provider = makeProvider();
-		provider.filterModels = () => [];
-		registerNativeProvider(pi, provider);
-		const [, config] = registerProvider.mock.calls[0] as unknown as [
-			string,
-			{ fetchDynamicModels: () => Promise<unknown[]> },
-		];
-		await expect(config.fetchDynamicModels()).resolves.toEqual([]);
-
-		provider.getModels = () => [];
-		await expect(config.fetchDynamicModels()).rejects.toThrow(
-			"probe-provider: no model catalog available",
-		);
+	it("fetches on a changed view when it holds no catalog yet (#791)", async () => {
+		// After a restart the host shows its saved list and never asked pi-free.
+		const host = makeOmpPi();
+		const refreshModels = vi.fn(async () => {});
+		const provider = makeProvider({ refreshModels, getModels: () => [] });
+		registerNativeProvider(host.pi, provider);
+		host.startSession();
+		registerNativeProvider(host.pi, provider);
+		await fetcherOf(host, 1)();
+		expect(refreshModels).toHaveBeenCalledTimes(1);
 	});
+
+	it("answers an unknown catalog with an empty list", async () => {
+		// Recurrence: failing here instead left Oh My Pi's own rows in the free
+		// view (217 for Venice) at every start without a working connection.
+		const host = makeOmpPi();
+		registerNativeProvider(host.pi, makeProvider({ getModels: () => [] }));
+		await expect(fetcherOf(host, 0)()).resolves.toEqual([]);
+	});
+
+	it.each([
+		["a priced model the view leaves out", 1, "x", ["probe-provider"]],
+		["only its own $0 models", 0, "x", []],
+		["a hidden $0 model", 0, "hidden-one", ["probe-provider"]],
+	])(
+		"after a restart, asks again when the host lists %s (#791)",
+		async (_label, price, id, asked) => {
+			// Recurrence: Oh My Pi ships rows for some of our ids and forgets an
+			// empty answer at a restart: hide Kilo, restart, and 823 models were back.
+			await saveConfig({ hidden_models: ["probe-provider/hidden-one"] });
+			const host = makeOmpPi();
+			const provider = makeProvider();
+			provider.filterModels = () => [];
+			registerNativeProvider(host.pi, provider);
+			let settle = () => {};
+			host.startSession(new Promise<void>((resolve) => (settle = resolve)));
+			host.listed.push(
+				{ provider: "probe-provider", id, cost: { input: price, output: 0 } },
+				{ provider: "other", id: "y", cost: { input: 9, output: 9 } },
+			);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			// The host's own refresh may still replace its rows.
+			expect(host.refreshDiscoverableProviders).not.toHaveBeenCalled();
+			settle();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(
+				host.refreshDiscoverableProviders.mock.calls.flatMap(([ids]) => ids),
+			).toEqual(asked);
+		},
+	);
 });

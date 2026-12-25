@@ -319,7 +319,7 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 		if (!done) return;
 		// Re-apply this provider's view so the change is live: native providers
 		// re-run filterModels (which calls applyHidden) on invalidate. Only this
-		// one: Oh My Pi fetches the catalog of every provider re-applied.
+		// one: on Oh My Pi each re-applied provider can cost a catalog request.
 		applyFilterToProvider(providerId, entry);
 		ctx.ui.notify(
 			`${providerId}: ${hidden ? "hidden from the model picker" : "visible again"}`,

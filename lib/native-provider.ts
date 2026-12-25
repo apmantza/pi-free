@@ -676,8 +676,16 @@ export function registerLegacyProviderFromNative(
 		...(oauth ? { oauth } : {}),
 	};
 
+	const host = legacyHost(pi);
+	// A changed view of a catalog pi-free already holds needs no request.
+	let answerFromMemory =
+		host.registry !== undefined && complete.getModels().length > 0;
 	if (typeof provider.refreshModels === "function") {
 		config.fetchDynamicModels = async () => {
+			if (answerFromMemory) {
+				answerFromMemory = false;
+				return provider.getModels();
+			}
 			try {
 				await provider.refreshModels?.({
 					allowNetwork: true,
@@ -690,54 +698,100 @@ export function registerLegacyProviderFromNative(
 			} catch {
 				// Keep the catalog already in memory, if there is one.
 			}
-			// OMP saves an answer for two hours, an empty one too. Without a
-			// catalog the answer is unknown, not empty: fail, so OMP keeps the
-			// list it has and asks again after five minutes.
-			if (complete.getModels().length === 0) {
-				throw new Error(`${id}: no model catalog available`);
-			}
+			// Without a catalog this is empty too. Failing instead would leave
+			// OMP's own rows for this id in the list, paid ones included.
 			return provider.getModels();
 		};
 	}
 
 	// Before the first session OMP is still loading: a plain registration is
 	// all it needs. Later calls mean the visible list changed (a toggle, a
-	// hide, a login). OMP keeps the old rows when the new list is empty, and
-	// after a restart shows the list it saved, so drop the old registration
-	// and have OMP fetch and save the current list (#791).
-	const registry = legacyHostRegistry(pi);
-	if (registry) (pi as any).unregisterProvider?.(id);
+	// hide, a login). OMP ignores a registration without models, and after a
+	// restart shows the list it saved, so drop the old registration and have
+	// OMP ask for and save the current list (#791).
+	host.providers.set(id, complete);
+	if (host.registry) (pi as any).unregisterProvider?.(id);
 	(pi.registerProvider as any)(id, config);
-	if (!registry || typeof provider.refreshModels !== "function") return;
-	registry.refreshProvider?.(id, "online").catch((error: unknown) => {
-		_logger.warn("Oh My Pi did not refresh the changed model list", {
-			provider: id,
-			error: error instanceof Error ? error.message : String(error),
-		});
+	if (host.registry) void refetchOnLegacyHost(host.registry, [id]);
+}
+
+/** What pi-free uses of Oh My Pi's model registry. */
+interface LegacyHostRegistry {
+	getAll?(): Model<Api>[];
+	awaitInitialBackgroundRefresh?(): Promise<void>;
+	/** Unlike `refreshProvider`, asks no other provider. */
+	refreshDiscoverableProviders?(
+		ids: string[],
+		strategy: "online",
+	): Promise<void>;
+}
+
+interface LegacyHost {
+	/** Known from the first session on. */
+	registry?: LegacyHostRegistry;
+	providers: Map<string, Provider>;
+}
+
+const legacyHosts = new WeakMap<ExtensionAPI, LegacyHost>();
+
+function legacyHost(pi: ExtensionAPI): LegacyHost {
+	const known = legacyHosts.get(pi);
+	if (known) return known;
+	const host: LegacyHost = { providers: new Map() };
+	legacyHosts.set(pi, host);
+	pi.on(
+		"session_start",
+		wrapSessionStartHandler(
+			"legacy-host-lists",
+			async (_event: unknown, ctx: ExtensionContext) => {
+				const registry = ctx.modelRegistry as unknown as LegacyHostRegistry;
+				host.registry = registry;
+				await registry.awaitInitialBackgroundRefresh?.();
+				await refetchOnLegacyHost(registry, misfits(host, registry));
+			},
+			{ detached: true },
+		),
+	);
+	return host;
+}
+
+/**
+ * Providers for which OMP lists models the view leaves out. OMP ships its own
+ * catalog for some of our ids (823 rows for Kilo, most of them paid). Our list
+ * replaces it, but an empty list does so only until OMP restarts: hide Kilo,
+ * restart, and all 823 were back (#791).
+ */
+function misfits(host: LegacyHost, registry: LegacyHostRegistry): string[] {
+	const listed = registry.getAll?.() ?? [];
+	return [...host.providers].flatMap(([id, provider]) => {
+		const rows = listed.filter((model) => model.provider === id);
+		// Only a price proves a row is not ours: the view cannot tell which $0
+		// rows are free before the catalog is fetched.
+		const priced = rows.filter(
+			({ cost }) => (cost?.input ?? 0) > 0 || (cost?.output ?? 0) > 0,
+		);
+		const kept = provider.filterModels?.(priced, undefined) ?? priced;
+		const fits =
+			kept.length === priced.length &&
+			applyHidden(rows, id).length === rows.length;
+		return fits ? [] : [id];
 	});
 }
 
-interface LegacyHostRegistry {
-	refreshProvider?(id: string, strategy: "online"): Promise<void>;
-}
-
-/** The model registry of each legacy host, known from its first session on. */
-const legacyHostRegistries = new WeakMap<
-	ExtensionAPI,
-	{ registry?: LegacyHostRegistry | undefined }
->();
-
-function legacyHostRegistry(pi: ExtensionAPI): LegacyHostRegistry | undefined {
-	let host = legacyHostRegistries.get(pi);
-	if (!host) {
-		const created: { registry?: LegacyHostRegistry | undefined } = {};
-		host = created;
-		legacyHostRegistries.set(pi, host);
-		pi.on("session_start", (_event, ctx) => {
-			created.registry = ctx.modelRegistry as unknown as LegacyHostRegistry;
+/** Have OMP ask these providers for their list again. */
+async function refetchOnLegacyHost(
+	registry: LegacyHostRegistry,
+	ids: string[],
+): Promise<void> {
+	if (ids.length === 0) return;
+	try {
+		await registry.refreshDiscoverableProviders?.(ids, "online");
+	} catch (error) {
+		_logger.warn("Oh My Pi did not refresh the changed model list", {
+			providers: ids,
+			error: error instanceof Error ? error.message : String(error),
 		});
 	}
-	return host.registry;
 }
 
 /**
