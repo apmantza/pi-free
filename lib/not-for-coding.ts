@@ -16,10 +16,27 @@ const NOT_FOR_CODING: ReadonlySet<string> = new Set([
 	"qwen3guard-gen-0.6b",
 	"qwen3guard-gen-4b",
 	"qwen3guard-gen-8b",
+	"nemotron-3.5-decision",
 	// Translate their input.
 	"qwen-mt-plus",
 	"qwen-mt-lite",
 	"qwen-mt-flash",
+	"command-a-translate",
+	"command-a-translate-08-2025",
+	// Do one fixed job on a text: summarize, extract, classify, compress.
+	"summarize",
+	"scaledown-summarize-1",
+	"extract",
+	"scaledown-extract-1",
+	"classify",
+	"compress",
+	"conversation-summary",
+	"document-structured-extraction",
+	// Read or transcribe media.
+	"qwen-vl-ocr",
+	"qwen-vl-ocr-2025-11-20",
+	"deepseek-ocr-2",
+	"muse-voice-transcribe-1.0",
 	// Image generators that Infron publishes with text output.
 	"gemini-2.5-flash-image",
 	"gemini-2.5-flash-image-preview",

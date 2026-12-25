@@ -28,6 +28,13 @@ const UNUSABLE = [
 	"qwen/qwen-mt-lite",
 	"qwen/qwen-mt-flash",
 	"google/gemini-2.5-flash-image",
+	"cohere/command-a-translate",
+	"cohere/command-a-translate-08-2025",
+	"scaledown/summarize",
+	"scaledown/scaledown-extract-1",
+	"nvidia/nemotron-3.5-decision",
+	"qwen/qwen-vl-ocr",
+	"meta/muse-voice-transcribe-1.0",
 	"google/gemini-2.5-flash-image-preview",
 ];
 const USABLE = [

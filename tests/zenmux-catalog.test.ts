@@ -97,3 +97,25 @@ it("leaves out models that cannot read text", async () => {
 	expect(mixed.all).toHaveLength(3);
 	expect(mixed.free.map((m) => m.id)).toEqual(["z-ai/glm-4.7-flash-free"]);
 });
+
+it.each(["prompt", "completion"])(
+	"does not call a model free when only its %s price is known",
+	async (key) => {
+		const row = (id: string, pricings: object) => ({
+			id,
+			input_modalities: ["text"],
+			output_modalities: ["text"],
+			context_length: 32768,
+			pricings,
+		});
+		const price = (value: number) => [{ value, unit: "perMTokens" }];
+		fixture.data = [
+			row("acme/half-priced", { [key]: price(0) }),
+			// A catalog with no price above $0 counts as publishing none.
+			row("acme/paid", { prompt: price(1), completion: price(2) }),
+		];
+		const { all, free } = await fetchZenmuxCatalog({ token: "zm-fixture" });
+		expect(all).toHaveLength(2);
+		expect(free).toEqual([]);
+	},
+);
