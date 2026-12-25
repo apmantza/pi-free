@@ -467,8 +467,14 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 	pi.registerCommand("clear-free-telemetry", {
 		description: "Clear all model telemetry data",
 		handler: async (_args, ctx) => {
-			await clearTelemetry();
-			ctx.ui.notify("Telemetry data cleared", "info");
+			if (await clearTelemetry()) {
+				ctx.ui.notify("Telemetry data cleared", "info");
+				return;
+			}
+			ctx.ui.notify(
+				`Telemetry cleared for this session, but ${getTelemetryPath()} could not be updated. pi-free tries again after the next model call.`,
+				"warning",
+			);
 		},
 	});
 	// /pi-free-health — Show a credential-free diagnostic report and log path

@@ -60,7 +60,7 @@ const RETRY_MS = 10;
 export interface FileLockOptions {
 	/** Override the stale-lock age (tests only). */
 	staleMs?: number;
-	/** Override the acquisition timeout (tests only). */
+	/** Give up acquiring sooner than the default. */
 	timeoutMs?: number;
 }
 

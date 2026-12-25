@@ -160,13 +160,13 @@ describe("JSON Persistence", () => {
 				});
 				syncBuiltinESMExports();
 				try {
-					await store.flush();
+					expect(await store.flush()).toBe(false);
 				} finally {
 					read.mockRestore();
 					syncBuiltinESMExports();
 				}
 				expect(onDisk()).toEqual({ history: 500 });
-				await store.flush();
+				expect(await store.flush()).toBe(true);
 				expect(onDisk()).toEqual({ history: 500, n: 1 });
 			});
 

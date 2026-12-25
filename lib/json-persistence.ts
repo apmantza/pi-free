@@ -50,12 +50,17 @@ export interface JSONStore<T> {
 	update(updater: (data: T) => T): Promise<T>;
 	/**
 	 * Write the pending debounced updates now. No-op when there are none, as
-	 * always with the default (synchronous) write mode.
+	 * always with the default (synchronous) write mode. False when the file
+	 * could not be read or written: the updates then wait for the next flush.
 	 */
-	flush(): Promise<void>;
+	flush(): Promise<boolean>;
 }
 
 export interface JSONStoreOptions {
+	/** False for JSON of the wrong shape, which then counts as damaged. */
+	isValid?: (data: unknown) => boolean;
+	/** The longest a flush waits for the file lock before it rejects. */
+	lockTimeoutMs?: number;
 	/**
 	 * Debounce disk writes by this many milliseconds, coalescing rapid
 	 * successive updates into a single write. The in-memory cache is always
@@ -78,10 +83,24 @@ export interface JSONStoreOptions {
  */
 const _readWarned = new Set<string>();
 
-function readFresh<T extends object>(filepath: string, defaultValue: T): T {
+/** Parse a store's content. Throws when it is damaged. */
+function parseStore<T>(
+	content: string,
+	isValid?: (data: unknown) => boolean,
+): T {
+	const data: unknown = JSON.parse(content, safeJsonReviver);
+	if (isValid?.(data) === false) throw new Error("unexpected content");
+	return data as T;
+}
+
+function readFresh<T extends object>(
+	filepath: string,
+	defaultValue: T,
+	isValid?: (data: unknown) => boolean,
+): T {
 	try {
 		if (existsSync(filepath)) {
-			return JSON.parse(readFileSync(filepath, "utf-8"), safeJsonReviver) as T;
+			return parseStore<T>(readFileSync(filepath, "utf-8"), isValid);
 		}
 	} catch (err) {
 		if (!_readWarned.has(filepath)) {
@@ -109,14 +128,14 @@ export function createJSONStore<T extends object>(
 
 	function load(): T {
 		if (cached) return cached;
-		cached = readFresh(filepath, defaultValue);
+		cached = readFresh(filepath, defaultValue, options.isValid);
 		return cached;
 	}
 
 	/** Updates applied in memory but not yet to the file, oldest first. */
 	const pending: ((data: T) => T)[] = [];
 	/** The flush now waiting for the file lock or writing. */
-	let waitingFlush: Promise<void> | undefined;
+	let waitingFlush: Promise<boolean> | undefined;
 
 	/** False, and logged, when the write failed. */
 	function writeDisk(data: T): boolean {
@@ -177,7 +196,7 @@ export function createJSONStore<T extends object>(
 				(data, updater) => updater(data),
 				content === undefined
 					? defaultValue
-					: (JSON.parse(content, safeJsonReviver) as T),
+					: parseStore<T>(content, options.isValid),
 			);
 		} catch (err) {
 			// The file is damaged. Memory holds what it last contained, and the
@@ -194,15 +213,24 @@ export function createJSONStore<T extends object>(
 		cached = merged;
 	}
 
-	function flush(): Promise<void> {
+	function flush(): Promise<boolean> {
 		if (flushTimer !== undefined) {
 			clearTimeout(flushTimer);
 			flushTimer = undefined;
 		}
-		if (pending.length === 0) return Promise.resolve();
+		if (pending.length === 0) return Promise.resolve(true);
 		// One flush waits for the lock at a time: it writes every update pending
 		// when it gets the lock, and queued ones would add up their timeouts.
-		waitingFlush ??= withFileLock(filepath, flushPending).finally(() => {
+		waitingFlush ??= withFileLock(
+			filepath,
+			() => {
+				flushPending();
+				return pending.length === 0;
+			},
+			options.lockTimeoutMs === undefined
+				? {}
+				: { timeoutMs: options.lockTimeoutMs },
+		).finally(() => {
 			waitingFlush = undefined;
 		});
 		return waitingFlush;
@@ -214,7 +242,9 @@ export function createJSONStore<T extends object>(
 		// memoized `load()` here replays a possibly stale base and loses
 		// another process's updates even with the lock held (#611).
 		return withFileLock(filepath, () => {
-			const updated = updater(readFresh(filepath, defaultValue));
+			const updated = updater(
+				readFresh(filepath, defaultValue, options.isValid),
+			);
 			save(updated);
 			return updated;
 		});
