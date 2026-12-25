@@ -37,7 +37,6 @@ For an OpenAI-compatible native provider, use `registerNativeOpenAIProvider` wit
 
 - a `ProviderAuth` implementation;
 - `fetchModels(apiKey, signal)`;
-- `getShowPaid()`;
 - an appropriate initial paid/trial policy; and
 - any provider-specific terms or probe support.
 
