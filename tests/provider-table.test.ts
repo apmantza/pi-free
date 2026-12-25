@@ -6,12 +6,13 @@
  * keys, a docs row or a no-key test and nothing noticed. OrcaRouter and Xkiro
  * were missing from docs/configuration.md that way.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Provider } from "@earendil-works/pi-ai/compat";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PROVIDER_META as Table } from "../config.ts";
+import { removeHome } from "./helpers/remove-home.ts";
 
 type Entry = (typeof Table)[number];
 
@@ -61,10 +62,9 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-	(await import("../lib/logger.ts")).flushLogsSync();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
-	rmSync(home, { recursive: true, force: true });
+	await removeHome(home);
 });
 
 describe("PROVIDER_META", () => {
