@@ -201,9 +201,12 @@ function expectFreeView(native: ModelRuntime, runtime: ModelRuntime): void {
 		expect(nativeIds.has(model.id), model.id).toBe(true);
 		expect([model.cost.input, model.cost.output], model.id).toEqual([0, 0]);
 	}
-	// Every model OpenRouter publishes as `:free` stays visible.
+	// Every model OpenRouter publishes as `:free` stays visible, except the one
+	// that never returns text (#774).
+	const noText = "scaledown/toolcall:free";
+	expect(runtime.getModel("openrouter", noText)).toBeUndefined();
 	const published = nativeChat
-		.filter((model) => model.id.endsWith(":free"))
+		.filter((model) => model.id.endsWith(":free") && model.id !== noText)
 		.map((model) => model.id);
 	expect(published.length).toBeGreaterThan(0);
 	expect(visible.map((model) => model.id)).toEqual(

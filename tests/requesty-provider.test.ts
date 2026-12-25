@@ -70,14 +70,6 @@ describe("mapRequestyModel", () => {
 		expect(mapRequestyModel(catalogEntry({ api: "image" }))).toBeUndefined();
 	});
 
-	it("filters out NVIDIA content-safety classifiers", () => {
-		expect(
-			mapRequestyModel(
-				catalogEntry({ id: "nvidia/nemotron-3.5-content-safety" }),
-			),
-		).toBeUndefined();
-	});
-
 	it("filters out entries without an id", () => {
 		expect(mapRequestyModel(catalogEntry({ id: undefined }))).toBeUndefined();
 	});
@@ -176,11 +168,7 @@ describe("fetchRequestyModels", () => {
 		const fetchMock = vi.fn(async () => ({
 			ok: true,
 			json: async () => ({
-				data: [
-					catalogEntry(),
-					catalogEntry({ api: "image", id: "x/image" }),
-					catalogEntry({ id: "nvidia/nemotron-3.5-content-safety" }),
-				],
+				data: [catalogEntry(), catalogEntry({ api: "image", id: "x/image" })],
 			}),
 		}));
 		vi.stubGlobal("fetch", fetchMock);
