@@ -15,6 +15,8 @@ export default {
 	// that preprocessor; Stryker restores files after each mutant.
 	inPlace: true,
 	testRunner: "vitest",
+	// The default, worker threads, ignores the HOME that tests/setup sets (#762).
+	vitest: { pool: "forks" },
 	reporters: ["clear-text", "json"],
 	jsonReporter: { fileName: "reports/mutation/mutation.json" },
 	thresholds: { high: 60, low: 20, break: 0 },
