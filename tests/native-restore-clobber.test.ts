@@ -118,7 +118,6 @@ function makeProvider() {
 		baseUrl: "https://example.test/v1",
 		auth: { apiKey: { name: "k", resolve: async () => undefined } },
 		getApiKey: () => "ambient-key",
-		getShowPaid: () => false,
 		fetchModels: async () => fullCatalog,
 	});
 }
@@ -204,7 +203,6 @@ describe("offline restore vs a complete in-session catalog", () => {
 		registerNativeProviderToggle(pi as never, {
 			providerId: PROVIDER,
 			stored: handle.stored,
-			setShowPaid: handle.setShowPaid,
 			reRegister: () => {},
 		});
 		const handler = pi.registerCommand.mock.calls[0]![1].handler as (

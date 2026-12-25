@@ -33,7 +33,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getDeepinfraApiKey, getDeepinfraShowPaid } from "../../config.ts";
+import { getDeepinfraApiKey } from "../../config.ts";
 import {
 	BASE_URL_DEEPINFRA,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -169,7 +169,6 @@ export default function deepinfraProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_DEEPINFRA,
 		auth: deepinfraAuth,
 		getApiKey: getDeepinfraApiKey,
-		getShowPaid: getDeepinfraShowPaid,
 		fetchModels: (apiKey, signal) => fetchDeepinfraModels(apiKey, signal),
 		tosUrl: "https://deepinfra.com/pricing",
 	});

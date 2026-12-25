@@ -26,7 +26,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getBaiApiKey, getBaiShowPaid } from "../../config.ts";
+import { getBaiApiKey } from "../../config.ts";
 import {
 	BASE_URL_BAI,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -183,7 +183,6 @@ export const baiProviderOptions = {
 	baseUrl: BASE_URL_BAI,
 	auth: baiAuth,
 	getApiKey: getBaiApiKey,
-	getShowPaid: getBaiShowPaid,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchBaiModels(apiKey, signal),
 	tosUrl: "https://b.ai/",

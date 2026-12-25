@@ -132,7 +132,6 @@ export interface NativeOpenAIProviderOptions {
 	baseUrl: string;
 	auth: ProviderAuth;
 	getApiKey: () => string | undefined;
-	getShowPaid: () => boolean;
 	initialModels?: ProviderModelConfig[] | undefined;
 	fetchModels: (
 		apiKey: string,
@@ -162,8 +161,6 @@ export interface NativeOpenAIProviderOptions {
 export interface NativeOpenAIProviderHandle {
 	provider: Provider<"openai-completions">;
 	stored: StoredModels;
-	setShowPaid: (showPaid: boolean) => void;
-	getShowPaid: () => boolean;
 	ingest: (all: ProviderModelConfig[], free: ProviderModelConfig[]) => void;
 	/**
 	 * Settles once the provider first holds a catalog (seeded, restored from
@@ -298,11 +295,6 @@ export function createNativeOpenAIProvider(
 ): NativeOpenAIProviderHandle {
 	const streams = options.streams ?? lazyOpenAICompletionsApi();
 	const stored: StoredModels = { free: [], all: [] };
-	// In-session override only; starts undefined so the persisted config
-	// getter (options.getShowPaid) is authoritative on startup. `setShowPaid`
-	// records the live value while the toggle is running, but it must never
-	// seed the boot state or a persisted toggle would be lost on restart.
-	let showPaidOverride: boolean | undefined;
 	let markCatalog!: () => void;
 	const firstCatalog = new Promise<void>((resolve) => {
 		markCatalog = resolve;
@@ -317,14 +309,6 @@ export function createNativeOpenAIProvider(
 		return models.filter((model) =>
 			isFreeModel({ ...model, provider: options.providerId }, models),
 		);
-	}
-
-	function getShowPaid(): boolean {
-		return showPaidOverride ?? options.getShowPaid();
-	}
-
-	function setShowPaid(next: boolean): void {
-		showPaidOverride = next;
 	}
 
 	function ingest(
@@ -442,8 +426,6 @@ export function createNativeOpenAIProvider(
 	return {
 		provider,
 		stored,
-		setShowPaid,
-		getShowPaid,
 		ingest,
 		firstCatalog,
 	};
@@ -469,7 +451,6 @@ export function registerNativeOpenAIProvider(
 	registerNativeProviderToggle(pi, {
 		providerId: options.providerId,
 		stored: handle.stored,
-		setShowPaid: handle.setShowPaid,
 		reRegister,
 	});
 	if (options.tosUrl) {
@@ -777,7 +758,6 @@ function withVisibleCatalog(provider: Provider): Provider {
 interface NativeToggleOptions {
 	providerId: string;
 	stored: StoredModels;
-	setShowPaid?: (showPaid: boolean) => void;
 	reRegister: () => void;
 }
 
@@ -803,7 +783,6 @@ export function registerNativeProviderToggle(
 			if (!done) return;
 			const next = done.saved;
 			const showPaid = next === "all";
-			options.setShowPaid?.(showPaid);
 
 			reRegister();
 

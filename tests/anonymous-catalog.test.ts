@@ -33,7 +33,6 @@ vi.mock("../config.ts", () => ({
 	getLlm7ApiKey: () => undefined,
 	// Non-key exports pulled in transitively by lib/registry / native-provider.
 	getFreeOnly: () => false,
-	getProviderShowPaid: () => false,
 	saveConfig: async () => undefined,
 	applyHidden: (models: unknown[]) => models,
 }));

@@ -14,7 +14,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getOpengatewayApiKey, getOpengatewayShowPaid } from "../../config.ts";
+import { getOpengatewayApiKey } from "../../config.ts";
 import {
 	BASE_URL_OPENGATEWAY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -286,7 +286,6 @@ export function createOpengatewayProviderOptions() {
 		baseUrl: BASE_URL_OPENGATEWAY,
 		auth: opengatewayAuth,
 		getApiKey: getOpengatewayApiKey,
-		getShowPaid: getOpengatewayShowPaid,
 		initialModels: getInitialOpenGatewayModels(),
 		fetchModels: (apiKey: string, signal?: AbortSignal) =>
 			fetchOpenGatewayModels(apiKey, signal),

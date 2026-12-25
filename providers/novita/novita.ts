@@ -25,7 +25,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getNovitaApiKey, getNovitaShowPaid } from "../../config.ts";
+import { getNovitaApiKey } from "../../config.ts";
 import {
 	BASE_URL_NOVITA,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -228,7 +228,6 @@ export default function novitaProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_NOVITA,
 		auth: novitaAuth,
 		getApiKey: getNovitaApiKey,
-		getShowPaid: getNovitaShowPaid,
 		fetchModels: (apiKey, signal) => fetchNovitaModels(apiKey, signal),
 		tosUrl: "https://novita.ai/terms",
 	});

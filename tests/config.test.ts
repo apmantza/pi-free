@@ -175,47 +175,21 @@ describe("show-paid getters", () => {
 		expect(getFreeOnly()).toBe(false);
 	});
 
-	it("getKiloShowPaid defaults to false", async () => {
+	it("shows StepFun's paid-only catalog by default", async () => {
 		vi.stubEnv("HOME", "/tmp");
-		const { getKiloShowPaid } = await import("../config.ts");
-		expect(getKiloShowPaid()).toBe(false);
+		const { getModelViewOverride } = await import("../config.ts");
+		expect(getModelViewOverride("stepfun")).toBe("all");
 	});
 
-	it("getStepfunShowPaid defaults to true for the paid-only catalog", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const { getStepfunShowPaid } = await import("../config.ts");
-		expect(getStepfunShowPaid()).toBe(true);
-	});
-
-	it("getStepfunShowPaid respects an explicit false setting", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(configPath(), JSON.stringify({ stepfun_show_paid: false }));
-
-		const { getStepfunShowPaid } = await import("../config.ts");
-		expect(getStepfunShowPaid()).toBe(false);
-	});
-
-	it("getKiloShowPaid reads from file", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(configPath(), JSON.stringify({ kilo_show_paid: true }));
-
-		const { getKiloShowPaid } = await import("../config.ts");
-		expect(getKiloShowPaid()).toBe(true);
-	});
-
-	it("getKiloShowPaid prefers env var over file", async () => {
+	it("lets the env var win over the saved show_paid key", async () => {
 		vi.stubEnv("KILO_SHOW_PAID", "false");
 		vi.stubEnv("HOME", "/tmp");
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
 		__mockData.set(configPath(), JSON.stringify({ kilo_show_paid: true }));
 
-		const { getKiloShowPaid } = await import("../config.ts");
-		expect(getKiloShowPaid()).toBe(false);
+		const { getModelViewOverride } = await import("../config.ts");
+		expect(getModelViewOverride("kilo")).toBe("free");
 	});
 
 	// Recurrence: pi-free stopped overriding Pi's native opencode-go provider
@@ -246,12 +220,9 @@ describe("show-paid getters", () => {
 
 		try {
 			const cfg = await import("../config.ts");
-			expect(cfg.getOpencodeFreeShowPaid()).toBe(true);
-			expect(cfg.getProviderShowPaid("openrouter")).toBe(true);
-			expect(cfg.getProviderShowPaid("opencode-go")).toBe(false);
+			expect(cfg.getModelViewOverride("opencode-free")).toBe("all");
 			expect(cfg.getModelViewOverride("openrouter")).toBe("all");
 			expect(cfg.getModelViewOverride("opencode-go")).toBeUndefined();
-			expect(cfg.getProviderShowPaid("qoder")).toBe(false);
 			// Other providers' explicit choices beside the dead entry survive.
 			expect(cfg.getModelViewOverride("kilo")).toBe("all");
 			const written = parseMockJson(__mockData.get(configPath()));
@@ -268,73 +239,21 @@ describe("show-paid getters", () => {
 		}
 	});
 
-	it("getOpencodeFreeShowPaid reads its own key, not the shared opencode key", async () => {
+	it.each([
+		["opencode-free", "opencode_show_paid", undefined],
+		["opencode-free", "opencode_free_show_paid", "all"],
+		["zenmux", "zenmux_show_paid", "all"],
+		["routeway", "routeway_show_paid", "all"],
+		["opengateway", "opengateway_show_paid", "all"],
+		["trustedrouter", "trustedrouter_show_paid", "all"],
+	])("%s with %s set shows %s", async (providerId, key, view) => {
 		vi.stubEnv("HOME", "/tmp");
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
-		__mockData.set(
-			configPath(),
-			JSON.stringify({
-				opencode_show_paid: true,
-				opencode_free_show_paid: false,
-			}),
-		);
+		__mockData.set(configPath(), JSON.stringify({ [key]: true }));
 
-		const { getOpencodeFreeShowPaid } = await import("../config.ts");
-		expect(getOpencodeFreeShowPaid()).toBe(false);
-	});
-
-	it("getProviderShowPaid maps provider ids to persisted flags", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(configPath(), JSON.stringify({ zenmux_show_paid: true }));
-
-		const { getProviderShowPaid } = await import("../config.ts");
-		expect(getProviderShowPaid("zenmux")).toBe(true);
-		expect(getProviderShowPaid("unknown-provider")).toBe(false);
-	});
-
-	it("getRoutewayShowPaid reads from file", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(configPath(), JSON.stringify({ routeway_show_paid: true }));
-
-		const { getProviderShowPaid, getRoutewayShowPaid } =
-			await import("../config.ts");
-		expect(getRoutewayShowPaid()).toBe(true);
-		expect(getProviderShowPaid("routeway")).toBe(true);
-	});
-
-	it("getOpengatewayShowPaid reads from file", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(
-			configPath(),
-			JSON.stringify({ opengateway_show_paid: true }),
-		);
-
-		const { getOpengatewayShowPaid, getProviderShowPaid } =
-			await import("../config.ts");
-		expect(getOpengatewayShowPaid()).toBe(true);
-		expect(getProviderShowPaid("opengateway")).toBe(true);
-	});
-
-	it("getTrustedrouterShowPaid reads from file", async () => {
-		vi.stubEnv("HOME", "/tmp");
-		const fs = await import("node:fs");
-		const { __mockData } = fs as any;
-		__mockData.set(
-			configPath(),
-			JSON.stringify({ trustedrouter_show_paid: true }),
-		);
-
-		const { getProviderShowPaid, getTrustedrouterShowPaid } =
-			await import("../config.ts");
-		expect(getTrustedrouterShowPaid()).toBe(true);
-		expect(getProviderShowPaid("trustedrouter")).toBe(true);
+		const { getModelViewOverride } = await import("../config.ts");
+		expect(getModelViewOverride(providerId)).toBe(view);
 	});
 });
 
@@ -568,13 +487,6 @@ describe("config re-exports", () => {
 		const cfg = await import("../config.ts");
 		const getters = [
 			"getFreeOnly",
-			"getKiloShowPaid",
-			"getClineShowPaid",
-			"getZenmuxShowPaid",
-			"getOllamaShowPaid",
-			"getOpencodeShowPaid",
-			"getOpencodeFreeShowPaid",
-			"getProviderShowPaid",
 			"getZenmuxApiKey",
 			"getOllamaApiKey",
 			"saveConfig",

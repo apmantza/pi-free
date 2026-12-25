@@ -18,7 +18,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getRoutewayApiKey, getRoutewayShowPaid } from "../../config.ts";
+import { getRoutewayApiKey } from "../../config.ts";
 import {
 	BASE_URL_ROUTEWAY,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -202,7 +202,6 @@ export default function routewayProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_ROUTEWAY,
 		auth: routewayAuth,
 		getApiKey: getRoutewayApiKey,
-		getShowPaid: getRoutewayShowPaid,
 		fetchModels: (apiKey, signal) => fetchRoutewayModels(apiKey, signal),
 		tosUrl: "https://routeway.ai/terms",
 	});

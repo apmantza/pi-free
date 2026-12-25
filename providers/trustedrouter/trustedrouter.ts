@@ -18,10 +18,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-	getTrustedrouterApiKey,
-	getTrustedrouterShowPaid,
-} from "../../config.ts";
+import { getTrustedrouterApiKey } from "../../config.ts";
 import {
 	BASE_URL_TRUSTEDROUTER,
 	PROVIDER_TRUSTEDROUTER,
@@ -40,7 +37,6 @@ export const trustedrouterProviderOptions: NativeOpenAIProviderOptions = {
 	baseUrl: BASE_URL_TRUSTEDROUTER,
 	auth: trustedrouterAuth,
 	getApiKey: getTrustedrouterApiKey,
-	getShowPaid: getTrustedrouterShowPaid,
 	fetchModels: (apiKey, signal) => fetchTrustedrouterModels(apiKey, signal),
 };
 

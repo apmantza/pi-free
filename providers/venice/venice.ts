@@ -34,7 +34,7 @@ import type {
 	StreamOptions,
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getVeniceApiKey, getVeniceShowPaid } from "../../config.ts";
+import { getVeniceApiKey } from "../../config.ts";
 import { BASE_URL_VENICE, PROVIDER_VENICE } from "../../constants.ts";
 import { lazyOpenAICompletionsApi } from "../../lib/lazy-compat.ts";
 import {
@@ -96,7 +96,6 @@ export const veniceProviderOptions: NativeOpenAIProviderOptions = {
 	baseUrl: BASE_URL_VENICE,
 	auth: veniceAuth,
 	getApiKey: getVeniceApiKey,
-	getShowPaid: getVeniceShowPaid,
 	fetchModels: (apiKey, signal) => fetchVeniceModels(apiKey, signal),
 	streams: veniceStreams,
 };

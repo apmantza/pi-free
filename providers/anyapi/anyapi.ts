@@ -14,7 +14,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { getAnyapiApiKey, getAnyapiShowPaid } from "../../config.ts";
+import { getAnyapiApiKey } from "../../config.ts";
 import {
 	BASE_URL_ANYAPI,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -210,7 +210,6 @@ export const anyapiProviderOptions: NativeOpenAIProviderOptions = {
 	baseUrl: BASE_URL_ANYAPI,
 	auth: anyapiAuth,
 	getApiKey: getAnyapiApiKey,
-	getShowPaid: getAnyapiShowPaid,
 	fetchModels: (apiKey, signal) => fetchAnyApiModels(apiKey, signal),
 	tosUrl: "https://anyapi.ai/terms-of-service",
 	suppressTosWhenKey: true,

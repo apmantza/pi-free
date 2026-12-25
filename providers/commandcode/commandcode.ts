@@ -32,7 +32,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Api, Model, ProviderStreams } from "@earendil-works/pi-ai/compat";
-import { getCommandCodeApiKey, getCommandCodeShowPaid } from "../../config.ts";
+import { getCommandCodeApiKey } from "../../config.ts";
 import { BASE_URL_COMMANDCODE, PROVIDER_COMMANDCODE } from "../../constants.ts";
 import {
 	lazyAnthropicMessagesApi,
@@ -95,7 +95,6 @@ export default function commandCodeProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_COMMANDCODE,
 		auth: commandCodeAuth,
 		getApiKey: getCommandCodeApiKey,
-		getShowPaid: getCommandCodeShowPaid,
 		fetchModels: (apiKey, signal) => fetchCommandCodeModels(apiKey, signal),
 		apiForModel,
 		streams: dualTransportStreams,
