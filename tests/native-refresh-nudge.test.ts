@@ -450,6 +450,30 @@ describe("a round superseded by a newer session (#757)", () => {
 			});
 		},
 	);
+
+	it.each([
+		["fails", "offline", true],
+		[
+			"finds its session replaced",
+			"This extension ctx is stale after session replacement or reload.",
+			false,
+		],
+	])(
+		"a round nothing superseded gives up the lock when it %s",
+		async (_label, message, recorded) => {
+			// Recurrence this would catch: a leaked lock stops every pi window
+			// from refreshing until it goes stale.
+			const pi = mockPi();
+			registerNativeProviderRefresh(pi as never, "kilo");
+			mockRefresh.mockRejectedValueOnce(new Error(message));
+			await fireSessionStart(pi, mockCtx());
+			await vi.advanceTimersByTimeAsync(0);
+			expect({ lock: lock(), state: state() }).toEqual({
+				lock: false,
+				state: recorded,
+			});
+		},
+	);
 });
 
 describe("round outcome shared across processes (lib/refresh-sync.ts)", () => {
