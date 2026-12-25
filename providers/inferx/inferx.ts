@@ -25,8 +25,7 @@ export default function inferxProvider(pi: ExtensionAPI): Promise<void> {
 		providerId: PROVIDER_INFERX,
 		name: "InferX",
 		baseUrl: BASE_URL_INFERX,
-		fetchModels: (apiKey, signal, keySource) =>
-			fetchInferxModels(apiKey, signal, keySource),
+		fetchModels: (apiKey, signal) => fetchInferxModels(apiKey, signal),
 		tosUrl: "https://inferx.net/terms",
 	});
 	return Promise.resolve();

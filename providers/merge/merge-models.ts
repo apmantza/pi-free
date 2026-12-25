@@ -31,9 +31,9 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import { BASE_URL_MERGE, DEFAULT_FETCH_TIMEOUT_MS } from "../../constants.ts";
+import { BASE_URL_MERGE, PROVIDER_MERGE } from "../../constants.ts";
+import { fetchCatalogPage } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("merge-models");
 
@@ -228,8 +228,7 @@ export function mapMergeModel(
 	} as ChatModelConfig & { _pricingKnown?: boolean };
 }
 
-interface MergeCatalogPage {
-	data?: unknown;
+interface MergeCatalogPaging {
 	has_more?: unknown;
 	next_cursor?: unknown;
 }
@@ -247,11 +246,6 @@ export async function fetchMergeModels(
 		_logger.warn("Merge catalog requires an API key; skipping fetch");
 		return [];
 	}
-	const headers: Record<string, string> = {
-		Authorization: `Bearer ${apiKey}`,
-		Accept: "application/json",
-	};
-
 	const models: ProviderModelConfig[] = [];
 	let cursor: string | undefined;
 	// Hard page cap: 500/page means this can only trip on a runaway gateway.
@@ -262,26 +256,16 @@ export async function fetchMergeModels(
 			`${GATEWAY_API_ROOT}/models?limit=500` +
 			(cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
 
-		const response = await fetchWithRetry(
-			url,
-			withSignal({ headers }, signal),
-			1,
-			1_000,
-			DEFAULT_FETCH_TIMEOUT_MS,
-		);
-		if (!response.ok) {
-			throw new Error(`Merge catalog returned HTTP ${response.status}`);
-		}
-		const payload = (await response.json()) as MergeCatalogPage;
-		const entries = Array.isArray(payload.data)
-			? (payload.data as MergeCatalogModel[])
-			: [];
-		for (const entry of entries) {
+		const { rows, paging } = await fetchCatalogPage<
+			MergeCatalogModel,
+			MergeCatalogPaging
+		>({ providerId: PROVIDER_MERGE, url, apiKey, signal });
+		for (const entry of rows) {
 			const mapped = mapMergeModel(entry);
 			if (mapped) models.push(mapped);
 		}
-		if (payload.has_more === true && typeof payload.next_cursor === "string") {
-			cursor = payload.next_cursor;
+		if (paging.has_more === true && typeof paging.next_cursor === "string") {
+			cursor = paging.next_cursor;
 		} else {
 			break;
 		}

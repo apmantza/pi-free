@@ -48,9 +48,9 @@ afterAll(async () => {
 	await removeHome(home);
 });
 
-const failures = (id: string) =>
-	startup.getStartupSummary().cacheNetwork.find((e) => e.provider === id)
-		?.networkFailures ?? 0;
+const entry = (id: string) =>
+	startup.getStartupSummary().cacheNetwork.find((e) => e.provider === id);
+const failures = (id: string) => entry(id)?.networkFailures ?? 0;
 
 /** Providers whose refresh does not record exactly one failure. */
 async function unrecorded(ids: string[]): Promise<string[]> {
@@ -97,8 +97,30 @@ it("records one failure when the answer holds no model list", async () => {
 			"requesty",
 			"infron",
 			"commandcode",
+			"fastrouter",
+			"amd-tokenlab",
+			"trustedrouter",
+			"merge",
 		]),
 	).toEqual([]);
+});
+
+it("does not also record a failed catalog as an empty one", async () => {
+	// The shared fetcher logged a failure and then answered "no models", so
+	// StepFun, SambaNova, GMI, InferX and Agnes counted as both.
+	answer = () => Response.json({ error: "bad key" }, { status: 401 });
+	const ids = ["stepfun", "sambanova", "gmi", "inferx", "agnes", "merge"];
+	expect(await unrecorded(ids)).toEqual([]);
+	expect(ids.filter((id) => entry(id)?.emptyRetains)).toEqual([]);
+});
+
+it("keeps no half of a catalog when a later page fails", async () => {
+	let pages = 0;
+	answer = () =>
+		++pages === 1
+			? Response.json({ data: [], has_more: true, next_cursor: "2" })
+			: Response.json({ message: "maintenance" });
+	expect([await unrecorded(["merge"]), pages]).toEqual([[], 2]);
 });
 
 it("tries a catalog again after a server error", async () => {

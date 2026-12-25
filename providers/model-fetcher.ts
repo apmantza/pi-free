@@ -3,11 +3,11 @@
  * Consolidates duplicate logic from openrouter.ts and kilo-models.ts
  */
 
-import { DEFAULT_FETCH_TIMEOUT_MS } from "../constants.ts";
+import { fetchCatalogRows } from "../lib/catalog-request.ts";
 import type { OpenRouterCatalogRow } from "../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../lib/model-metadata.ts";
 import type { ProviderModelConfig } from "../lib/types.ts";
-import { fetchWithRetry, mapOpenRouterModel } from "../lib/util.ts";
+import { mapOpenRouterModel } from "../lib/util.ts";
 
 interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
 	/** Provider id for scoped models.dev enrichment (e.g., openrouter, kilo). */
@@ -32,14 +32,8 @@ interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
 	 * `Row` names the extra fields the adapter reads.
 	 */
 	adaptRow?: (row: Row) => OpenRouterCatalogRow | undefined;
-	/** Additional headers to include */
-	extraHeaders?: Record<string, string>;
 	/** Abort signal owned by the native provider refresh lifecycle. */
 	signal?: AbortSignal | undefined;
-	/** Number of retries for failed requests */
-	retries?: number;
-	/** Delay between retries in ms */
-	retryDelay?: number;
 }
 
 /**
@@ -55,48 +49,20 @@ export async function fetchOpenRouterCompatibleModels<
 		freeOnly = false,
 		excludeOutputModalities,
 		adaptRow,
-		extraHeaders = {},
-		retries = 3,
-		retryDelay = 1000,
 		signal,
 	} = options;
 
-	const headers: Record<string, string> = {
-		"Content-Type": "application/json",
-		"User-Agent": "pi-free-providers",
-		...extraHeaders,
-	};
-
-	if (apiKey) {
-		headers.Authorization = `Bearer ${apiKey}`;
-	}
-
-	const response = await fetchWithRetry(
-		`${baseUrl}/models`,
-		{
-			headers,
-			signal: signal ?? AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
-		},
-		retries,
-		retryDelay,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok) {
-		throw new Error(
-			`Failed to fetch models: ${response.status} ${response.statusText}`,
-		);
-	}
-
-	const json = (await response.json()) as { data?: Row[] };
-
-	if (!json.data || !Array.isArray(json.data)) {
-		throw new Error("Invalid models response: missing data array");
-	}
+	const catalog = await fetchCatalogRows<Row>({
+		providerId: options.providerId ?? baseUrl,
+		url: `${baseUrl}/models`,
+		apiKey,
+		signal,
+		headers: { "User-Agent": "pi-free-providers" },
+	});
 
 	const rows: OpenRouterCatalogRow[] = adaptRow
-		? json.data.flatMap((row) => adaptRow(row) ?? [])
-		: json.data;
+		? catalog.flatMap((row) => adaptRow(row) ?? [])
+		: catalog;
 
 	const models = rows
 		.filter((m) => {
