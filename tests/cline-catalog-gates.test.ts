@@ -65,6 +65,23 @@ it("sends Cline's client headers and no key with the catalog request", async () 
 	expect(headers.has("Authorization")).toBe(false);
 });
 
+it("keeps the catalog when the optional free-to-try list is unreachable", async () => {
+	// Recurrence: failures are thrown now (#768); this one must not be.
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async (input: string | URL | Request) => {
+			const url = String(input);
+			if (url.endsWith("/ai/cline/recommended-models"))
+				return new Response("<html>", { status: 200 });
+			return json(
+				url.endsWith("/ai/cline/models") ? { data: catalog.data } : {},
+			);
+		}),
+	);
+	const { all } = await fetchClineCatalog();
+	expect(all.map((m) => m.id)).toContain("google/gemini-4-hydrogen");
+});
+
 describe("Cline catalog: output-modality admission (#676)", () => {
 	// Recurrence: `hasTextOutput` admitted any row whose outputs included
 	// "text", so the $0 music generators lyria-3-{pro,clip}-preview
