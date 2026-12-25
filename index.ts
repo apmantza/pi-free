@@ -161,6 +161,10 @@ let handlersRegisteredFor: ExtensionAPI | undefined;
 // =============================================================================
 
 function setupGlobalCommands(pi: ExtensionAPI) {
+	// Runs one /toggle-free after the other: each flips the mode the previous
+	// one left, which it only has once that one saved and applied it (#756).
+	let lastGlobalToggle: Promise<void> = Promise.resolve();
+
 	// /toggle-free - Global free-only mode toggle
 	pi.registerCommand("toggle-free", {
 		description: "Toggle global free-only mode for all providers",
@@ -168,7 +172,13 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			// One run tag for the whole fan-out; the action ring keeps the
 			// user-pasteable summary (file log carries the per-provider trace).
 			withRunId(() => {
-				void runGlobalToggle(ctx);
+				lastGlobalToggle = lastGlobalToggle
+					.then(() => runGlobalToggle(ctx))
+					.catch((error) => {
+						_logger.error("/toggle-free failed", {
+							error: error instanceof Error ? error.message : String(error),
+						});
+					});
 			});
 		},
 	});
