@@ -45,6 +45,12 @@ import { removeHome } from "./helpers/remove-home.ts";
 let home: string | undefined;
 const sessions: { dispose(): void }[] = [];
 
+/** Reset the module graph without leaving the old logger's file open. */
+async function freshModules(): Promise<void> {
+	(await import("../lib/logger.ts")).flushLogsSync();
+	vi.resetModules();
+}
+
 afterEach(async () => {
 	for (const session of sessions.splice(0)) session.dispose();
 	vi.unstubAllEnvs();
@@ -156,7 +162,7 @@ async function transitions(runtime: ModelRuntime, providerId: string) {
 
 it("llm7 keeps exactly its free selectors through every startup transition, in a fresh and a restored session", async () => {
 	const agentDir = pinHome();
-	vi.resetModules();
+	await freshModules();
 	const { default: llm7 } = await import("../providers/llm7/llm7.ts");
 
 	// Session 1: empty store, refreshes persist the free-view subset.
@@ -170,7 +176,7 @@ it("llm7 keeps exactly its free selectors through every startup transition, in a
 		},
 	);
 	// Session 2: same store — the offline restore now carries the subset.
-	vi.resetModules();
+	await freshModules();
 	const { default: llm7Again } = await import("../providers/llm7/llm7.ts");
 	let runtime2: ModelRuntime | undefined;
 	const second = await sampleWhile(
@@ -214,7 +220,7 @@ it("a shared native OpenAI provider never shows paid models and restores a non-e
 		return catalog;
 	});
 	const makeFactory = async () => {
-		vi.resetModules();
+		await freshModules();
 		const { registerNativeOpenAIProvider, createNativeApiKeyAuth } =
 			await import("../lib/native-provider.ts");
 		return (pi: ExtensionAPI) => {
@@ -351,7 +357,7 @@ it("routeway's session-start auto-probe checks the free models fetched or restor
 	const { calls, net } = stubRoutewayHttp();
 
 	// Session 1: the catalog arrives from the network after session_start.
-	vi.resetModules();
+	await freshModules();
 	const { default: routeway } =
 		await import("../providers/routeway/routeway.ts");
 	const runtime = await boot(agentDir, routeway);
@@ -364,7 +370,7 @@ it("routeway's session-start auto-probe checks the free models fetched or restor
 	net.online = false;
 	calls.length = 0;
 	rmSync(resolve(home as string, ".pi/probe-cache.json"), { force: true });
-	vi.resetModules();
+	await freshModules();
 	const { default: routewayAgain } =
 		await import("../providers/routeway/routeway.ts");
 	await boot(agentDir, routewayAgain);
@@ -385,7 +391,7 @@ it("a gateway outage during the auto-probe hides nothing and is probed again; a 
 	const hiddenAfterSession = async (chatStatus: number) => {
 		net.chatStatus = chatStatus;
 		calls.length = 0;
-		vi.resetModules();
+		await freshModules();
 		const { default: routeway } =
 			await import("../providers/routeway/routeway.ts");
 		const { getStartupSummary } = await import("../lib/startup-timing.ts");
@@ -418,7 +424,7 @@ it("/probe-routeway probes with the credential current when it runs, logged in a
 	// `/probe-routeway` unregistered (or probing with a stale key).
 	const agentDir = pinHome();
 	const { calls } = stubRoutewayHttp();
-	vi.resetModules();
+	await freshModules();
 	const { default: routeway } =
 		await import("../providers/routeway/routeway.ts");
 	const runtime = await boot(agentDir, routeway);
@@ -458,7 +464,7 @@ async function nativeFactory(
 	providerId: string,
 	fetchModels: () => Promise<ProviderModelConfig[]>,
 ): Promise<Factory> {
-	vi.resetModules();
+	await freshModules();
 	const { registerNativeOpenAIProvider, createNativeApiKeyAuth } =
 		await import("../lib/native-provider.ts");
 	return (pi: ExtensionAPI) => {
