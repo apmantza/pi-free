@@ -136,6 +136,7 @@ export function createJSONStore<T extends object>(
 	const pending: ((data: T) => T)[] = [];
 	/** The flush now waiting for the file lock or writing. */
 	let waitingFlush: Promise<boolean> | undefined;
+	let flushFailureLogged = false;
 
 	/** False, and logged, when the write failed. */
 	function writeDisk(data: T): boolean {
@@ -157,6 +158,9 @@ export function createJSONStore<T extends object>(
 		if (flushTimer !== undefined) clearTimeout(flushTimer);
 		flushTimer = setTimeout(() => {
 			flush().catch((err) => {
+				// A stuck lock fails every save until it is gone: log it once.
+				if (flushFailureLogged) return;
+				flushFailureLogged = true;
 				_logger.warn("Failed to flush JSON store", { filepath, error: err });
 			});
 		}, debounceMs);

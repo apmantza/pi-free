@@ -94,7 +94,10 @@ function formatMessage(entry: LogEntry): string {
 	let data = "";
 	if (entry.data) {
 		try {
-			data = ` ${JSON.stringify(entry.data)}`;
+			// An Error has no fields of its own to print: it came out as `{}`.
+			data = ` ${JSON.stringify(entry.data, (_key, value: unknown) =>
+				value instanceof Error ? value.message : value,
+			)}`;
 		} catch {
 			data = " [unserializable-data]";
 		}

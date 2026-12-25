@@ -203,6 +203,32 @@ describe("JSON Persistence", () => {
 				expect(onDisk()).toEqual({ n: 2 });
 			});
 
+			it("logs a stuck lock once, with its reason", async () => {
+				// Recurrence (#786): one warning per model call, each `"error":{}`.
+				const { flushLogsSync, getLogPath } = await import("../lib/logger.ts");
+				const store = createJSONStore<Counts>(
+					testFile,
+					{},
+					{ debounceMs: 1, lockTimeoutMs: 1 },
+				);
+				const lock = `${testFile}.lock`;
+				mkdirSync(lock, { recursive: true });
+				for (let i = 0; i < 3; i += 1) {
+					await store.update(add("n"));
+					await new Promise((resolve) => setTimeout(resolve, 60));
+				}
+				rmSync(lock, { recursive: true });
+				flushLogsSync();
+				const lines = readFileSync(getLogPath(), "utf-8")
+					.split("\n")
+					.filter(
+						(line) =>
+							line.includes("Failed to flush") && line.includes(testFile),
+					);
+				expect(lines).toHaveLength(1);
+				expect(lines[0]).toContain("Timed out acquiring file lock");
+			});
+
 			it("saves by itself once the updates settle", async () => {
 				const store = createJSONStore<Counts>(testFile, {}, { debounceMs: 5 });
 				await store.update(add("n"));
