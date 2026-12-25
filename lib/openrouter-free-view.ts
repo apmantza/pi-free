@@ -35,6 +35,7 @@ import { toggleModelViewOverride } from "../config.ts";
 import { PROVIDER_OPENROUTER } from "../constants.ts";
 import { recordAction } from "./action-log.ts";
 import { createLogger, withRunId } from "./logger.ts";
+import { isForCoding } from "./not-for-coding.ts";
 import { type ModelView, resolveModelView } from "./registry.ts";
 import { saveOrNotify } from "./save-or-notify.ts";
 import { wrapSessionStartHandler } from "./session-start-metrics.ts";
@@ -57,7 +58,8 @@ export interface OpenRouterCatalogSource {
  * (`openrouter/auto`, `openrouter/fusion`, …) at $0 that bill the model
  * they route to. Judged per model, never against the list it sits in, so a
  * free-only list cannot be re-judged into a different answer (the Route B
- * trap of `isFreeModel`).
+ * trap of `isFreeModel`). A free model that cannot drive a coding agent is
+ * left out too.
  */
 export function isOpenRouterFreeModel(model: {
 	id: string;
@@ -67,7 +69,8 @@ export function isOpenRouterFreeModel(model: {
 	return (
 		model.cost.input === 0 &&
 		model.cost.output === 0 &&
-		(model.id.endsWith(":free") || model.name.toLowerCase().includes("free"))
+		(model.id.endsWith(":free") || model.name.toLowerCase().includes("free")) &&
+		isForCoding(model.id)
 	);
 }
 

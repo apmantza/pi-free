@@ -1,0 +1,103 @@
+{
+	"data": [
+		{
+			"id": "meta/muse-voice-transcribe-1.0",
+			"object": "model",
+			"display_name": "Meta: Muse Voice Transcribe 1.0",
+			"created": 1796883647,
+			"owned_by": "meta",
+			"input_modalities": ["audio"],
+			"output_modalities": ["text"],
+			"capabilities": {
+				"reasoning": false
+			},
+			"context_length": 0,
+			"pricings": {
+				"audio_input": [
+					{
+						"value": 5e-5,
+						"unit": "perSecond",
+						"currency": "USD"
+					}
+				]
+			},
+			"publish_time": "2026-12-10"
+		},
+		{
+			"id": "baidu/unlimited-svg",
+			"object": "model",
+			"display_name": "Baidu: Unlimited-SVG",
+			"created": 1796613116,
+			"owned_by": "baidu",
+			"input_modalities": ["image"],
+			"output_modalities": ["text"],
+			"capabilities": {
+				"reasoning": false
+			},
+			"context_length": 32768,
+			"max_tokens": 32768,
+			"pricings": {
+				"completion": [
+					{
+						"value": 1.2,
+						"unit": "perMTokens",
+						"currency": "USD"
+					}
+				],
+				"prompt": [
+					{
+						"value": 0.3,
+						"unit": "perMTokens",
+						"currency": "USD"
+					}
+				]
+			},
+			"publish_time": "2026-12-10"
+		},
+		{
+			"id": "z-ai/glm-4.7-flash-free",
+			"object": "model",
+			"display_name": "Z.AI: GLM 4.7 Flash (Free)",
+			"created": 1768877763,
+			"owned_by": "z-ai",
+			"input_modalities": ["text"],
+			"output_modalities": ["text"],
+			"capabilities": {
+				"reasoning": true
+			},
+			"context_length": 200000,
+			"max_tokens": 128000,
+			"pricings": {
+				"completion": [
+					{
+						"value": 0,
+						"unit": "perMTokens",
+						"currency": "USD"
+					}
+				],
+				"input_cache_read": [
+					{
+						"value": 0,
+						"unit": "perMTokens",
+						"currency": "USD"
+					}
+				],
+				"prompt": [
+					{
+						"value": 0,
+						"unit": "perMTokens",
+						"currency": "USD"
+					}
+				],
+				"web_search": [
+					{
+						"value": 0,
+						"unit": "perCount",
+						"currency": "USD"
+					}
+				]
+			},
+			"publish_time": "2026-01-19"
+		}
+	]
+}

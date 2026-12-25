@@ -73,3 +73,27 @@ it("keeps the $0 model free", async () => {
 	const { free } = await fetchZenmuxCatalog({ token: "zm-fixture" });
 	expect(free.map((m) => m.id)).toEqual(["z-ai/glm-4.7-flash-free"]);
 });
+
+// Recurrence (#774): a paid transcription model was listed as free. It reads
+// only audio, and its row has an audio price but no token prices.
+it("leaves out models that cannot read text", async () => {
+	const live = JSON.parse(
+		readFileSync(
+			new URL("./fixtures/catalogs/zenmux-2026-12-25.json", import.meta.url),
+			"utf8",
+		),
+	) as { data: { id: string; input_modalities: string[] }[] };
+	fixture.data = live.data;
+	const { all, free } = await fetchZenmuxCatalog({ token: "zm-fixture" });
+	expect(all.map((m) => m.id)).toEqual(["z-ai/glm-4.7-flash-free"]);
+	expect(free.map((m) => m.id)).toEqual(["z-ai/glm-4.7-flash-free"]);
+
+	// The price half on its own: the same row, had it listed text input too.
+	fixture.data = live.data.map((row) => ({
+		...row,
+		input_modalities: ["text", ...row.input_modalities],
+	}));
+	const mixed = await fetchZenmuxCatalog({ token: "zm-fixture" });
+	expect(mixed.all).toHaveLength(3);
+	expect(mixed.free.map((m) => m.id)).toEqual(["z-ai/glm-4.7-flash-free"]);
+});

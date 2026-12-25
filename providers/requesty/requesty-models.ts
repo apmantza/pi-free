@@ -95,9 +95,6 @@ export function mapRequestyModel(
 	// act as agent chat models (23 live on 2026-10-15, #608). Vision
 	// *understanding* (supports_vision) stays: it is legitimate chat input.
 	if (entry.supports_image_generation === true) return undefined;
-	// NVIDIA NIM guard classifiers are served through the chat surface but
-	// cannot hold a conversation.
-	if (entry.id.includes("content-safety")) return undefined;
 
 	const inputPrice = asPricePerMillion(entry.input_price);
 	const outputPrice = asPricePerMillion(entry.output_price);
