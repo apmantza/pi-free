@@ -41,6 +41,8 @@ it.each([
 		toolResults: [],
 	} as never);
 	const { getAllTelemetry } = await import("../lib/telemetry.ts");
+	// Not even an unpaired row from the end of the turn.
+	expect(Object.keys(getAllTelemetry())).toHaveLength(calls);
 	const total = Object.values(getAllTelemetry()).reduce(
 		(sum, entry) => sum + entry.totalCalls,
 		0,
