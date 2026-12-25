@@ -17,6 +17,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
@@ -167,6 +168,17 @@ describe("a start while another process is saving", () => {
 		await start();
 		expect(onDisk()).toMatchObject({ ...SETTINGS, fallback_restore: "manual" });
 	});
+});
+
+it("reads its own save even when the modification time did not change", async () => {
+	// Recurrence (#780): a save in the same clock tick as the write before it
+	// kept the time, so this process went on with the old settings.
+	const config = await start();
+	utimesSync(file(), 1_000, 1_000);
+	expect(config.getKiloApiKey()).toBe("SECRET");
+	await config.saveConfig({ kilo_api_key: "NEW" });
+	utimesSync(file(), 1_000, 1_000);
+	expect(config.getKiloApiKey()).toBe("NEW");
 });
 
 it.each(["stepfun", "gmi"])(
