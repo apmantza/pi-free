@@ -250,7 +250,7 @@ Screen against these BEFORE writing code — each one cost a real incident:
 
 25. **A gate that holds for turns does not hold for every caller.** Screen: when a request-shape requirement is met in an event hook, list every caller that reaches the provider without that hook (compaction, branch summaries, compat callers) and meet it at the stream seam instead. Guard: `tests/opencode-dispatch.test.ts` (tool-less requests on all four protocols, Pi's native Go untouched). (HISTORY.md.)
 
-26. **A client-identity gate is not a quota, and an address is not an identity.** Screen: when an anonymous lane is refused, replay upstream's own client request and diff header set, transport and endpoint before blaming quota, then minimize to the single differing field. Bump `OPENCODE_CLIENT_USER_AGENT` with the CLI: the pinned identity follows the shipped client. Guards: `tests/opencode-session-integration.test.ts` and the real-Bun relay case in `tests/opencode-dispatch.test.ts`. (#711: HISTORY.md.)
+26. **A client-identity gate is not a quota, and an address is not an identity.** Screen: when an anonymous lane is refused, replay upstream's own client request and diff header set, transport and endpoint before blaming quota, then minimize to the single differing field, and do not bet on one form: the gate can change back. Bump `OPENCODE_CLIENT_USER_AGENT` with the CLI: the pinned identity follows the shipped client. Guards: `tests/opencode-session-integration.test.ts` and the real-Bun relay case in `tests/opencode-dispatch.test.ts`. (#711: HISTORY.md.)
 
 ## Standing Invariants
 
