@@ -21,7 +21,7 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import { applyHidden, updateConfig } from "../../config.ts";
+import { applyHidden } from "../../config.ts";
 import {
 	BASE_URL_OLLAMA,
 	DEFAULT_FETCH_TIMEOUT_MS,
@@ -34,9 +34,9 @@ import {
 	saveProviderCacheGuarded,
 } from "../../lib/provider-cache.ts";
 import {
-	getModelsDueForProbe,
-	recordModelProbeResults,
-} from "../../lib/probe-cache.ts";
+	createProviderProbe,
+	type ProbeSummary,
+} from "../../lib/provider-probe.ts";
 import {
 	fetchWithRetry,
 	fetchWithTimeout,
@@ -613,63 +613,10 @@ export async function runOllamaProbe(
 	apiKey: string,
 	modelsToTest: ProviderModelConfig[],
 	applyModels: (models: ProviderModelConfig[]) => void,
-	options: { useCache?: boolean } = {},
-): Promise<string[]> {
-	const modelIdsToProbe = options.useCache
-		? new Set(
-				getModelsDueForProbe(
-					PROVIDER_OLLAMA,
-					modelsToTest.map((m) => m.id),
-				),
-			)
-		: undefined;
-	const probeCandidates = modelIdsToProbe
-		? modelsToTest.filter((m) => modelIdsToProbe.has(m.id))
-		: modelsToTest;
-
-	if (probeCandidates.length === 0) {
-		_logger.info("Auto-probe: Ollama probe cache is fresh");
-		return [];
-	}
-
-	const notFound: string[] = [];
-	const cacheableResults: Array<{ modelId: string; status: "ok" | "broken" }> =
-		[];
-	const batchSize = 5;
-
-	for (let i = 0; i < probeCandidates.length; i += batchSize) {
-		const batch = probeCandidates.slice(i, i + batchSize);
-		const results = await Promise.all(
-			batch.map(async (m) => {
-				const status = await probeOllamaModel(apiKey, m.id);
-				return { id: m.id, status };
-			}),
-		);
-		for (const r of results) {
-			if (r.status === "broken") notFound.push(r.id);
-			if (r.status !== "unknown") {
-				cacheableResults.push({ modelId: r.id, status: r.status });
-			}
-		}
-	}
-
-	await recordModelProbeResults(PROVIDER_OLLAMA, cacheableResults);
-
-	if (notFound.length === 0) {
-		_logger.info(
-			`Auto-probe: no broken Ollama models (${cacheableResults.length} of ${probeCandidates.length} probes conclusive)`,
-		);
-		return [];
-	}
-
-	// Auto-hide 403 models in config (provider-scoped).
-	// Use updateConfig for atomic RMW to prevent concurrent probes from
-	// clobbering each other's hidden_models.
-	await updateConfig((cfg) => {
-		const existingHidden = new Set(cfg.hidden_models ?? []);
-		for (const id of notFound) existingHidden.add(`${PROVIDER_OLLAMA}/${id}`);
-		return { hidden_models: Array.from(existingHidden) };
-	});
+	options: { useCache?: boolean; onHidden?: () => void } = {},
+): Promise<ProbeSummary> {
+	const summary = await ollamaProbe.run(apiKey, modelsToTest, options);
+	if (summary.broken.length === 0) return summary;
 
 	// Re-fetch and re-register so hidden models disappear immediately.
 	// Guarded like the native paths: a degenerate re-fetch keeps the
@@ -684,7 +631,7 @@ export async function runOllamaProbe(
 				"Ollama post-probe refresh returned a degenerate list; keeping current models",
 				{ fetched: fresh.length },
 			);
-			return notFound;
+			return summary;
 		}
 		applyModels(fresh);
 	} catch (error) {
@@ -695,11 +642,13 @@ export async function runOllamaProbe(
 		});
 	}
 
-	_logger.info(
-		`Auto-probe: found ${notFound.length} broken Ollama models (auto-hidden)`,
-	);
-	return notFound;
+	return summary;
 }
+
+const ollamaProbe = createProviderProbe({
+	providerId: PROVIDER_OLLAMA,
+	probeModel: probeOllamaModel,
+});
 
 const OLLAMA_PROVIDER_DEPS: OllamaProviderDeps = {
 	fallbackModels: FALLBACK_MODELS,

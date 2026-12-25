@@ -13,6 +13,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import {
+	bootPiSession,
+	disposePiSession,
+	REFUSED_SAVES,
+} from "./helpers/pi-session.ts";
 
 const tempDir = mkdtempSync(join(tmpdir(), "pi-free-provider-probe-test-"));
 
@@ -171,6 +176,33 @@ describe("createProviderProbe", () => {
 
 		expect(probeModel).toHaveBeenCalledTimes(1);
 	});
+});
+
+describe("a probe that finds a broken model", () => {
+	afterEach(disposePiSession);
+
+	// Recurrence: onBroken ran after a swallowed failed write, so callers
+	// announced and applied a hide that was never saved (#750).
+	it.each([...REFUSED_SAVES, ["the save works", () => {}] as const])(
+		"calls onHidden only once it is saved: %s",
+		async (label, breakSave) => {
+			vi.stubGlobal("fetch", async () => new Response("", { status: 401 }));
+			await bootPiSession({ config: {} });
+			const { createProviderProbe } = await import("../lib/provider-probe.ts");
+			breakSave();
+			const onHidden = vi.fn();
+			const saved = label === "the save works";
+			const summary = await createProviderProbe({
+				providerId: "test-hide",
+				probeModel: async () => "broken",
+			}).run("key", [makeModel("a")], { onHidden });
+			expect(summary).toMatchObject({
+				broken: ["a"],
+				notHidden: saved ? [] : ["a"],
+			});
+			expect(onHidden).toHaveBeenCalledTimes(saved ? 1 : 0);
+		},
+	);
 });
 
 describe("areAllModelsFresh", () => {

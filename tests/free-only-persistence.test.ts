@@ -11,97 +11,31 @@
  * Drives pi-free's real entry through Pi's real loader and command
  * dispatcher over a real free.json; only HTTP is stubbed.
  */
-import {
-	chmodSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { resolve } from "node:path";
-import {
-	createAgentSession,
-	DefaultResourceLoader,
-	ModelRuntime,
-	SessionManager,
-	SettingsManager,
-} from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import {
+	bootPiSession,
+	disposePiSession,
+	readConfig,
+	readLog,
+	REFUSED_SAVES,
+	settledWrites,
+	writeConfig,
+} from "./helpers/pi-session.ts";
 
-let home: string;
-let session: Awaited<ReturnType<typeof createAgentSession>>["session"];
+let session: Awaited<ReturnType<typeof bootPiSession>>["session"];
 let notices: string[];
 
-const piDir = () => resolve(home, ".pi");
-const configFile = () => resolve(piDir(), "free.json");
-const readConfig = () => JSON.parse(readFileSync(configFile(), "utf8"));
-
-afterEach(async () => {
-	session?.dispose();
-	(await import("../lib/logger.ts")).flushLogsSync();
-	vi.unstubAllGlobals();
-	vi.unstubAllEnvs();
-	chmodSync(piDir(), 0o700);
-	rmSync(home, { recursive: true, force: true });
-});
+afterEach(disposePiSession);
 
 async function boot(freeOnly: boolean, envFreeOnly?: string): Promise<void> {
-	mkdirSync(resolve(".smoke-artifacts"), { recursive: true });
-	home = mkdtempSync(resolve(".smoke-artifacts", "free-only-"));
-	const agentDir = resolve(piDir(), "agent");
-	mkdirSync(agentDir, { recursive: true });
-	vi.stubEnv("HOME", home);
-	vi.stubEnv("USERPROFILE", home);
-	vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
 	vi.stubEnv("PI_FREE_ONLY", envFreeOnly);
-	writeFileSync(configFile(), JSON.stringify({ free_only: freeOnly }));
-	writeFileSync(resolve(agentDir, "auth.json"), "{}");
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async () => new Response("offline fixture", { status: 401 })),
 	);
-	vi.resetModules();
-	const { default: piFreeEntry } = await import("../index.ts");
-	const settingsManager = SettingsManager.inMemory({});
-	const loader = new DefaultResourceLoader({
-		cwd: home,
-		agentDir,
-		settingsManager,
-		noExtensions: true,
-		noSkills: true,
-		noPromptTemplates: true,
-		noThemes: true,
-		extensionFactories: [piFreeEntry],
-		agentsFilesOverride: () => ({ agentsFiles: [] }),
-	});
-	await loader.reload();
-	expect(loader.getExtensions().errors).toEqual([]);
-	({ session } = await createAgentSession({
-		cwd: home,
-		agentDir,
-		resourceLoader: loader,
-		settingsManager,
-		modelRuntime: await ModelRuntime.create({
-			authPath: resolve(agentDir, "auth.json"),
-			modelsPath: resolve(agentDir, "models.json"),
-			modelsStorePath: resolve(agentDir, "models-store.json"),
-		}),
-		sessionManager: SessionManager.inMemory(home),
+	({ session, notices } = await bootPiSession({
+		config: { free_only: freeOnly },
 	}));
-	notices = [];
-	await session.bindExtensions({
-		uiContext: {
-			notify: (message: string) => notices.push(message),
-		} as never,
-	});
-	await settledWrites();
-}
-
-/** Wait out every config write already queued, detached ones included. */
-async function settledWrites(): Promise<void> {
-	const { withFileLock } = await import("../lib/atomic-file.ts");
-	await withFileLock(configFile(), () => {});
 }
 
 async function currentMode(): Promise<boolean> {
@@ -111,7 +45,7 @@ async function currentMode(): Promise<boolean> {
 it("/hide-provider keeps the free_only another process just toggled", async () => {
 	await boot(true);
 	// Process B's /toggle-free: this process still holds free_only=true.
-	writeFileSync(configFile(), JSON.stringify({ free_only: false }));
+	writeConfig({ free_only: false });
 	await session.prompt("/hide-provider llm7");
 	await settledWrites();
 	expect(readConfig()).toMatchObject({
@@ -149,20 +83,7 @@ it.each([
 	},
 );
 
-it.each([
-	// The lock directory cannot be created, so the save rejects. Windows has
-	// no directory write bit.
-	...(process.platform === "win32"
-		? []
-		: [["the lock is refused", () => chmodSync(piDir(), 0o500)] as const]),
-	[
-		"the write is refused",
-		() => {
-			rmSync(configFile());
-			mkdirSync(configFile());
-		},
-	] as const,
-])(
+it.each(REFUSED_SAVES)(
 	"/toggle-free says it was not saved and changes nothing when %s",
 	async (_label, breakSave) => {
 		await boot(true);
@@ -182,9 +103,6 @@ it.each([
 			process.off("unhandledRejection", listener);
 		}
 		expect(await currentMode()).toBe(true);
-		(await import("../lib/logger.ts")).flushLogsSync();
-		expect(readFileSync(resolve(piDir(), "free.log"), "utf8")).toContain(
-			"/toggle-free: free-only mode not saved",
-		);
+		expect(await readLog()).toContain("Free-only mode not saved");
 	},
 );

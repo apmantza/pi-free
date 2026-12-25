@@ -32,6 +32,7 @@ import {
 	resolveSyncTtlMs,
 	writeRefreshSyncState,
 } from "./refresh-sync.ts";
+import { saveOrNotify } from "./save-or-notify.ts";
 import { isStaleContextError } from "./stale-ctx.ts";
 import {
 	isFreeModel,
@@ -42,7 +43,7 @@ import {
 	trackDetachedSessionStart,
 	wrapSessionStartHandler,
 } from "./session-start-metrics.ts";
-import type { ProviderProbe } from "./provider-probe.ts";
+import { notifyProbeSummary, type ProviderProbe } from "./provider-probe.ts";
 import { lazyOpenAICompletionsApi } from "./lazy-compat.ts";
 import { enhanceWithCI, type StoredModels } from "../provider-helper.ts";
 import {
@@ -519,18 +520,10 @@ export function registerNativeAvailabilityProbe(
 			}
 			const models = handle.stored.all;
 			ctx.ui.notify(`Probing ${models.length} ${label} models…`, "info");
-			const broken = await probe.run(apiKey, models, {
-				onBroken: (ids) => {
-					ctx.ui.notify(
-						`Found ${ids.length} broken models (auto-hidden):\n${ids.join("\n")}`,
-						"warning",
-					);
-					registerNativeProvider(pi, handle.provider);
-				},
+			const summary = await probe.run(apiKey, models, {
+				onHidden: () => registerNativeProvider(pi, handle.provider),
 			});
-			if (broken.length === 0) {
-				ctx.ui.notify(`All ${label} models are accessible ✅`, "info");
-			}
+			notifyProbeSummary(ctx, label, summary);
 		},
 	});
 	// Built at the first keyed session_start, from the state current once
@@ -802,7 +795,11 @@ export function registerNativeProviderToggle(
 			// the provider id, so the old divergent snake_case keys
 			// (e.g. ollama-cloud → ollama_show_paid) are gone; a legacy
 			// explicit `true` still counts as "all".
-			const next = await toggleModelViewOverride(providerId);
+			const done = await saveOrNotify(ctx, `${providerId} view`, () =>
+				toggleModelViewOverride(providerId),
+			);
+			if (!done) return;
+			const next = done.saved;
 			const showPaid = next === "all";
 			options.setShowPaid?.(showPaid);
 
