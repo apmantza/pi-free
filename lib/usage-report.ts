@@ -324,21 +324,16 @@ function section(
 	return [...lines, ""];
 }
 
-/** The running session's requests to tracked providers. */
-function sessionRequests(ctx: UsageContext): UsageRequest[] {
-	return ctx.sessionManager
-		.getEntries()
-		.map(requestOf)
-		.filter((r) => r !== undefined)
-		.filter((r) => isTracked(r.provider));
-}
-
 /** The `/free-usage` text. */
 export async function buildUsageReport(
 	ctx: UsageContext,
 	now = Date.now(),
 ): Promise<string> {
-	const current = sessionRequests(ctx);
+	const current = ctx.sessionManager
+		.getEntries()
+		.map(requestOf)
+		.filter((r) => r !== undefined)
+		.filter((r) => isTracked(r.provider));
 	const since = now - 30 * DAY_MS;
 	const saved = await savedRequests(ctx.sessionManager.getSessionDir(), since);
 
@@ -374,19 +369,4 @@ export async function buildUsageReport(
 		"Not counted: conversation summaries, automatic retries inside Pi's connection code, other sessions that were deleted, not saved, or saved in another folder, and use outside Pi.",
 	);
 	return lines.join("\n");
-}
-
-/**
- * Footer text for the provider in use. Pi's own footer already shows the
- * session's tokens; requests are what most free limits count.
- */
-export function formatSessionRequests(
-	ctx: UsageContext,
-	providerId: string | undefined,
-): string | undefined {
-	const requests = sessionRequests(ctx).filter(
-		(r) => r.provider === providerId,
-	).length;
-	if (requests === 0) return undefined;
-	return `${providerId}: ${requests} request${requests === 1 ? "" : "s"} this session`;
 }

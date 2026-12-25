@@ -25,7 +25,6 @@ import {
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import type {
 	ExtensionAPI,
-	ExtensionContext,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_OPENROUTER } from "./constants.ts";
@@ -64,7 +63,7 @@ import {
 	flushTelemetry,
 	recordPiAiDiagnostics,
 } from "./lib/telemetry.ts";
-import { buildUsageReport, formatSessionRequests } from "./lib/usage-report.ts";
+import { buildUsageReport } from "./lib/usage-report.ts";
 import { describePiAiResolution } from "./lib/pi-ai-loader.ts";
 import {
 	applyFilterToProvider,
@@ -582,29 +581,6 @@ function isShownAsFree(model: Model<Api>): boolean {
 	return isFreeModel(model as unknown as ProviderModelConfig, entry.stored.all);
 }
 
-function setupUsageStatus(pi: ExtensionAPI) {
-	let failureLogged = false;
-	const show = (_event: unknown, ctx: ExtensionContext) => {
-		try {
-			ctx.ui.setStatus(
-				"free-usage",
-				formatSessionRequests(ctx, ctx.model?.provider),
-			);
-		} catch (err) {
-			// The count is best-effort — never break the agent flow. Logged once:
-			// a host without a footer would fail on every turn.
-			if (failureLogged) return;
-			failureLogged = true;
-			_logger.warn("usage status update failed", {
-				error: err instanceof Error ? err.message : String(err),
-			});
-		}
-	};
-	pi.on("session_start", show);
-	pi.on("model_select", show);
-	pi.on("turn_end", show);
-}
-
 function setupTelemetry(pi: ExtensionAPI) {
 	// Tracks the most recent call id per provider/model so turn_end can
 	// pair with the correct startModelCall. Calls are serialized per model
@@ -790,9 +766,6 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 
 		// Setup quota monitoring (passive, no extra API calls)
 		setupQuotaMonitoring(pi);
-
-		// Show how many requests this session sent to the provider in use
-		setupUsageStatus(pi);
 
 		// Setup model telemetry (tracks real-world performance)
 		setupTelemetry(pi);

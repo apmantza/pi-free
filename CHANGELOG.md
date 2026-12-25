@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`/free-usage` shows requests and tokens per provider** — for this session, the last 24 hours and the last 30 days, counted from the session files Pi already saves; the footer shows the session's requests to the provider in use (#794)
+- **`/free-usage` shows requests and tokens per provider** — for this session, the last 24 hours and the last 30 days, counted from the session files Pi already saves (#794)
 
 ### Fixed
 

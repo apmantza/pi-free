@@ -63,9 +63,7 @@ See [Commands](commands.md#probe-commands) for the command list.
 
 `/free-usage` shows how much of each provider was used in this session, the last 24 hours and the last 30 days: requests, failed requests (`×429` marks the rate-limited ones), and input, cached and output tokens. It covers pi-free's providers and Pi's OpenRouter. Free models are listed one by one; the rest is one `(not free)` line per provider. That is the free view's verdict: a provider that publishes no prices, such as Ollama Cloud, lands there too. All of Pi's own session folders are read, subagents' included, plus the folder of the running session if you chose another. A quota the provider reported itself appears separately under "Left, as reported by the provider".
 
-The footer shows this session's requests to the provider in use, a forked session's earlier ones included, for example `kilo: 12 requests this session`.
-
-The numbers come from the session files Pi saves, so earlier use shows up too and pi-free stores nothing extra. A failed request counts, and a message copied into a forked session counts once. Not counted: conversation summaries (Pi saves their tokens without the model), automatic retries inside Pi's connection code, deleted sessions, sessions Pi was told not to save (except the running one), and use of the same key outside Pi. Providers reset their limits at different times, so "last 24 hours" may differ from their day.
+The numbers come from the session files Pi saves, so earlier use shows up too and pi-free stores nothing extra. A failed request counts. A forked session's own numbers include the requests before the fork; the longer periods count each request once. Not counted: conversation summaries (Pi saves their tokens without the model), automatic retries inside Pi's connection code, deleted sessions, sessions Pi was told not to save (except the running one), and use of the same key outside Pi. Providers reset their limits at different times, so "last 24 hours" may differ from their day.
 
 ## Optional telemetry
 
