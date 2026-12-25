@@ -21,6 +21,7 @@ const CATALOG = [
 	priced("big-pickle", 3, 9),
 	priced("new-paid", 2, 8),
 	priced("new-zero", 0, 0),
+	priced("paid-despite-free-name", 2, 8),
 	{ id: "new-unpriced", type: "chat" },
 	{ id: "new-model-free", type: "chat" },
 ];

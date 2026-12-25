@@ -152,6 +152,10 @@ describe("fetchOpenCodeCatalog prices (#776)", () => {
 		["no output price", { text: { input: { price: 0 } } }],
 		["no input price", { text: { output: { price: 0 } } }],
 		[
+			"a negative price",
+			{ text: { input: { price: -1 }, output: { price: 0 } } },
+		],
+		[
 			"a price that is no number",
 			{ text: { input: { price: "0" }, output: { price: 0 } } },
 		],

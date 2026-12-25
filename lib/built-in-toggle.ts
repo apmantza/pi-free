@@ -934,7 +934,14 @@ async function fetchRefreshedOpenCodeModels(
 			const model =
 				knownById.get(id) ?? createDiscoveredOpenCodeModel(id, config);
 			// Known models too: an earlier discovery may have cached a placeholder.
-			return cost ? { ...model, cost: { ...model.cost, ...cost } } : model;
+			if (!cost) return model;
+			return {
+				...model,
+				cost: { ...model.cost, ...cost },
+				// A published price outranks "free" in the name.
+				_freeKnown: true,
+				_isFree: cost.input === 0 && cost.output === 0,
+			};
 		}),
 		config.id,
 		config.baseUrl,
