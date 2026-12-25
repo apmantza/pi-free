@@ -126,19 +126,63 @@ function isOpenCodeChatCatalogRow(row: Record<string, unknown>): boolean {
 	return true;
 }
 
+/** A chat model the Zen catalog lists. */
+export interface OpenCodeCatalogRow {
+	id: string;
+	/** Published prices per million tokens; undefined when it publishes none. */
+	cost: Partial<ProviderModelConfig["cost"]> | undefined;
+}
+
+const isPrice = (value: unknown): value is number =>
+	typeof value === "number" && Number.isFinite(value) && value >= 0;
+
 /**
- * Fetch the public OpenCode Zen catalog's chat-model ids. Callers merge
- * those ids with Pi's richer built-in model metadata; rows whose typed
+ * The prices a row publishes under `cost.text`. Undefined unless it has both
+ * token prices, so half a price never reads as $0. Cache prices are optional,
+ * and a per-duration one (`{"30m": …, "12h": …}`) is left out.
+ */
+function publishedCost(
+	row: Record<string, unknown>,
+): OpenCodeCatalogRow["cost"] {
+	const text = (
+		row.cost as
+			| {
+					text?: {
+						input?: {
+							price?: unknown;
+							cache?: { read?: unknown; write?: unknown };
+						};
+						output?: { price?: unknown };
+					};
+			  }
+			| null
+			| undefined
+	)?.text;
+	const input = text?.input?.price;
+	const output = text?.output?.price;
+	if (!isPrice(input) || !isPrice(output)) return undefined;
+	const { read, write } = text?.input?.cache ?? {};
+	return {
+		input,
+		output,
+		...(isPrice(read) && { cacheRead: read }),
+		...(isPrice(write) && { cacheWrite: write }),
+	};
+}
+
+/**
+ * Fetch the public OpenCode Zen catalog's chat models: ids and published
+ * prices. Callers merge them with Pi's richer built-in model metadata; rows whose typed
  * metadata publishes no chat operation (decision, embedding, image,
  * video, speech, transcription, realtime) are omitted so discovery never
  * synthesizes them as chat (#637). Keep this as a small, one-shot
  * request: it runs after session start and must never become part of
  * extension initialization.
  */
-export async function fetchOpenCodeModelIds(
+export async function fetchOpenCodeCatalog(
 	baseUrl: string,
 	signal?: AbortSignal,
-): Promise<string[]> {
+): Promise<OpenCodeCatalogRow[]> {
 	const timeoutSignal = AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS);
 	const requestSignal = signal
 		? AbortSignal.any([signal, timeoutSignal])
@@ -163,24 +207,18 @@ export async function fetchOpenCodeModelIds(
 		throw new Error("OpenCode model catalog returned no model list");
 	}
 
-	const ids = [
-		...new Set(
-			data
-				.filter(
-					(item): item is { id: string } =>
-						item !== null &&
-						typeof item === "object" &&
-						typeof (item as { id?: unknown }).id === "string" &&
-						(item as { id: string }).id.length > 0 &&
-						isOpenCodeChatCatalogRow(item as Record<string, unknown>),
-				)
-				.map((item) => item.id),
-		),
-	];
+	const rows = new Map<string, OpenCodeCatalogRow>();
+	for (const item of data) {
+		if (item === null || typeof item !== "object") continue;
+		const row = item as Record<string, unknown>;
+		if (typeof row.id !== "string" || row.id.length === 0) continue;
+		if (rows.has(row.id) || !isOpenCodeChatCatalogRow(row)) continue;
+		rows.set(row.id, { id: row.id, cost: publishedCost(row) });
+	}
 	// Empty is not an error here: callers retain the cached catalog on an
 	// empty response (poisoning guard, same rule as refreshModels). Only a
 	// malformed payload throws.
-	return ids;
+	return [...rows.values()];
 }
 
 /**

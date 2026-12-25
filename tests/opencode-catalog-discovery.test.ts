@@ -8,7 +8,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchOpenCodeModelIds } from "../providers/opencode-session.ts";
+import { fetchOpenCodeCatalog } from "../providers/opencode-session.ts";
+
+const fetchIds = async (baseUrl: string) =>
+	(await fetchOpenCodeCatalog(baseUrl)).map((row) => row.id);
 
 function stubCatalog(rows: unknown[]) {
 	vi.stubGlobal(
@@ -65,26 +68,24 @@ const NON_CHAT_ROWS = [
 	},
 ];
 
-describe("fetchOpenCodeModelIds chat-operation gate (#637)", () => {
+describe("fetchOpenCodeCatalog chat-operation gate (#637)", () => {
 	it("admits every chat-operation row shape", async () => {
 		stubCatalog(CHAT_ROWS);
-		await expect(
-			fetchOpenCodeModelIds("https://opencode.ai/zen/v1"),
-		).resolves.toEqual(CHAT_ROWS.map((r) => r.id));
+		await expect(fetchIds("https://opencode.ai/zen/v1")).resolves.toEqual(
+			CHAT_ROWS.map((r) => r.id),
+		);
 	});
 
 	it("drops decision/embedding/image/video/speech/transcription/realtime rows", async () => {
 		stubCatalog([...CHAT_ROWS.slice(0, 1), ...NON_CHAT_ROWS]);
-		await expect(
-			fetchOpenCodeModelIds("https://opencode.ai/zen/v1"),
-		).resolves.toEqual(["gpt-5.4"]);
+		await expect(fetchIds("https://opencode.ai/zen/v1")).resolves.toEqual([
+			"gpt-5.4",
+		]);
 	});
 
 	it("drops an unknown future type instead of synthesizing chat (fail-closed)", async () => {
 		stubCatalog([{ id: "holo-1", type: "hologram", recommended_api: "holo" }]);
-		await expect(
-			fetchOpenCodeModelIds("https://opencode.ai/zen/v1"),
-		).resolves.toEqual([]);
+		await expect(fetchIds("https://opencode.ai/zen/v1")).resolves.toEqual([]);
 	});
 
 	it("gates on recommended_api / api / modalities when type is absent", async () => {
@@ -96,15 +97,69 @@ describe("fetchOpenCodeModelIds chat-operation gate (#637)", () => {
 			{ id: "e", modalities: { input: ["text"], output: ["text"] } },
 			{ id: "f", modalities: { input: ["text"], output: ["decision"] } },
 		]);
-		await expect(
-			fetchOpenCodeModelIds("https://opencode.ai/zen/v1"),
-		).resolves.toEqual(["a", "c", "e"]);
+		await expect(fetchIds("https://opencode.ai/zen/v1")).resolves.toEqual([
+			"a",
+			"c",
+			"e",
+		]);
 	});
 
 	it("preserves legacy id-only rows (old endpoint shape)", async () => {
 		stubCatalog([{ id: "legacy-1" }, { id: "legacy-2" }]);
-		await expect(
-			fetchOpenCodeModelIds("https://opencode.ai/zen/v1"),
-		).resolves.toEqual(["legacy-1", "legacy-2"]);
+		await expect(fetchIds("https://opencode.ai/zen/v1")).resolves.toEqual([
+			"legacy-1",
+			"legacy-2",
+		]);
+	});
+});
+
+describe("fetchOpenCodeCatalog prices (#776)", () => {
+	const price = async (cost: unknown) => {
+		stubCatalog([{ id: "m", type: "chat", cost }]);
+		return (await fetchOpenCodeCatalog("https://opencode.ai/zen/v1"))[0]?.cost;
+	};
+
+	it("reads the published token and cache prices", async () => {
+		// claude-opus-5-6, live 2026-12-25; it was shown as 1/1.
+		expect(
+			await price({
+				text: {
+					input: { price: 4, cache: { read: 0.2, write: 5 } },
+					output: { price: 20 },
+				},
+			}),
+		).toEqual({ input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 });
+	});
+
+	it("leaves out a cache price that depends on the duration", async () => {
+		// gpt-6-sol, live 2026-12-25.
+		expect(
+			await price({
+				text: {
+					input: { price: 2, cache: { read: 0.2, write: { "30m": 2.5 } } },
+					output: { price: 10 },
+				},
+			}),
+		).toEqual({ input: 2, output: 10, cacheRead: 0.2 });
+	});
+
+	// Drift this prevents: an unpublished price read as $0 shows a paid model
+	// as free.
+	it.each([
+		["no cost", undefined],
+		["null cost", null],
+		["no text price", { audio: { input: { price: 1 } } }],
+		["no output price", { text: { input: { price: 0 } } }],
+		["no input price", { text: { output: { price: 0 } } }],
+		[
+			"a negative price",
+			{ text: { input: { price: -1 }, output: { price: 0 } } },
+		],
+		[
+			"a price that is no number",
+			{ text: { input: { price: "0" }, output: { price: 0 } } },
+		],
+	])("publishes no price for %s", async (_label, cost) => {
+		expect(await price(cost)).toBeUndefined();
 	});
 });
