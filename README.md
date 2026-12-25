@@ -15,7 +15,7 @@ Free and paid AI model providers for [Pi](https://pi.dev). Access models from mu
 When you install pi-free, it:
 
 1. Registers native providers such as Kilo, Cline, LLM7, FastRouter, Ollama Cloud, StepFun, and more.
-2. Serves OpenCode's free tier as `opencode-free` from Pi's built-in OpenCode catalog. Pi's own providers (OpenRouter, OpenCode Go, and the rest) are left to Pi; the one addition is a free view of Pi's own OpenRouter catalog (`/toggle-openrouter`), which hides its paid models and changes nothing else. Oh My Pi does not allow this view, so its paid OpenRouter models stay listed.
+2. Serves OpenCode's free tier as `opencode-free` from Pi's built-in OpenCode catalog. Pi's own providers (OpenRouter, OpenCode Go, and the rest) are left to Pi; the one addition is a free view of Pi's own OpenRouter catalog (`/toggle-openrouter`), which hides its paid models and changes nothing else. On Oh My Pi this view does not work yet, so paid OpenRouter models stay listed.
 3. Uses Pi's native model and auth stores for all extension providers; Ollama Cloud retains a documented compatibility cache only for auxiliary behavior.
 4. Applies the global free-only filter by default, while preserving provider-specific paid/trial behavior.
 5. Provides per-provider toggle commands — `/toggle-{provider}` switches between the provider's free/basic view and its full catalog.

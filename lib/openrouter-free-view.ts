@@ -123,8 +123,8 @@ export function applyOpenRouterView(
 }
 
 /**
- * Tell the user the host refused the free view. Oh My Pi always does (#800):
- * it takes models only together with an endpoint and a key, and those would
+ * Tell the user the host refused the free view. Oh My Pi does (#800): it takes
+ * a `models` list only together with an endpoint and a key, and that key would
  * replace the user's own.
  */
 export function notifyViewRefused(ctx: NotifyCtxLike): void {
@@ -167,7 +167,6 @@ export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 			try {
 				applyOpenRouterView(pi, ctx.modelRegistry);
 			} catch (error) {
-				if (isStaleContextError(error)) throw error;
 				_logger.warn("openrouter: free view refused", {
 					error: error instanceof Error ? error.message : String(error),
 				});

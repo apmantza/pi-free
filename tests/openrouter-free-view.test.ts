@@ -437,6 +437,36 @@ it("says once per run that the host refused the free view, and in the toggle", a
 	expect(isOpenRouterPaidModel("openrouter/auto")).toBe(false);
 });
 
+it("says it on Oh My Pi too, whose session start gives no reason", async () => {
+	// Recurrence (#800): this host refuses every time, so a check for the
+	// reason "startup" alone would keep it silent there.
+	const { setupOpenRouterFreeView } =
+		await import("../lib/openrouter-free-view.ts");
+	const handlers = new Map<string, (...args: unknown[]) => unknown>();
+	setupOpenRouterFreeView({
+		on: (event: string, handler: never) => handlers.set(event, handler),
+		registerCommand: () => {},
+		registerProvider: () => {
+			throw new Error('Provider openrouter: "baseUrl" is required');
+		},
+	} as never);
+	const paid = {
+		id: "x/paid",
+		name: "Paid",
+		provider: "openrouter",
+		cost: { input: 1, output: 1 },
+	};
+	const notify = vi.fn();
+	await handlers.get("session_start")!(
+		{ type: "session_start" },
+		{
+			ui: { notify },
+			modelRegistry: { getAll: () => [paid], getAvailable: () => [paid] },
+		},
+	);
+	expect(notify).toHaveBeenCalledTimes(1);
+});
+
 it("says nothing about a refused free view to a user without OpenRouter", async () => {
 	await boot({ free_only: true }, REFUSED, {});
 	expect(refusals()).toEqual([]);
