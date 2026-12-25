@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`/free-usage` shows requests and tokens per provider** — for this session, the last 24 hours and the last 30 days, counted from the session files Pi already saves; the footer shows the session's requests to the provider in use (#794)
+
 ### Fixed
 
+- **Oh My Pi: hidden providers and paid models stay out of the list** — `/hide-provider` changed nothing until a restart, and a restart could bring hidden or paid models back, among them Oh My Pi's own lists for Kilo, Venice, Novita and six more providers. They can still show for a moment at startup, until the first refresh is done (#791)
+- **`/free-telemetry` no longer counts Pi's $0-listed paid plans as free** — only providers with a pi-free free view are recorded (#785)
 - **Auto-fallback honors its blacklist settings** — `auto_fallback_blacklist_ttl_ms`, `auto_fallback_blacklist_max` and their env vars were parsed but never used, so the 10-minute / 3-strike defaults always applied. Both now take effect, including changes made during a session, and a session ban no longer lifts when the banned model fails again after the TTL.
 - **Recovery after chained fallbacks restores your original model** — with `fallback_restore: "auto_next_turn"`, falling back twice restored the model that had just failed instead of the one you picked.
 - **Two quick `/toggle-free` or `/toggle-auto-fallback` calls switch there and back** — both read the mode before either had saved it, so both switched the same way ([#756](https://github.com/apmantza/pi-free/issues/756)).
@@ -31,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A provider without a key no longer defeats the hourly catalog refresh limit** — unless every provider had a key, a session start could fetch the configured catalogs up to four times and then record a failure, so the one-hour quiet period never applied. Providers without a key are now left out of the wait. When none has a key, nothing is recorded, so the first start after you add one fetches right away ([#749](https://github.com/apmantza/pi-free/issues/749)).
 - **A saved setting always takes effect at once** — a save made in the same clock tick as the write before it was ignored by the running Pi until the file changed again ([#780](https://github.com/apmantza/pi-free/issues/780)).
 - **`/toggle-free` hides StepFun's and GMI's paid models for good** — both are shown by default, and switching to free-only brought them back at the next start.
-- **A model you unhide comes back at once** — hidden models were dropped while a catalog was fetched, so one hidden during a refresh stayed missing after you unhid it until the next refresh. `/hide-provider opencode-free` and hidden `opencode-free` models said "hidden" and stayed listed; they are hidden now. Auto-fallback never picks a hidden model, `/probe-<provider>` skips them, and the model counts leave them out. On Oh My Pi, the list now follows the free view too; it used to show paid models as well. Oh My Pi may keep an older list for up to two hours, and hiding a whole provider there needs a restart and a new fetch ([#791](https://github.com/apmantza/pi-free/issues/791)) ([#766](https://github.com/apmantza/pi-free/issues/766)).
+- **A model you unhide comes back at once** — hidden models were dropped while a catalog was fetched, so one hidden during a refresh stayed missing after you unhid it until the next refresh. `/hide-provider opencode-free` and hidden `opencode-free` models said "hidden" and stayed listed; they are hidden now. Auto-fallback never picks a hidden model, `/probe-<provider>` skips them, and the model counts leave them out. On Oh My Pi, the list now follows the free view too; it used to show paid models as well. ([#766](https://github.com/apmantza/pi-free/issues/766)).
 - **A TokenRouter outage counts as a failed refresh** — a failed or rejected catalog request was reported as "no models", so when no other provider answered, pi-free waited an hour instead of five minutes before trying again. A reply without a model list from TokenRouter, B.AI, Routeway, Novita, StepFun, SambaNova, GMI, InferX or Agnes is now a failure too (#768)
 
 ## [2.10.0] - 2026-12-14
