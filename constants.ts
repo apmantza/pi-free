@@ -42,7 +42,7 @@ export const PROVIDER_OPENCODE = "opencode";
 // overridden.
 export const PROVIDER_OPENCODE_FREE = "opencode-free";
 // Pi's built-in OpenRouter provider. pi-free only ever registers a
-// models-only free-view overlay over it (lib/openrouter-free-view.ts).
+// filter-only free-view overlay over it (lib/openrouter-free-view.ts).
 export const PROVIDER_OPENROUTER = "openrouter";
 
 // =============================================================================
