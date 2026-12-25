@@ -553,15 +553,16 @@ function setupQuotaMonitoring(pi: ExtensionAPI) {
 /**
  * The free view's verdict on a selected model. Judged against the provider's
  * catalog: alone, a model whose provider publishes no prices looks like $0.
+ * Pi lists some paid plans at $0, so a provider pi-free has no free view for
+ * is never free.
  */
 function isShownAsFree(model: Model<Api>): boolean {
 	if (model.provider === PROVIDER_OPENROUTER) {
 		return isOpenRouterFreeModel(model);
 	}
-	return isFreeModel(
-		model as unknown as ProviderModelConfig,
-		getProviderRegistry().get(model.provider)?.stored.all,
-	);
+	const entry = getProviderRegistry().get(model.provider);
+	if (!entry) return false;
+	return isFreeModel(model as unknown as ProviderModelConfig, entry.stored.all);
 }
 
 function setupTelemetry(pi: ExtensionAPI) {

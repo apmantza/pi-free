@@ -5,6 +5,7 @@
  * Recurrence this prevents (#777): the verdict was taken without the
  * provider's catalog, so Ollama Cloud, which publishes no prices, and
  * OpenRouter's $0 routers, which bill the model they pick, counted as free.
+ * So did plans pi-free does not manage, because Pi lists them at $0 (#785).
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { bootPiSession, disposePiSession } from "./helpers/pi-session.ts";
@@ -15,6 +16,7 @@ it.each([
 	["ollama-cloud", undefined, 0],
 	["openrouter", "openrouter/auto", 0],
 	["openrouter", "openrouter/free", 1],
+	["qwen-token-plan", undefined, 0],
 ])("records %s %s %i time(s)", async (provider, id, calls) => {
 	vi.stubGlobal(
 		"fetch",
@@ -25,6 +27,7 @@ it.each([
 		auth: {
 			"ollama-cloud": { type: "api_key", key: "k" },
 			openrouter: { type: "api_key", key: "k" },
+			"qwen-token-plan": { type: "api_key", key: "k" },
 		},
 	});
 	const model = id
