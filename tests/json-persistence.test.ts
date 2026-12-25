@@ -223,7 +223,8 @@ describe("JSON Persistence", () => {
 					.split("\n")
 					.filter(
 						(line) =>
-							line.includes("Failed to flush") && line.includes(testFile),
+							line.includes("Failed to flush") &&
+							line.includes(JSON.stringify(testFile)),
 					);
 				expect(lines).toHaveLength(1);
 				expect(lines[0]).toContain("Timed out acquiring file lock");
