@@ -574,8 +574,9 @@ export function registerNativeAvailabilityProbe(
  */
 export function registerLegacyProviderFromNative(
 	pi: ExtensionAPI,
-	provider: Provider,
+	complete: Provider,
 ): void {
+	const provider = withVisibleCatalog(complete);
 	const id = provider.id;
 	const models = [...provider.getModels()];
 
@@ -686,14 +687,57 @@ export function registerLegacyProviderFromNative(
 						return true;
 					},
 				});
-				return provider.getModels();
 			} catch {
-				return provider.getModels();
+				// Keep the catalog already in memory, if there is one.
 			}
+			// OMP saves an answer for two hours, an empty one too. Without a
+			// catalog the answer is unknown, not empty: fail, so OMP keeps the
+			// list it has and asks again after five minutes.
+			if (complete.getModels().length === 0) {
+				throw new Error(`${id}: no model catalog available`);
+			}
+			return provider.getModels();
 		};
 	}
 
+	// Before the first session OMP is still loading: a plain registration is
+	// all it needs. Later calls mean the visible list changed (a toggle, a
+	// hide, a login). OMP keeps the old rows when the new list is empty, and
+	// after a restart shows the list it saved, so drop the old registration
+	// and have OMP fetch and save the current list (#791).
+	const registry = legacyHostRegistry(pi);
+	if (registry) (pi as any).unregisterProvider?.(id);
 	(pi.registerProvider as any)(id, config);
+	if (!registry || typeof provider.refreshModels !== "function") return;
+	registry.refreshProvider?.(id, "online").catch((error: unknown) => {
+		_logger.warn("Oh My Pi did not refresh the changed model list", {
+			provider: id,
+			error: error instanceof Error ? error.message : String(error),
+		});
+	});
+}
+
+interface LegacyHostRegistry {
+	refreshProvider?(id: string, strategy: "online"): Promise<void>;
+}
+
+/** The model registry of each legacy host, known from its first session on. */
+const legacyHostRegistries = new WeakMap<
+	ExtensionAPI,
+	{ registry?: LegacyHostRegistry | undefined }
+>();
+
+function legacyHostRegistry(pi: ExtensionAPI): LegacyHostRegistry | undefined {
+	let host = legacyHostRegistries.get(pi);
+	if (!host) {
+		const created: { registry?: LegacyHostRegistry | undefined } = {};
+		host = created;
+		legacyHostRegistries.set(pi, host);
+		pi.on("session_start", (_event, ctx) => {
+			created.registry = ctx.modelRegistry as unknown as LegacyHostRegistry;
+		});
+	}
+	return host.registry;
 }
 
 /**
@@ -738,7 +782,7 @@ export function registerNativeProvider(
 ): void {
 	if (shouldUseLegacyProviderBridge(pi)) {
 		// Host expects the legacy (name, config) form — bridge to it.
-		registerLegacyProviderFromNative(pi, withVisibleCatalog(provider));
+		registerLegacyProviderFromNative(pi, provider);
 		return;
 	}
 

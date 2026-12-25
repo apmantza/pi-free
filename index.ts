@@ -64,6 +64,7 @@ import {
 } from "./lib/telemetry.ts";
 import { describePiAiResolution } from "./lib/pi-ai-loader.ts";
 import {
+	applyFilterToProvider,
 	applyGlobalFilter,
 	getGlobalFreeOnly,
 	getProviderRegistry,
@@ -300,7 +301,8 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			);
 			return;
 		}
-		if (!getProviderRegistry().has(providerId)) {
+		const entry = getProviderRegistry().get(providerId);
+		if (!entry) {
 			ctx.ui.notify(`Unknown provider: ${providerId}`, "warning");
 			return;
 		}
@@ -315,9 +317,10 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 			setProviderHidden(providerId, hidden),
 		);
 		if (!done) return;
-		// Re-apply the current view so the change is live: native providers
-		// re-run filterModels (which calls applyHidden) on invalidate.
-		applyGlobalFilter(getGlobalFreeOnly());
+		// Re-apply this provider's view so the change is live: native providers
+		// re-run filterModels (which calls applyHidden) on invalidate. Only this
+		// one: Oh My Pi fetches the catalog of every provider re-applied.
+		applyFilterToProvider(providerId, entry);
 		ctx.ui.notify(
 			`${providerId}: ${hidden ? "hidden from the model picker" : "visible again"}`,
 			"info",

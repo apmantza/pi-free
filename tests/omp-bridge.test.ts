@@ -78,7 +78,7 @@ function makeStockPi() {
 function makeLegacyPi() {
 	const registerProvider = vi.fn((_id: string, _config: unknown) => {});
 	return {
-		pi: { registerProvider } as unknown as ExtensionAPI,
+		pi: { registerProvider, on: vi.fn() } as unknown as ExtensionAPI,
 		registerProvider,
 	};
 }
@@ -91,13 +91,24 @@ function makeOmpPi() {
 	const registerProvider = vi.fn(
 		(_id: string, _config: unknown, _sourceId?: unknown) => {},
 	);
+	const unregisterProvider = vi.fn((_id: string) => {});
+	const refreshProvider = vi.fn(async (_id: string, _strategy: string) => {});
+	let sessionStart: ((event: unknown, ctx: unknown) => void) | undefined;
 	return {
 		pi: {
 			registerProvider,
+			unregisterProvider,
+			on: (_event: string, handler: typeof sessionStart) => {
+				sessionStart = handler;
+			},
 			registerFileWriteFallback: vi.fn(),
 			arktype: {},
 		} as unknown as ExtensionAPI,
 		registerProvider,
+		unregisterProvider,
+		refreshProvider,
+		startSession: () =>
+			sessionStart?.({}, { modelRegistry: { refreshProvider } }),
 	};
 }
 
@@ -274,5 +285,51 @@ describe("registerNativeProvider (#557)", () => {
 		expect(config.models.map((model) => model.id)).toEqual(["probe-a"]);
 		const fetched = await config.fetchDynamicModels();
 		expect(fetched.map((model) => model.id)).toEqual(["probe-a"]);
+	});
+
+	it("has the host drop its rows and its saved list when the view changes (#791)", () => {
+		// Recurrence: Oh My Pi ignores a registration without models, so
+		// /hide-provider changed nothing, and it reuses a fetched list for two
+		// hours, so a restart brought hidden and paid models back.
+		const host = makeOmpPi();
+		const provider = makeProvider();
+		registerNativeProvider(host.pi, provider);
+		// While the host loads, a registration is just that.
+		registerNativeProvider(host.pi, provider);
+		expect(host.unregisterProvider).not.toHaveBeenCalled();
+		expect(host.refreshProvider).not.toHaveBeenCalled();
+
+		host.startSession();
+		provider.filterModels = () => [];
+		registerNativeProvider(host.pi, provider);
+
+		expect(host.unregisterProvider.mock.calls).toEqual([["probe-provider"]]);
+		expect(host.refreshProvider.mock.calls).toEqual([
+			["probe-provider", "online"],
+		]);
+		const [dropped] = host.unregisterProvider.mock.invocationCallOrder;
+		const added = host.registerProvider.mock.invocationCallOrder[2];
+		const [fetched] = host.refreshProvider.mock.invocationCallOrder;
+		expect(dropped).toBeLessThan(added!);
+		expect(added).toBeLessThan(fetched!);
+	});
+
+	it("answers 'nothing to show' only when it knows the catalog (#791)", async () => {
+		// The host saves an empty answer for two hours. Offline after a restart
+		// pi-free has no catalog: that must not be saved as "no models".
+		const { pi, registerProvider } = makeOmpPi();
+		const provider = makeProvider();
+		provider.filterModels = () => [];
+		registerNativeProvider(pi, provider);
+		const [, config] = registerProvider.mock.calls[0] as unknown as [
+			string,
+			{ fetchDynamicModels: () => Promise<unknown[]> },
+		];
+		await expect(config.fetchDynamicModels()).resolves.toEqual([]);
+
+		provider.getModels = () => [];
+		await expect(config.fetchDynamicModels()).rejects.toThrow(
+			"probe-provider: no model catalog available",
+		);
 	});
 });

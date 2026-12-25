@@ -114,3 +114,21 @@ it("hides opencode-free, which Pi lists without a view filter", async () => {
 	await session.prompt("/show-provider opencode-free");
 	expect(listed()).toEqual(before);
 });
+
+it("re-applies only the provider that was hidden", async () => {
+	// Oh My Pi fetches a catalog for each provider re-applied, so hiding one
+	// used to cost a request per provider (#791).
+	const { session } = await boot([]);
+	const { getProviderRegistry } = await import("../lib/registry.ts");
+	const reapplied: string[] = [];
+	for (const [id, entry] of getProviderRegistry()) {
+		const { invalidate } = entry;
+		if (!invalidate) continue;
+		entry.invalidate = () => {
+			reapplied.push(id);
+			invalidate();
+		};
+	}
+	await session.prompt("/hide-provider routeway");
+	expect(reapplied).toEqual(["routeway"]);
+});
