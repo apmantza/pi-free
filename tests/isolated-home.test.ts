@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { getStepfunApiKey } from "../config.ts";
+import { getProviderApiKey } from "../config.ts";
 import { PI_DATA_DIR } from "../lib/paths.ts";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -14,7 +14,7 @@ it("runs in an empty home of its own, without provider keys", () => {
 	expect(homedir().startsWith(homes)).toBe(true);
 	expect(PI_DATA_DIR.startsWith(homes)).toBe(true);
 	expect(existsSync(join(PI_DATA_DIR, "free-refresh-sync.lock"))).toBe(false);
-	expect(getStepfunApiKey()).toBeUndefined();
+	expect(getProviderApiKey("stepfun")).toBeUndefined();
 });
 
 it("drops the developer's settings and keeps the live-test switch", async () => {
