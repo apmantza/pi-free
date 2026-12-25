@@ -233,7 +233,11 @@ function showAllForProvider(providerId: string, entry: ProviderEntry): void {
 	}
 }
 
-function applyFilterToProvider(providerId: string, entry: ProviderEntry): void {
+/** Bring what the host lists for one provider in line with its view. */
+export function applyFilterToProvider(
+	providerId: string,
+	entry: ProviderEntry,
+): void {
 	const view = resolveModelView(providerId);
 	if (entry.native) {
 		// Native providers expose their complete catalog through getModels().
