@@ -563,8 +563,6 @@ function setupTelemetry(pi: ExtensionAPI) {
 		logWireSignature(ctx.model, (providerId) =>
 			ctx.modelRegistry?.getProvider?.(providerId),
 		);
-
-		if (!isFreeModel(ctx.model as any)) return;
 	});
 
 	// Pair per provider request, not per agent start (#729): one agent run can

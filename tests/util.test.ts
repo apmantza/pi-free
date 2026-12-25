@@ -4,12 +4,10 @@ import {
 	computeRetryBackoffMs,
 	fetchWithRetry,
 	fetchWithTimeout,
-	isUsableModel,
 	logWarning,
 	mapOpenRouterModel,
 	MAX_RETRY_BACKOFF_MS,
 	parseModelResponse,
-	withFetchDeadline,
 	withSignal,
 } from "../lib/util.ts";
 
@@ -28,50 +26,6 @@ describe("Utility Functions", () => {
 			expect(() =>
 				logWarning("test-provider", "Test warning", testError),
 			).not.toThrow();
-		});
-	});
-
-	describe("isUsableModel", () => {
-		it("should return true for normal model IDs", () => {
-			expect(isUsableModel("gpt-4")).toBe(true);
-			expect(isUsableModel("claude-3-opus")).toBe(true);
-			expect(isUsableModel("llama-3-70b")).toBe(true);
-		});
-
-		it("should return false for test models", () => {
-			expect(isUsableModel("gpt-4-test")).toBe(false);
-			expect(isUsableModel("test-model")).toBe(false);
-		});
-
-		it("should return false for debug models", () => {
-			expect(isUsableModel("gpt-4-debug")).toBe(false);
-			expect(isUsableModel("debug-llama")).toBe(false);
-		});
-
-		it("should handle case variations", () => {
-			expect(isUsableModel("GPT-4-Test")).toBe(true); // Case sensitive check
-			expect(isUsableModel("model-TEST")).toBe(true);
-		});
-
-		it("should filter by minimum size", () => {
-			// 70b model should pass 70B minimum
-			expect(isUsableModel("llama-3-70b", 70)).toBe(true);
-			// 8b model should fail 70B minimum
-			expect(isUsableModel("llama-3-8b", 70)).toBe(false);
-			// 405b model should pass
-			expect(isUsableModel("llama-3-405b", 70)).toBe(true);
-		});
-
-		it("should handle MoE model sizes", () => {
-			// 8x22b = 176b total, should pass 70B
-			expect(isUsableModel("mixtral-8x22b", 70)).toBe(true);
-			// 8x7b = 56b total, should fail 70B
-			expect(isUsableModel("mixtral-8x7b", 70)).toBe(false);
-		});
-
-		it("should skip size filter when minSizeB not provided", () => {
-			expect(isUsableModel("tiny-llama")).toBe(true);
-			expect(isUsableModel("llama-3-8b")).toBe(true);
 		});
 	});
 
@@ -515,35 +469,6 @@ describe("Utility Functions", () => {
 			).toBeLessThanOrEqual(1000);
 			expect(computeRetryBackoffMs(0, 0, { random: alwaysMax })).toBe(0);
 			expect(computeRetryBackoffMs(0, -50, { random: alwaysMax })).toBe(0);
-		});
-	});
-
-	describe("withFetchDeadline", () => {
-		it("resolves with the wrapped value when it settles before the deadline", async () => {
-			await expect(
-				withFetchDeadline(Promise.resolve("ok"), 1_000, "test"),
-			).resolves.toBe("ok");
-		});
-
-		it("rejects with a timeout error when the deadline fires first", async () => {
-			const never = new Promise<void>(() => {});
-			await expect(withFetchDeadline(never, 20, "test")).rejects.toThrow(
-				"test timed out after 20ms",
-			);
-		});
-
-		it("propagates the wrapped rejection when it settles before the deadline", async () => {
-			await expect(
-				withFetchDeadline(Promise.reject(new Error("boom")), 1_000, "test"),
-			).rejects.toThrow("boom");
-		});
-
-		it("is a passthrough when the deadline is non-positive", async () => {
-			const p = Promise.resolve("passthrough");
-			expect(withFetchDeadline(p, 0, "test")).toBe(p);
-			await expect(withFetchDeadline(p, -1, "test")).resolves.toBe(
-				"passthrough",
-			);
 		});
 	});
 

@@ -299,5 +299,4 @@ Pi owns the following providers; pi-free does not register duplicate catalogs or
 ## Storage summary
 
 - Native providers: `~/.pi/agent/models-store.json` and Pi's `~/.pi/agent/auth.json`.
-- Legacy catalog cache: `~/.pi/provider-cache.json`.
 - Ollama compatibility data: `~/.pi/provider-cache.json` in addition to the native store.

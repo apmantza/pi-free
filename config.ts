@@ -287,8 +287,8 @@ const CONFIG_PATH = join(PI_DATA_DIR, "free.json");
 // Memoize the parsed config: re-read+parse only when the file's mtime changes.
 // loadConfigFile() is called on every config getter (dozens of times at
 // startup); this avoids repeated readFileSync + JSON.parse of the same file.
-// Every write path is atomic (tmp + rename with a new inode, which bumps mtime), so the mtime check
-// auto-invalidates after saveConfig()/updateConfig()/ensureConfigFile().
+// The mtime check picks up other processes' writes; our own drop the memo,
+// because two writes in one clock tick share an mtime (#780).
 let cachedConfig: PiFreeConfig | null = null;
 let cachedConfigMtime = -1;
 
@@ -745,10 +745,6 @@ export function isOhMyPiCompat(): boolean {
 // API Keys (getters so runtime config changes are visible)
 // =============================================================================
 
-export function getNvidiaApiKey(): string | undefined {
-	return resolve("NVIDIA_API_KEY", loadConfigFile().nvidia_api_key);
-}
-
 export function getZenmuxApiKey(): string | undefined {
 	return resolve("ZENMUX_API_KEY", loadConfigFile().zenmux_api_key);
 }
@@ -946,6 +942,7 @@ export function applyHidden<T extends { id: string }>(
  */
 function writeConfigFile(contents: string): void {
 	writeFileAtomicSync(CONFIG_PATH, contents, 0o600);
+	cachedConfig = null;
 	restrictConfigFilePermissions();
 }
 

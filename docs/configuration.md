@@ -101,7 +101,7 @@ Native providers use Pi's model store; one compatibility cache remains:
 
 Ollama Cloud is native but intentionally retains `~/.pi/provider-cache.json` for `/api/show` capability reuse and `/ollama-cloud-refresh`. This does not replace its Pi native model store.
 
-Native providers restore the store first and Pi controls online refresh throttling. A native provider's refresh retains the previous catalog when a fetch is empty or fails. Legacy startup fetches are bounded by the 8-second default `PI_FREE_STARTUP_FETCH_TIMEOUT_MS` deadline and fall back to stale cache where available.
+Native providers restore the store first and Pi controls online refresh throttling. A native provider's refresh retains the previous catalog when a fetch is empty or fails.
 
 ## Logging
 
