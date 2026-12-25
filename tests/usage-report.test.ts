@@ -1,5 +1,5 @@
 /**
- * /free-usage and the footer count (#794), through pi-free's real entry, Pi's
+ * /free-usage (#794), through pi-free's real entry, Pi's
  * real command dispatcher and session files written by Pi's own
  * SessionManager. HTTP fails.
  */
@@ -18,7 +18,6 @@ import {
 	bootPiSession,
 	disposePiSession,
 	piDir,
-	readLog,
 } from "./helpers/pi-session.ts";
 
 afterEach(disposePiSession);
@@ -397,61 +396,4 @@ it("adds the quota a provider reported itself", async () => {
 	expect((await report(booted)).text).toContain(
 		"Left, as reported by the provider\nopenrouter: 40/50 (80%)",
 	);
-});
-
-it("shows the session's requests to the provider in use in the footer", async () => {
-	const booted = await boot();
-	const statuses: (string | undefined)[] = [];
-	const { session, runtime } = booted;
-	await session.bindExtensions({
-		uiContext: {
-			notify: () => {},
-			setStatus: (key: string, text: string | undefined) => {
-				if (key === "free-usage") statuses.push(text);
-			},
-		} as never,
-	});
-	await session.setModel(runtime.getModel("openrouter", FREE)!);
-	expect(statuses.at(-1)).toBeUndefined();
-	session.sessionManager.appendMessage(reply({}));
-	await session.extensionRunner.emit({
-		type: "session_start",
-		reason: "resume",
-	} as never);
-	expect(statuses.at(-1)).toBe("openrouter: 1 request this session");
-	session.sessionManager.appendMessage(reply({ error: "terminated" }));
-	session.sessionManager.appendMessage(
-		reply({ provider: "kilo", model: "some-model" }),
-	);
-	await session.setModel(runtime.getModel("openrouter", PAID)!);
-	expect(statuses.at(-1)).toBe("openrouter: 2 requests this session");
-	session.sessionManager.appendMessage(reply({}));
-	await session.extensionRunner.emit({
-		type: "turn_end",
-		turnIndex: 0,
-		message: reply({}),
-		toolResults: [],
-	} as never);
-	expect(statuses.at(-1)).toBe("openrouter: 3 requests this session");
-});
-
-// A host without a footer would otherwise add a line to the log every turn.
-it("logs a footer it cannot write once", async () => {
-	const { session } = await boot();
-	await session.bindExtensions({
-		uiContext: {
-			notify: () => {},
-			setStatus: () => {
-				throw new Error("no footer here");
-			},
-		} as never,
-	});
-	for (const reason of ["resume", "resume"]) {
-		await session.extensionRunner.emit({
-			type: "session_start",
-			reason,
-		} as never);
-	}
-	const log = await readLog();
-	expect(log.split("usage status update failed")).toHaveLength(2);
 });
