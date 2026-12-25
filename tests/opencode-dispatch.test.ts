@@ -376,9 +376,14 @@ it("preserves catalog protocols through the real compat dispatcher", async () =>
 
 // #635: a real Bun process is required to observe the dispatcher reaching the
 // actual workaround, not merely constructing/initializing its callback.
-it.skipIf(!hasBun)(
-	"routes a newly discovered free model through real Bun from ModelRuntime",
-	async () => {
+// #815: the second id is one Pi's own catalog lists, with a per-protocol root
+// that skipped the relay without a word.
+it.skipIf(!hasBun).each([
+	["future-discovered-free", "/inference/v1/chat/completions"],
+	["grok-4.7", "/inference/v1/responses"],
+])(
+	"routes the anonymous model %s through real Bun from ModelRuntime",
+	async (id, path) => {
 		upstream = http.createServer((req, res) => {
 			relayRequests.push({
 				path: req.url!,
@@ -396,7 +401,7 @@ it.skipIf(!hasBun)(
 			`http://127.0.0.1:${address.port}`,
 		);
 		vi.stubEnv("PI_FREE_OPENCODE_RELAY", "1");
-		const model = runtime.getModel("opencode-free", "future-discovered-free")!;
+		const model = runtime.getModel("opencode-free", id)!;
 		await runtime
 			.streamSimple(
 				model,
@@ -408,7 +413,7 @@ it.skipIf(!hasBun)(
 			.result();
 		expect(relayRequests).toEqual([
 			{
-				path: "/inference/v1/chat/completions",
+				path,
 				token: "public",
 				client: "cli",
 				userAgent: "opencode/latest/2.4.2/cli",

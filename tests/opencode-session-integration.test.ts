@@ -77,6 +77,28 @@ describe("opencode-session fallback resolution", () => {
 		).toBe("https://opencode.ai/inference/v1");
 	});
 
+	// Recurrence (#815): Pi's per-protocol roots skipped the relay, so every free
+	// turn answered 429, and Google's became /v1beta/v1, which does not exist.
+	it("routes Pi's per-protocol roots to /inference/v1, OpenCode Go's not", () => {
+		for (const url of [
+			"https://opencode.ai/inference/openai/v1",
+			"https://opencode.ai/inference/anthropic",
+			"https://opencode.ai/inference/anthropic/v1",
+			"https://opencode.ai/inference/google/v1beta",
+			"https://opencode.ai/inference/google/v1beta/v1",
+		]) {
+			expect(getOpenCodeModelBaseUrl("openai-completions", url), url).toBe(
+				"https://opencode.ai/inference/v1",
+			);
+		}
+		for (const go of [
+			"https://opencode.ai/inference/go/v1",
+			"https://opencode.ai/inference/go/openai/v1",
+		]) {
+			expect(getOpenCodeModelBaseUrl("openai-completions", go)).toBe(go);
+		}
+	});
+
 	it("generates CLI-compatible session and request headers", () => {
 		const tracker = createOpenCodeSessionTracker();
 		const first = createOpenCodeHeaders(tracker);
