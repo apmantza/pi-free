@@ -16,8 +16,6 @@ interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
 	baseUrl: string;
 	/** API key for authentication (optional) */
 	apiKey?: string | undefined;
-	/** Only return free models (pricing === 0) */
-	freeOnly?: boolean | undefined;
 	/**
 	 * Drop models whose `architecture.output_modalities` include ANY of these
 	 * modalities, even when "text" is also present (e.g. image-generation
@@ -43,14 +41,8 @@ interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
 export async function fetchOpenRouterCompatibleModels<
 	Row extends OpenRouterCatalogRow = OpenRouterCatalogRow,
 >(options: FetchModelsOptions<Row>): Promise<ProviderModelConfig[]> {
-	const {
-		baseUrl,
-		apiKey,
-		freeOnly = false,
-		excludeOutputModalities,
-		adaptRow,
-		signal,
-	} = options;
+	const { baseUrl, apiKey, excludeOutputModalities, adaptRow, signal } =
+		options;
 
 	const catalog = await fetchCatalogRows<Row>({
 		providerId: options.providerId ?? baseUrl,
@@ -79,14 +71,6 @@ export async function fetchOpenRouterCompatibleModels<
 				outputMods.some((mod) => excludeOutputModalities.includes(mod))
 			)
 				return false;
-
-			// Filter by provider flag when available, otherwise pricing.
-			if (freeOnly) {
-				if (typeof m.isFree === "boolean") return m.isFree;
-				const prompt = Number.parseFloat(m.pricing?.prompt ?? "1");
-				const completion = Number.parseFloat(m.pricing?.completion ?? "1");
-				if (prompt !== 0 || completion !== 0) return false;
-			}
 
 			return true;
 		})

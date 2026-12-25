@@ -141,7 +141,6 @@ export interface NativeOpenAIProviderOptions {
 	fetchModels: (
 		apiKey: string,
 		signal?: AbortSignal,
-		keySource?: string,
 	) => Promise<ProviderModelConfig[]>;
 	tosUrl?: string;
 	suppressTosWhenKey?: boolean;
@@ -402,11 +401,9 @@ export function createNativeOpenAIProvider(
 				if (!token) return [];
 				let all: ProviderModelConfig[];
 				try {
-					all = await options.fetchModels(token, context.signal, source);
+					all = await options.fetchModels(token, context.signal);
 				} catch (err) {
-					// Thread provenance to the shared failure log below (#708);
-					// fetchers that swallow their own errors receive it as the
-					// third fetchModels argument for their own log line.
+					// Thread provenance to the shared failure log below (#708).
 					if (source) annotateErrorKeySource(err, source);
 					throw err;
 				}

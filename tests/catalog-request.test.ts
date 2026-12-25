@@ -101,15 +101,21 @@ it("records one failure when the answer holds no model list", async () => {
 			"amd-tokenlab",
 			"trustedrouter",
 			"merge",
+			"kilo",
+			"cline",
+			"zenmux",
+			"ollama-cloud",
 		]),
 	).toEqual([]);
 });
 
 it("does not also record a failed catalog as an empty one", async () => {
 	// The shared fetcher logged a failure and then answered "no models", so
-	// StepFun, SambaNova, GMI, InferX and Agnes counted as both.
+	// StepFun, SambaNova, GMI, InferX and Agnes counted as both. Kilo, Cline
+	// and ZenMux did the same in their own fetchers.
 	answer = () => Response.json({ error: "bad key" }, { status: 401 });
-	const ids = ["stepfun", "sambanova", "gmi", "inferx", "agnes", "merge"];
+	const ids = ["stepfun", "sambanova", "gmi", "inferx", "agnes"];
+	ids.push("merge", "kilo", "cline", "zenmux");
 	expect(await unrecorded(ids)).toEqual([]);
 	expect(ids.filter((id) => entry(id)?.emptyRetains)).toEqual([]);
 });
@@ -180,34 +186,52 @@ it("reports the start of an oversized rejection, without the key", async () => {
 	).rejects.toThrow("x API error: 403 no tenant for [redacted] xxx");
 });
 
-it("stops the request when the refresh is aborted, and records no failure", async () => {
-	// Without the caller's signal, a closed session kept its request and its
-	// retries running.
-	const caller = new AbortController();
-	let reached: (signal: AbortSignal | null | undefined) => void;
-	const sent = new Promise<AbortSignal | null | undefined>((resolve) => {
-		reached = resolve;
-	});
-	answer = (init) =>
-		new Promise((_resolve, reject) => {
-			reached(init?.signal);
-			init?.signal?.addEventListener("abort", () =>
-				reject(init.signal?.reason),
-			);
-			// Lets the test end when the signal never arrives.
-			setTimeout(() => reject(new Error("never aborted")), 500);
+// One per fetcher: own, shared OpenAI-compatible, Kilo's, Merge's, ZenMux's.
+it.each(["novita", "stepfun", "kilo", "merge", "zenmux"])(
+	"stops %s's request when the refresh is aborted, and records no failure",
+	async (id) => {
+		// Without the caller's signal, a closed session kept its request and its
+		// retries running.
+		const caller = new AbortController();
+		let reached: (signal: AbortSignal | null | undefined) => void;
+		const sent = new Promise<AbortSignal | null | undefined>((resolve) => {
+			reached = resolve;
 		});
-	const before = failures("novita");
-	const refresh = registered.get("novita")?.refreshModels?.({
-		credential: { type: "api_key", key: "test-key" },
-		allowNetwork: true,
-		force: true,
-		signal: caller.signal,
-		store: { read: async () => undefined, write: async () => undefined },
-	} as never);
-	const signal = await sent;
-	caller.abort();
-	expect(signal?.aborted).toBe(true);
-	await Promise.resolve(refresh).catch(() => undefined);
-	expect(failures("novita")).toBe(before);
+		answer = (init) =>
+			new Promise((_resolve, reject) => {
+				reached(init?.signal);
+				init?.signal?.addEventListener("abort", () =>
+					reject(init.signal?.reason),
+				);
+				// Lets the test end when the signal never arrives.
+				setTimeout(() => reject(new Error("never aborted")), 500);
+			});
+		const before = failures(id);
+		const refresh = registered.get(id)?.refreshModels?.({
+			credential: { type: "api_key", key: "test-key" },
+			allowNetwork: true,
+			force: true,
+			signal: caller.signal,
+			store: { read: async () => undefined, write: async () => undefined },
+		} as never);
+		const signal = await sent;
+		caller.abort();
+		expect(signal?.aborted).toBe(true);
+		await Promise.resolve(refresh).catch(() => undefined);
+		expect(failures(id)).toBe(before);
+	},
+);
+
+it("sends the key to a gateway that needs it", async () => {
+	answer = () => Response.json({ data: [] });
+	for (const id of ["kilo", "zenmux", "merge", "stepfun"]) {
+		vi.mocked(fetch).mockClear();
+		await unrecorded([id]);
+		const sent = vi
+			.mocked(fetch)
+			.mock.calls.map(([, init]) =>
+				new Headers(init?.headers).get("authorization"),
+			);
+		expect([id, sent]).toEqual([id, ["Bearer test-key"]]);
+	}
 });

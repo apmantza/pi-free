@@ -33,16 +33,10 @@ function entry(id: string) {
 	return { id, object: "model", created: 1_766_000_000, owned_by: "inferx" };
 }
 
-function stubModels(data: unknown[], status = 200) {
+function stubModels(data: unknown[]) {
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(
-			async () =>
-				new Response(JSON.stringify({ object: "list", data }), {
-					status,
-					statusText: status === 200 ? "OK" : "Server Error",
-				}),
-		),
+		vi.fn(async () => new Response(JSON.stringify({ object: "list", data }))),
 	);
 }
 

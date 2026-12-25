@@ -103,31 +103,17 @@ describe("Kilo catalog: abort signal (#676, convention 15)", () => {
 		const pending = fetchKiloCatalog({ signal: controller.signal });
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		controller.abort();
-		await expect(pending).resolves.toEqual({ all: [], free: [] });
+		await expect(pending).rejects.toThrow("aborted");
 		expect(seen).toHaveLength(1);
 		expect(seen[0]?.aborted).toBe(true);
 	}, 2_000);
 
-	// Recurrence it guards against: a failure recorded for a superseded
-	// refresh reads as "completed" to the session-start nudge, which then
-	// skips the retry that would have loaded the catalog.
-	it("records no network failure when aborted during the free-only retry", async () => {
-		const { getStartupSummary } = await import("../lib/startup-timing.ts");
-		const failures = () =>
-			getStartupSummary().cacheNetwork.find((e) => e.provider === "kilo")
-				?.networkFailures ?? 0;
-		const before = failures();
-		const controller = new AbortController();
-		const fetchStub = vi
-			.fn()
-			.mockResolvedValueOnce(new Response("", { status: 404 }))
-			.mockImplementation(async () => {
-				controller.abort();
-				throw controller.signal.reason;
-			});
+	// Recurrence: a rejected key was followed by the same request with the same
+	// key, which could only be rejected again.
+	it("asks once when the gateway rejects the request", async () => {
+		const fetchStub = vi.fn(async () => new Response("", { status: 401 }));
 		vi.stubGlobal("fetch", fetchStub);
-		await fetchKiloCatalog({ signal: controller.signal });
-		expect(fetchStub).toHaveBeenCalledTimes(2);
-		expect(failures()).toBe(before);
+		await expect(fetchKiloCatalog({ token: "k" })).rejects.toThrow("401");
+		expect(fetchStub).toHaveBeenCalledTimes(1);
 	});
 });
