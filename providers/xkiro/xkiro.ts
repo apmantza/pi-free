@@ -27,11 +27,8 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_XKIRO,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_XKIRO,
-} from "../../constants.ts";
+import { BASE_URL_XKIRO, PROVIDER_XKIRO } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import {
 	safeEnrichModelsWithModelsDev,
@@ -41,7 +38,7 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
-import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
+import { cleanModelName } from "../../lib/util.ts";
 import {
 	registerNativeOpenAIProvider,
 	type NativeOpenAIProviderOptions,
@@ -189,31 +186,13 @@ async function fetchXkiroModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<XkiroProviderModel[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_XKIRO}/models`,
-		withSignal(
-			{
-				headers: {
-					Authorization: `Bearer ${apiKey}`,
-					Accept: "application/json",
-					"Content-Type": "application/json",
-				},
-			},
-			signal,
-		),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok) {
-		throw new Error(
-			`Xkiro API error: ${response.status} ${response.statusText}`,
-		);
-	}
-
-	const json = (await response.json()) as { data?: XkiroModel[] };
-	const models = (json.data ?? []).flatMap((model) => {
+	const rows = await fetchCatalogRows<XkiroModel>({
+		providerId: PROVIDER_XKIRO,
+		url: `${BASE_URL_XKIRO}/models`,
+		apiKey,
+		signal,
+	});
+	const models = rows.flatMap((model) => {
 		if (!isTextChatModel(model)) return [];
 		return [mapXkiroModel(model)];
 	});

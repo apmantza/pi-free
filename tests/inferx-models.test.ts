@@ -33,16 +33,10 @@ function entry(id: string) {
 	return { id, object: "model", created: 1_766_000_000, owned_by: "inferx" };
 }
 
-function stubModels(data: unknown[], status = 200) {
+function stubModels(data: unknown[]) {
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(
-			async () =>
-				new Response(JSON.stringify({ object: "list", data }), {
-					status,
-					statusText: status === 200 ? "OK" : "Server Error",
-				}),
-		),
+		vi.fn(async () => new Response(JSON.stringify({ object: "list", data }))),
 	);
 }
 
@@ -84,12 +78,6 @@ describe("InferX model mapping", () => {
 		const models = await fetchInferxModels("ix-test");
 
 		expect(models.map((model) => model.id)).toEqual(["Qwen3-Coder-Next-FP8"]);
-	});
-
-	it("returns an empty catalog when the endpoint fails", async () => {
-		stubModels([], 500);
-
-		await expect(fetchInferxModels("ix-test")).resolves.toEqual([]);
 	});
 });
 

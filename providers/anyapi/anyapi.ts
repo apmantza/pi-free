@@ -14,18 +14,11 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_ANYAPI,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_ANYAPI,
-} from "../../constants.ts";
+import { BASE_URL_ANYAPI, PROVIDER_ANYAPI } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
-import {
-	fetchWithRetry,
-	mapOpenRouterModel,
-	withSignal,
-} from "../../lib/util.ts";
+import { mapOpenRouterModel } from "../../lib/util.ts";
 import {
 	registerNativeOpenAIProvider,
 	type NativeOpenAIProviderOptions,
@@ -159,31 +152,13 @@ async function fetchAnyApiModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<AnyApiProviderModel[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_ANYAPI}/models`,
-		withSignal(
-			{
-				headers: {
-					Authorization: `Bearer ${apiKey}`,
-					Accept: "application/json",
-					"Content-Type": "application/json",
-				},
-			},
-			signal,
-		),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok) {
-		throw new Error(
-			`AnyAPI API error: ${response.status} ${response.statusText}`,
-		);
-	}
-
-	const json = (await response.json()) as { data?: AnyApiModel[] };
-	const models = (json.data ?? []).flatMap((model) => {
+	const rows = await fetchCatalogRows<AnyApiModel>({
+		providerId: PROVIDER_ANYAPI,
+		url: `${BASE_URL_ANYAPI}/models`,
+		apiKey,
+		signal,
+	});
+	const models = rows.flatMap((model) => {
 		if (!model.id || !isTextModel(model)) return [];
 		return [mapAnyApiModel(model)];
 	});

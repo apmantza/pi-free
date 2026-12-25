@@ -22,14 +22,10 @@
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { type ChatModelConfig } from "../../lib/types.ts";
-import {
-	BASE_URL_VENICE,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_VENICE,
-} from "../../constants.ts";
+import { BASE_URL_VENICE, PROVIDER_VENICE } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { keepToolCallingModels } from "../../lib/model-map.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("venice-models");
 
@@ -184,34 +180,12 @@ export async function fetchVeniceModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-	};
-	if (apiKey) {
-		headers.Authorization = `Bearer ${apiKey}`;
-	}
-	const response = await fetchWithRetry(
-		`${BASE_URL_VENICE}/models?type=text`,
-		withSignal(
-			{
-				headers,
-			},
-			signal,
-		),
-		1,
-		1_000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-	if (!response.ok) {
-		throw new Error(`Venice catalog returned HTTP ${response.status}`);
-	}
-	const payload: unknown = await response.json();
-	const entries =
-		payload &&
-		typeof payload === "object" &&
-		Array.isArray((payload as { data?: unknown }).data)
-			? ((payload as { data: unknown[] }).data as VeniceCatalogModel[])
-			: [];
+	const entries = await fetchCatalogRows<VeniceCatalogModel>({
+		providerId: PROVIDER_VENICE,
+		url: `${BASE_URL_VENICE}/models?type=text`,
+		apiKey,
+		signal,
+	});
 	const models: ProviderModelConfig[] = [];
 	const toolCalling = keepToolCallingModels(
 		PROVIDER_VENICE,

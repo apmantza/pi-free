@@ -14,11 +14,8 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_OPENGATEWAY,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_OPENGATEWAY,
-} from "../../constants.ts";
+import { BASE_URL_OPENGATEWAY, PROVIDER_OPENGATEWAY } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { perMillionFromPerToken } from "../../lib/model-map.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
@@ -26,7 +23,6 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "../../lib/provider-compat.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("opengateway");
 const DEFAULT_CONTEXT_WINDOW = 128_000;
@@ -240,32 +236,14 @@ export async function fetchOpenGatewayModels(
 	apiKey: string,
 	signal?: AbortSignal,
 ): Promise<ProviderModelConfig[]> {
-	const response = await fetchWithRetry(
-		`${BASE_URL_OPENGATEWAY}/models`,
-		withSignal(
-			{
-				headers: {
-					Authorization: `Bearer ${apiKey}`,
-					Accept: "application/json",
-					"Content-Type": "application/json",
-					"User-Agent": "pi-free-providers",
-				},
-			},
-			signal,
-		),
-		3,
-		1000,
-		DEFAULT_FETCH_TIMEOUT_MS,
-	);
-
-	if (!response.ok) {
-		throw new Error(
-			`OpenGateway API error: ${response.status} ${response.statusText}`,
-		);
-	}
-
-	const json = (await response.json()) as { data?: OpenGatewayModel[] };
-	const models = (json.data ?? []).flatMap((model) => {
+	const rows = await fetchCatalogRows<OpenGatewayModel>({
+		providerId: PROVIDER_OPENGATEWAY,
+		url: `${BASE_URL_OPENGATEWAY}/models`,
+		apiKey,
+		signal,
+		headers: { "User-Agent": "pi-free-providers" },
+	});
+	const models = rows.flatMap((model) => {
 		if (typeof model.id !== "string" || model.id.trim().length === 0) {
 			return [];
 		}

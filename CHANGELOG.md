@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`/free-usage` shows requests and tokens per provider** — for this session, the last 24 hours and the last 30 days, counted from the session files Pi already saves; the footer shows the session's requests to the provider in use (#794)
+
 ### Fixed
 
 - **Oh My Pi: hidden providers and paid models stay out of the list** — `/hide-provider` changed nothing until a restart, and a restart could bring hidden or paid models back, among them Oh My Pi's own lists for Kilo, Venice, Novita and six more providers. They can still show for a moment at startup, until the first refresh is done (#791)
+- **`/free-telemetry` no longer counts Pi's $0-listed paid plans as free** — only providers with a pi-free free view are recorded (#785)
 - **Auto-fallback honors its blacklist settings** — `auto_fallback_blacklist_ttl_ms`, `auto_fallback_blacklist_max` and their env vars were parsed but never used, so the 10-minute / 3-strike defaults always applied. Both now take effect, including changes made during a session, and a session ban no longer lifts when the banned model fails again after the TTL.
 - **Recovery after chained fallbacks restores your original model** — with `fallback_restore: "auto_next_turn"`, falling back twice restored the model that had just failed instead of the one you picked.
 - **Two quick `/toggle-free` or `/toggle-auto-fallback` calls switch there and back** — both read the mode before either had saved it, so both switched the same way ([#756](https://github.com/apmantza/pi-free/issues/756)).
@@ -33,7 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A saved setting always takes effect at once** — a save made in the same clock tick as the write before it was ignored by the running Pi until the file changed again ([#780](https://github.com/apmantza/pi-free/issues/780)).
 - **`/toggle-free` hides StepFun's and GMI's paid models for good** — both are shown by default, and switching to free-only brought them back at the next start.
 - **Oh My Pi uses your API keys** — it never received the keys you set for pi-free. Models were listed as unavailable, or sent the word "placeholder" as the key. A key saved in Oh My Pi is now also used to fetch the model list ([#770](https://github.com/apmantza/pi-free/issues/770)).
+- **`/free-health` counts a failed OpenCode catalog request once** — it showed two or three failures for one request ([#806](https://github.com/apmantza/pi-free/issues/806)).
 - **A model you unhide comes back at once** — hidden models were dropped while a catalog was fetched, so one hidden during a refresh stayed missing after you unhid it until the next refresh. `/hide-provider opencode-free` and hidden `opencode-free` models said "hidden" and stayed listed; they are hidden now. Auto-fallback never picks a hidden model, `/probe-<provider>` skips them, and the model counts leave them out. On Oh My Pi, the list now follows the free view too; it used to show paid models as well. ([#766](https://github.com/apmantza/pi-free/issues/766)).
+- **A TokenRouter outage counts as a failed refresh** — a failed or rejected catalog request was reported as "no models", so when no other provider answered, pi-free waited an hour instead of five minutes before trying again. A reply without a model list from TokenRouter, B.AI, Routeway, Novita, StepFun, SambaNova, GMI, InferX, Agnes, AnyAPI, OrcaRouter, Xkiro, OpenGateway, DeepInfra, Venice, Requesty, Infron, CommandCode, Merge or ZenMux is now a failure too. Venice, Requesty, Infron, CommandCode and Merge also try again after a server error, like the others (#768)
 
 ## [2.10.0] - 2026-12-14
 

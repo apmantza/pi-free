@@ -72,8 +72,7 @@ function warnings(): string[] {
 }
 
 // Recurrence: Pi supersedes the startup refresh by aborting it. The shared
-// fetcher returns [] for an abort without logging (convention 15), and
-// InferX then warned "Catalog returned no usable chat models" as if the
+// fetcher once answered an abort with [], and InferX then warned "Catalog returned no usable chat models" as if the
 // catalog were broken.
 it("an aborted refresh logs no warning", async () => {
 	const controller = new AbortController();
