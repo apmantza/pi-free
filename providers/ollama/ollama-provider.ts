@@ -290,7 +290,7 @@ export function registerOllamaProvider(
 				}
 				applyModelList(fresh);
 				ctx.ui.notify(
-					`Registered ${fresh.length} Ollama Cloud models (refresh complete)`,
+					`Registered ${currentModels().length} Ollama Cloud models (refresh complete)`,
 					"info",
 				);
 			} catch (error) {

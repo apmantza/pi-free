@@ -616,7 +616,7 @@ export async function runOllamaProbe(
 	const summary = await ollamaProbe.run(apiKey, modelsToTest, options);
 	if (summary.broken.length === 0) return summary;
 
-	// Re-fetch and re-register so hidden models disappear immediately.
+	// Re-fetch and re-register; `onHidden` already dropped the hidden models.
 	// Guarded like the native paths: a degenerate re-fetch keeps the
 	// previous cache AND the live list instead of poisoning both (#607).
 	try {

@@ -730,7 +730,7 @@ export function registerNativeProvider(
 ): void {
 	if (shouldUseLegacyProviderBridge(pi)) {
 		// Host expects the legacy (name, config) form — bridge to it.
-		registerLegacyProviderFromNative(pi, provider);
+		registerLegacyProviderFromNative(pi, withVisibleCatalog(provider));
 		return;
 	}
 
