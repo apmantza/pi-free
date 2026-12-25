@@ -43,7 +43,6 @@ import { createLogger, withRunId } from "./logger.ts";
 import {
 	type LegacyHostRegistry,
 	refetchOnLegacyHost,
-	shouldUseLegacyProviderBridge,
 } from "./native-provider.ts";
 import { isForCoding } from "./not-for-coding.ts";
 import { type ModelView, resolveModelView } from "./registry.ts";
@@ -101,22 +100,45 @@ export function isOpenRouterPaidModel(modelId: string): boolean {
 /** Whether THIS module instance holds the overlay in the live ModelRuntime. */
 let overlayActive = false;
 
+/** Oh My Pi's registry: it can be asked for a provider's list again. */
+function asLegacyRegistry(source: unknown): LegacyHostRegistry | undefined {
+	const registry = source as LegacyHostRegistry;
+	return registry.refreshDiscoverableProviders ? registry : undefined;
+}
+
+/** The last view change asked of Oh My Pi. */
+let legacyTurn: Promise<unknown> = Promise.resolve();
+
 /**
  * Bring Pi's `openrouter` provider in line with the effective view.
  * Idempotent. Returns the visible chat count. On Pi the view is in place when
  * this returns its promise, without any request. Oh My Pi first finishes its
- * own list, and asks OpenRouter for it again when the overlay goes.
+ * own list, and asks OpenRouter for it again when the overlay goes. There one
+ * change waits for the one before it: a list that arrives late would replace
+ * the view chosen since.
  */
 export async function applyOpenRouterView(
 	pi: ExtensionAPI,
 	source: OpenRouterCatalogSource,
 	chosen?: ModelView,
 ): Promise<number> {
-	const legacy = shouldUseLegacyProviderBridge(pi)
-		? (source as unknown as LegacyHostRegistry)
-		: undefined;
-	if (legacy) await legacy.awaitInitialBackgroundRefresh?.();
-	// After the wait, during which the user may have switched the view.
+	const legacy = asLegacyRegistry(source);
+	if (!legacy) return applyView(pi, source, chosen);
+	const turn = legacyTurn.then(async () => {
+		await legacy.awaitInitialBackgroundRefresh?.();
+		return applyView(pi, source, chosen, legacy);
+	});
+	legacyTurn = turn.catch(() => {});
+	return turn;
+}
+
+async function applyView(
+	pi: ExtensionAPI,
+	source: OpenRouterCatalogSource,
+	chosen?: ModelView,
+	legacy?: LegacyHostRegistry,
+): Promise<number> {
+	// Read after any wait, during which the user may have switched the view.
 	const view = chosen ?? resolveModelView(PROVIDER_OPENROUTER);
 	if (view === "all") {
 		if (removeOverlay(pi) && legacy)
@@ -225,8 +247,8 @@ export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 	// Every reason (quit, reload, new, resume, fork): the next session
 	// re-derives from Pi's catalog, so nothing outlives its session. Not on
 	// Oh My Pi: a subagent's session ends on the list the main one still uses.
-	pi.on("session_shutdown", () => {
-		if (!shouldUseLegacyProviderBridge(pi)) removeOverlay(pi);
+	pi.on("session_shutdown", (_event, ctx) => {
+		if (!asLegacyRegistry(ctx.modelRegistry)) removeOverlay(pi);
 	});
 
 	pi.registerCommand("toggle-openrouter", {

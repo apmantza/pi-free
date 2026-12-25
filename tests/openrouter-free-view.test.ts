@@ -464,7 +464,7 @@ it("says it on Oh My Pi too, whose session start gives no reason", async () => {
 			modelRegistry: { getAll: () => [paid], getAvailable: () => [paid] },
 		},
 	);
-	expect(notify).toHaveBeenCalledTimes(1);
+	await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
 });
 
 it("says nothing about a refused free view to a user without OpenRouter", async () => {
@@ -536,6 +536,8 @@ async function ompHost(view: "free" | "all", stuck = false) {
 		expect(ids).toEqual(["openrouter"]);
 		if (stuck) return;
 		const own = await fetchList?.();
+		// Its own list comes from OpenRouter, ours from memory.
+		if (!own) await new Promise((done) => setTimeout(done, 50));
 		listed = own
 			? [...own, ...native.filter((m) => m.provider !== "openrouter")]
 			: native;
@@ -565,8 +567,6 @@ async function ompHost(view: "free" | "all", stuck = false) {
 		unregisterProvider: () => {
 			fetchList = undefined;
 		},
-		registerFileWriteFallback: () => {},
-		arktype: {},
 	} as never);
 	const { saveConfig } = await import("../config.ts");
 	await saveConfig({ model_view_overrides: { openrouter: view } });
@@ -649,4 +649,35 @@ it("on Oh My Pi says so when the paid models stay listed (#800)", async () => {
 	const { isOpenRouterPaidModel } =
 		await import("../lib/openrouter-free-view.ts");
 	expect(isOpenRouterPaidModel("x/paid")).toBe(false);
+	// One refusal must not block every later toggle.
+	await host.toggle();
+	expect(host.notify.mock.lastCall?.[0]).toContain("showing all 2 models");
+});
+
+it("on Oh My Pi ends in the view chosen last when toggles overlap (#800)", async () => {
+	// Recurrence (review of 95ba612): the answer to "all" arrived after the
+	// free view was back, and listed the paid models under it.
+	await boot({ free_only: true });
+	const host = await ompHost("free");
+	host.settle();
+	await host.start();
+	await vi.waitFor(() => expect(host.ids()).not.toContain("x/paid"));
+	const all = host.toggle();
+	await vi.waitFor(() => expect(host.refresh).toHaveBeenCalledTimes(2));
+	await Promise.all([all, host.toggle()]);
+	expect(host.notify.mock.calls.map(([text]) => text)).toEqual([
+		expect.stringContaining("showing all 2 models"),
+		expect.stringContaining("showing 1 free models"),
+	]);
+	expect(host.ids()).not.toContain("x/paid");
+});
+
+it("keeps the free view on Pi with oh_my_pi_compat set (#800)", async () => {
+	// Recurrence (review of 95ba612): that setting switched to Oh My Pi's form,
+	// which Pi accepts and ignores, so every paid model was listed.
+	const { native, runtime } = await boot({
+		free_only: true,
+		oh_my_pi_compat: true,
+	});
+	expectFreeView(native, runtime);
 });
