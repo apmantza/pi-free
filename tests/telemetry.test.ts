@@ -130,6 +130,25 @@ describe("telemetry", () => {
 		}
 	});
 
+	it("a stuck telemetry lock does not hold up the end of the session", async () => {
+		// Recurrence this prevents: quitting waited 15 to 70 seconds.
+		const { session } = await bootPiSession({ config: {} });
+		const lock = join(piDir(), "free-telemetry.json.lock");
+		try {
+			const { recordModelCall } = await import("../lib/telemetry.ts");
+			const usage = { input: 1, output: 2, totalTokens: 3 };
+			await recordModelCall(undefined, "p", "m", usage, 0, { success: true });
+			mkdirSync(lock);
+			await session.extensionRunner.emit({
+				type: "session_shutdown",
+				reason: "quit",
+			});
+			expect(existsSync(lock)).toBe(true);
+		} finally {
+			await disposePiSession();
+		}
+	}, 8000);
+
 	it("pairs start and record via call id with correct latency", async () => {
 		const { startModelCall, recordModelCall, getModelTelemetry } =
 			await import("../lib/telemetry.ts");

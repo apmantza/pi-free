@@ -115,6 +115,8 @@ export function createJSONStore<T extends object>(
 
 	/** Updates applied in memory but not yet to the file, oldest first. */
 	const pending: ((data: T) => T)[] = [];
+	/** The flush now waiting for the file lock or writing. */
+	let waitingFlush: Promise<void> | undefined;
 
 	/** False, and logged, when the write failed. */
 	function writeDisk(data: T): boolean {
@@ -151,25 +153,59 @@ export function createJSONStore<T extends object>(
 		writeDisk(data);
 	}
 
-	async function flush(): Promise<void> {
+	/**
+	 * Add the pending updates to what the file holds now. Writing the in-memory
+	 * copy instead would undo every write another process made since this one
+	 * last read the file. Runs inside the file lock.
+	 */
+	function flushPending(): void {
+		if (pending.length === 0) return;
+		let content: string | undefined;
+		try {
+			if (existsSync(filepath)) content = readFileSync(filepath, "utf-8");
+		} catch (err) {
+			// The file has content we cannot see: writing now would erase it.
+			_logger.warn("Failed to read JSON store, not saving over it", {
+				filepath,
+				error: err,
+			});
+			return;
+		}
+		let merged: T;
+		try {
+			merged = pending.reduce(
+				(data, updater) => updater(data),
+				content === undefined
+					? defaultValue
+					: (JSON.parse(content, safeJsonReviver) as T),
+			);
+		} catch (err) {
+			// The file is damaged. Memory holds what it last contained, and the
+			// pending updates too.
+			_logger.warn("Replacing a damaged JSON store from memory", {
+				filepath,
+				error: err,
+			});
+			merged = load();
+		}
+		// After a failed write the updates wait for the next flush.
+		if (!writeDisk(merged)) return;
+		pending.length = 0;
+		cached = merged;
+	}
+
+	function flush(): Promise<void> {
 		if (flushTimer !== undefined) {
 			clearTimeout(flushTimer);
 			flushTimer = undefined;
 		}
-		if (pending.length === 0) return;
-		// Replay the updates on what the file holds now. Writing the in-memory
-		// copy instead would undo every write another process made since this
-		// one last read the file.
-		await withFileLock(filepath, () => {
-			const merged = pending.reduce(
-				(data, updater) => updater(data),
-				readFresh(filepath, defaultValue),
-			);
-			// After a failed write the updates wait for the next flush.
-			if (!writeDisk(merged)) return;
-			pending.length = 0;
-			cached = merged;
+		if (pending.length === 0) return Promise.resolve();
+		// One flush waits for the lock at a time: it writes every update pending
+		// when it gets the lock, and queued ones would add up their timeouts.
+		waitingFlush ??= withFileLock(filepath, flushPending).finally(() => {
+			waitingFlush = undefined;
 		});
+		return waitingFlush;
 	}
 
 	async function update(updater: (data: T) => T): Promise<T> {

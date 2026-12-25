@@ -186,6 +186,8 @@ function telemetryKey(provider: string, model: string): string {
 // session does. clearTelemetry() calls flush() to make the explicit user action
 // durable right away.
 const TELEMETRY_WRITE_DEBOUNCE_MS = 1500;
+/** The longest a stuck lock may delay quitting, /new or /reload. */
+const SESSION_END_FLUSH_MS = 1500;
 const _store = createJSONStore<TelemetryStore>(
 	TELEMETRY_FILE,
 	{ models: {}, lastUpdated: Date.now() },
@@ -523,7 +525,18 @@ export async function recordModelCall(
 
 /** Write the calls still waiting for the debounce, before the process exits. */
 export async function flushTelemetry(): Promise<void> {
-	await _store.flush();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("telemetry file stayed locked")),
+			SESSION_END_FLUSH_MS,
+		);
+	});
+	try {
+		await Promise.race([_store.flush(), deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**

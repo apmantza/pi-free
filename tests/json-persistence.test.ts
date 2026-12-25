@@ -2,7 +2,7 @@
  * JSON Persistence Tests
  */
 
-import {
+import fs, {
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -12,8 +12,9 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJSONLStore, createJSONStore } from "../lib/json-persistence.ts";
 
 const TEST_DIR = join(
@@ -142,6 +143,70 @@ describe("JSON Persistence", () => {
 				rmSync(testFile, { recursive: true });
 				await store.flush();
 				expect(onDisk()).toEqual({ n: 1 });
+			});
+
+			// The next three prevent one recurrence: a file that could not be
+			// read at flush time counted as empty, which erased its history.
+			const seed = (content: string) => {
+				mkdirSync(TEST_DIR, { recursive: true });
+				writeFileSync(testFile, content);
+			};
+			it("leaves an unreadable file alone and keeps the updates", async () => {
+				seed('{"history":500}');
+				const store = open();
+				await store.update(add("n"));
+				const read = vi.spyOn(fs, "readFileSync").mockImplementation(() => {
+					throw new Error("EACCES");
+				});
+				syncBuiltinESMExports();
+				try {
+					await store.flush();
+				} finally {
+					read.mockRestore();
+					syncBuiltinESMExports();
+				}
+				expect(onDisk()).toEqual({ history: 500 });
+				await store.flush();
+				expect(onDisk()).toEqual({ history: 500, n: 1 });
+			});
+
+			it.each(["{broken", "null"])(
+				"rewrites a file damaged to %s from memory",
+				async (damage) => {
+					seed('{"history":500}');
+					const store = open();
+					await store.update((data) => ({
+						...data,
+						n: (data.n ?? 0) + 1,
+					}));
+					writeFileSync(testFile, damage);
+					await store.flush();
+					expect(onDisk()).toEqual({ history: 500, n: 1 });
+					expect(store.load()).toEqual({ history: 500, n: 1 });
+				},
+			);
+
+			it("waits for the file lock, once however many flushes ask", async () => {
+				// Recurrence this prevents: each delayed save queued its own
+				// 15-second wait on a stuck lock, and quitting sat behind all.
+				const store = open();
+				const lock = `${testFile}.lock`;
+				mkdirSync(lock, { recursive: true });
+				await store.update(add("n"));
+				const first = store.flush();
+				await store.update(add("n"));
+				expect(store.flush()).toBe(first);
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				expect(existsSync(testFile)).toBe(false);
+				rmSync(lock, { recursive: true });
+				await first;
+				expect(onDisk()).toEqual({ n: 2 });
+			});
+
+			it("saves by itself once the updates settle", async () => {
+				const store = createJSONStore<Counts>(testFile, {}, { debounceMs: 5 });
+				await store.update(add("n"));
+				await vi.waitFor(() => expect(onDisk()).toEqual({ n: 1 }));
 			});
 		});
 
