@@ -28,15 +28,7 @@ import type {
 	ProviderAuth,
 } from "@earendil-works/pi-ai/compat";
 import { getLlm7ApiKey } from "../../config.ts";
-
-/**
- * Sent when no key is configured. pi-ai's OpenAI-compatible stream refuses to
- * send without an API key ("No API key for provider: llm7"), and LLM7 serves
- * its public tier to any bearer (verified 2026-11-14: no header and
- * `Bearer unused` both answer 200), so an empty auth made every logged-out
- * turn fail before reaching the network.
- */
-const LLM7_ANONYMOUS_KEY = "unused";
+import { LLM7_ANONYMOUS_KEY } from "../../constants.ts";
 
 /**
  * Resolve the effective LLM7 API key: a natively-stored key (from

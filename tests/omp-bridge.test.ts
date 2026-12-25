@@ -23,12 +23,16 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockIsOhMyPiCompat = vi.hoisted(() => vi.fn(() => false));
+const mockKey = vi.hoisted(() =>
+	vi.fn((_id: string): string | undefined => "probe-key"),
+);
 
 vi.mock("../config.ts", async (importOriginal) => {
 	const actual = await importOriginal<Record<string, unknown>>();
 	return {
 		...actual,
 		isOhMyPiCompat: () => mockIsOhMyPiCompat(),
+		getProviderApiKey: (id: string) => mockKey(id),
 	};
 });
 
@@ -139,6 +143,7 @@ function fetcherOf(host: ReturnType<typeof makeOmpPi>, nth: number) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockIsOhMyPiCompat.mockReturnValue(false);
+	mockKey.mockReturnValue("probe-key");
 });
 
 describe("shouldUseLegacyProviderBridge (#557)", () => {
@@ -262,10 +267,47 @@ describe("registerNativeProvider (#557)", () => {
 		expect(config.api).toBe("openai-completions");
 		expect(config.baseUrl).toBe("https://example.invalid/v1");
 		expect(config.models).toHaveLength(2);
-		// No auth anywhere: inert sentinel satisfies the host's registration
-		// gate without putting a real credential anywhere.
-		expect(config.apiKey).toBe("placeholder");
+		expect(config.apiKey).toBe("probe-key");
 		expect(config.oauth).toBeUndefined();
+	});
+
+	it("never hands the host a key nobody configured (#770)", () => {
+		// Recurrence: Oh My Pi got the text "placeholder" as the key, even with a
+		// real one configured, and sent it with every chat request.
+		mockKey.mockReturnValue(undefined);
+		const { pi, registerProvider } = makeOmpPi();
+
+		registerNativeProvider(pi, makeProvider());
+		registerNativeProvider(pi, makeProvider({ id: "llm7" }));
+
+		const [keyed, llm7] = registerProvider.mock.calls.map(
+			([, config]) => config as { apiKey?: string; models: unknown[] },
+		);
+		// The host refuses models without a key; it asks for them later.
+		expect([keyed?.apiKey, keyed?.models.length]).toEqual([undefined, 0]);
+		// LLM7 serves chat to any key.
+		expect([llm7?.apiKey, llm7?.models.length]).toEqual(["unused", 2]);
+	});
+
+	it("fetches the list with the key the host will chat with (#770)", async () => {
+		// Recurrence: a key saved in Oh My Pi was ignored, so a provider with a
+		// keyed catalog listed nothing.
+		const { pi, registerProvider } = makeOmpPi();
+		const refreshModels = vi.fn(async (_context: unknown) => {});
+		registerNativeProvider(pi, makeProvider({ refreshModels }));
+		const [, config] = registerProvider.mock.calls[0] as unknown as [
+			string,
+			{ fetchDynamicModels: (key?: string) => Promise<unknown[]> },
+		];
+
+		await config.fetchDynamicModels("saved-in-omp");
+		await config.fetchDynamicModels(undefined);
+
+		expect(
+			refreshModels.mock.calls.map(
+				([context]) => (context as { credential?: unknown }).credential,
+			),
+		).toEqual([{ type: "api_key", key: "saved-in-omp" }, undefined]);
 	});
 
 	it("fetchDynamicModels delegates to refreshModels and retains on failure", async () => {
