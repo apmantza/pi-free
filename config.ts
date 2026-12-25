@@ -857,20 +857,12 @@ export function getMergeApiKey(): string | undefined {
 	return resolve("MERGE_API_KEY", loadConfigFile().merge_api_key);
 }
 
-export function getCommandCodeApiKey(): string | undefined {
-	return resolve("COMMAND_CODE_API_KEY", loadConfigFile().commandcode_api_key);
-}
-
 export function getRoutewayApiKey(): string | undefined {
 	return resolve("ROUTEWAY_API_KEY", loadConfigFile().routeway_api_key);
 }
 
 export function getOpengatewayApiKey(): string | undefined {
 	return resolve("OPENGATEWAY_API_KEY", loadConfigFile().opengateway_api_key);
-}
-
-export function getFastrouterApiKey(): string | undefined {
-	return resolve("FASTROUTER_API_KEY", loadConfigFile().fastrouter_api_key);
 }
 
 export function getRequestyApiKey(): string | undefined {
@@ -886,14 +878,6 @@ export function getProviderApiKey(providerId: string): string | undefined {
 /** The env var a provider's API key is read from. */
 export function getProviderApiKeyEnv(providerId: string): string | undefined {
 	return PROVIDER_META_BY_ID.get(providerId)?.apiKey?.env;
-}
-
-export function getGmiApiKey(): string | undefined {
-	return resolve("GMI_API_KEY", loadConfigFile().gmi_api_key);
-}
-
-export function getAgnesApiKey(): string | undefined {
-	return resolve("AGNES_API_KEY", loadConfigFile().agnes_api_key);
 }
 
 export function getTokenrouterApiKey(): string | undefined {
@@ -914,21 +898,6 @@ export function getOrcarouterApiKey(): string | undefined {
 
 export function getXkiroApiKey(): string | undefined {
 	return resolve("XKIRO_API_KEY", loadConfigFile().xkiro_api_key);
-}
-
-export function getInferxApiKey(): string | undefined {
-	return resolve("INFERX_API_KEY", loadConfigFile().inferx_api_key);
-}
-
-export function getAmdTokenlabApiKey(): string | undefined {
-	return resolve("AMD_TOKENLAB_API_KEY", loadConfigFile().amd_tokenlab_api_key);
-}
-
-export function getTrustedrouterApiKey(): string | undefined {
-	return resolve(
-		"TRUSTEDROUTER_API_KEY",
-		loadConfigFile().trustedrouter_api_key,
-	);
 }
 
 export function getKiloApiKey(): string | undefined {

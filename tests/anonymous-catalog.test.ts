@@ -7,7 +7,8 @@
  * resolve undefined when no credential is configured — a visible-but-
  * unchattable catalog is clutter, not discovery. Only a provider whose
  * models work without a key (llm7) resolves keyless; cline and fastrouter
- * serve public catalogs but chat needs a credential (#697).
+ * serve public catalogs but chat needs a credential (#697). Providers whose
+ * login comes from PROVIDER_META are covered by provider-table.test.ts.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -17,7 +18,6 @@ vi.mock("../config.ts", () => ({
 	getNovitaApiKey: () => undefined,
 	getRoutewayApiKey: () => undefined,
 	getSambanovaApiKey: () => undefined,
-	getCommandCodeApiKey: () => undefined,
 	getInfronApiKey: () => undefined,
 	getVeniceApiKey: () => undefined,
 	getAnyapiApiKey: () => undefined,
@@ -27,8 +27,6 @@ vi.mock("../config.ts", () => ({
 	getRequestyApiKey: () => undefined,
 	getZenmuxApiKey: () => undefined,
 	getClineApiKey: () => undefined,
-	getFastrouterApiKey: () => undefined,
-	getTrustedrouterApiKey: () => undefined,
 	getLlm7ApiKey: () => undefined,
 	// Non-key exports pulled in transitively by lib/registry / native-provider.
 	getFreeOnly: () => false,
@@ -40,7 +38,6 @@ import { deepinfraAuth } from "../providers/deepinfra/deepinfra-auth.ts";
 import { novitaAuth } from "../providers/novita/novita-auth.ts";
 import { routewayAuth } from "../providers/routeway/routeway-auth.ts";
 import { sambanovaAuth } from "../providers/sambanova/sambanova-auth.ts";
-import { commandCodeAuth } from "../providers/commandcode/commandcode-auth.ts";
 import { infronAuth } from "../providers/infron/infron-auth.ts";
 import { veniceAuth } from "../providers/venice/venice-auth.ts";
 import { anyapiAuth } from "../providers/anyapi/anyapi-auth.ts";
@@ -50,8 +47,6 @@ import { kiloApiKeyAuth } from "../providers/kilo/kilo-auth.ts";
 import { requestyAuth } from "../providers/requesty/requesty-auth.ts";
 import { zenmuxAuth } from "../providers/zenmux/zenmux-auth.ts";
 import { clineApiKeyAuth } from "../providers/cline/cline-auth.ts";
-import { fastrouterAuth } from "../providers/fastrouter/fastrouter-auth.ts";
-import { trustedrouterAuth } from "../providers/trustedrouter/trustedrouter-auth.ts";
 import { llm7Auth } from "../providers/llm7/llm7-auth.ts";
 import { createNativeApiKeyAuth } from "../lib/native-provider.ts";
 
@@ -69,14 +64,11 @@ describe("shared-factory providers hide without a key (#530)", () => {
 		["novita", novitaAuth],
 		["routeway", routewayAuth],
 		["sambanova", sambanovaAuth],
-		["commandcode", commandCodeAuth],
 		["infron", infronAuth],
 		["venice", veniceAuth],
 		["anyapi", anyapiAuth],
 		["bai", baiAuth],
 		["opengateway", opengatewayAuth],
-		["fastrouter", fastrouterAuth],
-		["trustedrouter", trustedrouterAuth],
 	])("%s resolves undefined without a key", async (_name, auth) => {
 		expect(await auth.apiKey?.resolve(resolveInput())).toBeUndefined();
 	});

@@ -272,9 +272,9 @@ describe("API key getters", () => {
 			JSON.stringify({ zenmux_api_key: "file-key" }),
 		);
 
-		const { getGmiApiKey, getZenmuxApiKey } = await import("../config.ts");
+		const { getProviderApiKey, getZenmuxApiKey } = await import("../config.ts");
 		expect(getZenmuxApiKey()).toBe("file-key");
-		expect(getGmiApiKey()).toBeUndefined();
+		expect(getProviderApiKey("gmi")).toBeUndefined();
 	});
 
 	it("getOpengatewayApiKey prefers the environment", async () => {
@@ -291,7 +291,7 @@ describe("API key getters", () => {
 		expect(getOpengatewayApiKey()).toBe("env-key");
 	});
 
-	it("getTrustedrouterApiKey prefers the environment over file", async () => {
+	it("getProviderApiKey prefers the environment over file", async () => {
 		vi.stubEnv("TRUSTEDROUTER_API_KEY", "tr-env-key");
 		vi.stubEnv("HOME", "/tmp");
 		const fs = await import("node:fs");
@@ -301,11 +301,11 @@ describe("API key getters", () => {
 			JSON.stringify({ trustedrouter_api_key: "tr-file-key" }),
 		);
 
-		const { getTrustedrouterApiKey } = await import("../config.ts");
-		expect(getTrustedrouterApiKey()).toBe("tr-env-key");
+		const { getProviderApiKey } = await import("../config.ts");
+		expect(getProviderApiKey("trustedrouter")).toBe("tr-env-key");
 	});
 
-	it("getTrustedrouterApiKey falls back to file value", async () => {
+	it("getProviderApiKey falls back to file value", async () => {
 		vi.stubEnv("HOME", "/tmp");
 		const fs = await import("node:fs");
 		const { __mockData } = fs as any;
@@ -314,8 +314,8 @@ describe("API key getters", () => {
 			JSON.stringify({ trustedrouter_api_key: "tr-file-key" }),
 		);
 
-		const { getTrustedrouterApiKey } = await import("../config.ts");
-		expect(getTrustedrouterApiKey()).toBe("tr-file-key");
+		const { getProviderApiKey } = await import("../config.ts");
+		expect(getProviderApiKey("trustedrouter")).toBe("tr-file-key");
 	});
 });
 
