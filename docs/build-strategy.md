@@ -50,8 +50,8 @@ node scripts/smoke-compiled.mjs ./dist/index.js
 The tarball checker verifies the compiled entry, benchmark JSON, package
 metadata, safe contents, relative imports, and (when run after `npm ci`) loads
 the extracted compiled entry with the local peer dependencies. CI also packs,
-installs, checks, and loads the entry from the installed package on Linux,
-macOS, and Windows. `npm publish --dry-run` runs the same build lifecycle.
+installs, checks, and loads the entry from the installed package on Linux and
+Windows, and nightly on macOS. `npm publish --dry-run` runs the same build lifecycle.
 
 Dynamic imports remain unbundled, with one deliberate exception: the
 last-resort pi-ai fallback bundles in `dist/vendor/` (`pi-ai-compat.js`,
