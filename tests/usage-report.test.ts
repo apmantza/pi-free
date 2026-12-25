@@ -1,5 +1,5 @@
 /**
- * /free-usage and the footer count (#794), through pi-free's real entry, Pi's
+ * /free-usage (#794), through pi-free's real entry, Pi's
  * real command dispatcher and session files written by Pi's own
  * SessionManager. HTTP fails.
  */
