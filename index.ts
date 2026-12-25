@@ -53,6 +53,7 @@ import {
 	getProviderErrorCounts,
 	getTelemetryPath,
 	clearTelemetry,
+	flushTelemetry,
 	recordPiAiDiagnostics,
 } from "./lib/telemetry.ts";
 import { describePiAiResolution } from "./lib/pi-ai-loader.ts";
@@ -589,6 +590,16 @@ function setupTelemetry(pi: ExtensionAPI) {
 		}
 	});
 
+	pi.on("session_shutdown", async () => {
+		try {
+			await flushTelemetry();
+		} catch (err) {
+			_logger.warn("telemetry flush at session end failed", {
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
+	});
+
 	// Record telemetry when a turn completes
 	pi.on("turn_end", async (event, ctx) => {
 		if (!ctx.model) return;
@@ -764,14 +775,6 @@ export default async function piFreeEntry(pi: ExtensionAPI) {
 	startPhase("built-in-toggles");
 	setupBuiltInProviderToggles(pi);
 	endPhase("built-in-toggles");
-
-	// Apply initial global filter if free-only mode is enabled
-	startPhase("global-filter");
-	if (globalFreeOnly) {
-		_logger.info("[pi-free] Applying initial free-only filter");
-		applyGlobalFilter(true);
-	}
-	endPhase("global-filter");
 
 	// Finalize timing and emit the observability summary (best-effort).
 	finalizeStartup();

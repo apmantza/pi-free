@@ -245,7 +245,7 @@ function trySyncCacheRegistration(
 		return;
 	}
 	try {
-		createProviderState(pi, config, {
+		const state = createProviderState(pi, config, {
 			// Re-stamp session headers; cached entries carry a previous run's ids.
 			allModels: cachedChat.map((m) => ({
 				...m,
@@ -262,6 +262,7 @@ function trySyncCacheRegistration(
 			source: "cache-sync",
 			modelRegistry: undefined,
 		});
+		state.toggleState.applyCurrent(state.reRegister);
 	} catch (error) {
 		_logger.warn(
 			`[built-in-toggle] ${config.id}: sync cache registration failed; async capture will cover it`,
