@@ -38,6 +38,7 @@ import {
 import { setupBuiltInProviderToggles } from "./lib/built-in-toggle.ts";
 import {
 	applyOpenRouterView,
+	notifyViewRefused,
 	isOpenRouterFreeModel,
 	type OpenRouterCatalogSource,
 	setupOpenRouterFreeView,
@@ -228,11 +229,7 @@ function setupGlobalCommands(pi: ExtensionAPI) {
 				);
 			} else {
 				_logger.warn("/toggle-free: OpenRouter view not switched", detail);
-				safeNotify(
-					ctx,
-					"openrouter: could not switch its free view; Pi's provider is unchanged (see ~/.pi/free.log)",
-					"warning",
-				);
+				notifyViewRefused(ctx);
 			}
 		}
 

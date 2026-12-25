@@ -39,7 +39,11 @@ import { isForCoding } from "./not-for-coding.ts";
 import { type ModelView, resolveModelView } from "./registry.ts";
 import { saveOrNotify } from "./save-or-notify.ts";
 import { wrapSessionStartHandler } from "./session-start-metrics.ts";
-import { isStaleContextError } from "./stale-ctx.ts";
+import {
+	isStaleContextError,
+	type NotifyCtxLike,
+	safeNotify,
+} from "./stale-ctx.ts";
 import { isChatModel } from "./types.ts";
 
 const _logger = createLogger("openrouter-free-view");
@@ -47,6 +51,8 @@ const _logger = createLogger("openrouter-free-view");
 /** The slice of Pi's session ModelRegistry this module reads. */
 export interface OpenRouterCatalogSource {
 	getAll(): Model<Api>[];
+	/** The models whose provider has credentials. */
+	getAvailable(): Model<Api>[];
 	/** Pi >=1.x; older hosts list chat models only. */
 	getModelsOfType?(type: "image" | "classifier", provider: string): unknown;
 }
@@ -102,16 +108,31 @@ export function applyOpenRouterView(
 	// per-model predicate makes re-filtering it a no-op, and the upsert
 	// replaces the previous models. Under strict free-view rules an empty
 	// result registers no models and hides the provider.
+	const removed: string[] = [];
 	const models = readPiCatalog(source).filter((model) => {
 		if (!isChatModel(model) || isOpenRouterFreeModel(model)) return true;
-		removedIds.add(model.id);
+		removed.push(model.id);
 		return false;
 	});
 	pi.registerProvider(PROVIDER_OPENROUTER, {
 		models: models as unknown as ProviderModelConfig[],
 	});
 	overlayActive = true;
+	for (const id of removed) removedIds.add(id);
 	return countChat(source);
+}
+
+/**
+ * Tell the user the host refused the free view. Oh My Pi does (#800): it takes
+ * a `models` list only together with an endpoint and a key, and that key would
+ * replace the user's own.
+ */
+export function notifyViewRefused(ctx: NotifyCtxLike): void {
+	safeNotify(
+		ctx,
+		"openrouter: could not apply the free view, so its paid models stay listed (see ~/.pi/free.log). /toggle-openrouter switches it to all models.",
+		"warning",
+	);
 }
 
 function removeOverlay(pi: ExtensionAPI): void {
@@ -142,8 +163,20 @@ function countChat(source: OpenRouterCatalogSource): number {
 export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 	pi.on(
 		"session_start",
-		wrapSessionStartHandler("openrouter-free-view", (_event, ctx) => {
-			applyOpenRouterView(pi, ctx.modelRegistry);
+		wrapSessionStartHandler("openrouter-free-view", (event, ctx) => {
+			try {
+				applyOpenRouterView(pi, ctx.modelRegistry);
+			} catch (error) {
+				_logger.warn("openrouter: free view refused", {
+					error: error instanceof Error ? error.message : String(error),
+				});
+				// Once per run, not at every /new. Oh My Pi sends no reason.
+				if ((event.reason ?? "startup") !== "startup") return;
+				const usable = ctx.modelRegistry
+					.getAvailable()
+					.some((model) => model.provider === PROVIDER_OPENROUTER);
+				if (usable) notifyViewRefused(ctx);
+			}
 		}),
 	);
 	// Every reason (quit, reload, new, resume, fork): the next session
@@ -171,11 +204,19 @@ export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 					);
 				});
 			} catch (error) {
-				// The command ctx may belong to a replaced session (#509).
-				if (!isStaleContextError(error)) throw error;
-				_logger.info("openrouter: session changed during toggle; ignoring", {
+				const detail = {
 					error: error instanceof Error ? error.message : String(error),
-				});
+				};
+				if (!isStaleContextError(error)) {
+					_logger.warn("openrouter: free view refused", detail);
+					notifyViewRefused(ctx);
+					return;
+				}
+				// The command ctx may belong to a replaced session (#509).
+				_logger.info(
+					"openrouter: session changed during toggle; ignoring",
+					detail,
+				);
 			}
 		},
 	});
