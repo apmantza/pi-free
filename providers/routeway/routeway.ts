@@ -18,13 +18,9 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_ROUTEWAY,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_ROUTEWAY,
-} from "../../constants.ts";
+import { BASE_URL_ROUTEWAY, PROVIDER_ROUTEWAY } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
-import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import {
 	keepToolCallingModels,
 	perMillionFromPerToken,
@@ -39,7 +35,7 @@ import {
 	registerNativeAvailabilityProbe,
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
-import { cleanModelName, fetchWithRetry, withSignal } from "../../lib/util.ts";
+import { cleanModelName } from "../../lib/util.ts";
 
 const _logger = createLogger("routeway");
 
@@ -141,52 +137,26 @@ export async function fetchRoutewayModels(
 ): Promise<ProviderModelConfig[]> {
 	_logger.info("[routeway] Fetching models from Routeway API...");
 
-	try {
-		const response = await fetchWithRetry(
-			`${BASE_URL_ROUTEWAY}/models`,
-			withSignal(
-				{
-					headers: {
-						...(apiKey && { Authorization: `Bearer ${apiKey}` }),
-						Accept: "application/json",
-						"Content-Type": "application/json",
-					},
-				},
-				signal,
-			),
-			3,
-			1000,
-			DEFAULT_FETCH_TIMEOUT_MS,
-		);
+	const rows = await fetchCatalogRows<RoutewayModel>({
+		providerId: PROVIDER_ROUTEWAY,
+		url: `${BASE_URL_ROUTEWAY}/models`,
+		apiKey,
+		signal,
+	});
+	const models = keepToolCallingModels(
+		PROVIDER_ROUTEWAY,
+		rows.filter(isChatModel),
+		(model) => model.capabilities?.function_call === true,
+	);
 
-		if (!response.ok) {
-			throw new Error(`Routeway API error: ${response.status}`);
-		}
-
-		const json = (await response.json()) as { data?: RoutewayModel[] };
-		const models = keepToolCallingModels(
-			PROVIDER_ROUTEWAY,
-			(json.data ?? []).filter(isChatModel),
-			(model) => model.capabilities?.function_call === true,
-		);
-
-		_logger.info(`[routeway] Fetched ${models.length} chat models`);
-		const enriched = await safeEnrichModelsWithModelsDev(
-			models.map(mapRoutewayModel),
-			{
-				providerId: PROVIDER_ROUTEWAY,
-			},
-		);
-		return enriched;
-	} catch (error) {
-		// Pi may abort a superseded refresh; cancellation is not a provider error.
-		if (signal?.aborted) return [];
-		recordNetworkFetch(PROVIDER_ROUTEWAY, undefined, false);
-		_logger.error("[routeway] Failed to fetch models", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		return [];
-	}
+	_logger.info(`[routeway] Fetched ${models.length} chat models`);
+	const enriched = await safeEnrichModelsWithModelsDev(
+		models.map(mapRoutewayModel),
+		{
+			providerId: PROVIDER_ROUTEWAY,
+		},
+	);
+	return enriched;
 }
 
 // =============================================================================

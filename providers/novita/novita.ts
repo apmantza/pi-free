@@ -25,13 +25,9 @@ import type {
 	ExtensionAPI,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_NOVITA,
-	DEFAULT_FETCH_TIMEOUT_MS,
-	PROVIDER_NOVITA,
-} from "../../constants.ts";
+import { BASE_URL_NOVITA, PROVIDER_NOVITA } from "../../constants.ts";
+import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
-import { recordNetworkFetch } from "../../lib/startup-timing.ts";
 import { keepToolCallingModels } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
@@ -43,7 +39,6 @@ import {
 	registerNativeAvailabilityProbe,
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
-import { fetchWithRetry, withSignal } from "../../lib/util.ts";
 
 const _logger = createLogger("novita");
 
@@ -118,105 +113,80 @@ export async function fetchNovitaModels(
 ): Promise<ProviderModelConfig[]> {
 	_logger.info("[novita] Fetching models from Novita API...");
 
-	try {
-		const response = await fetchWithRetry(
-			`${BASE_URL_NOVITA}/models`,
-			withSignal(
-				{
-					headers: {
-						...(apiKey && { Authorization: `Bearer ${apiKey}` }),
-						"Content-Type": "application/json",
-					},
-				},
-				signal,
-			),
-			3,
-			1000,
-			DEFAULT_FETCH_TIMEOUT_MS,
-		);
+	const rows = await fetchCatalogRows<NovitaModel>({
+		providerId: PROVIDER_NOVITA,
+		url: `${BASE_URL_NOVITA}/models`,
+		apiKey,
+		signal,
+	});
+	const chatRows = rows
+		.filter((m) => m.status === 1 && m.model_type === "chat")
+		// Generation-output models (image/video/audio) cannot serve as
+		// chat agents even when text is also listed (2 live on
+		// 2026-10-15, #608). Vision *understanding* (input modalities)
+		// stays: it is legitimate chat input.
+		.filter(
+			(m) =>
+				!(m.output_modalities ?? []).some((mod) =>
+					NON_CHAT_OUTPUT_MODALITIES.has(mod),
+				),
+		)
+		// Novita exposes internal smoke-test entries (`ai_infer_test_1..3`)
+		// as zero-priced chat models; they are not usable endpoints.
+		.filter((m) => !INTERNAL_TEST_MODEL_PATTERN.test(m.id));
+	const models = keepToolCallingModels(PROVIDER_NOVITA, chatRows, (m) =>
+		(m.features ?? []).includes("function-calling"),
+	);
 
-		if (!response.ok) {
-			throw new Error(`Novita API error: ${response.status}`);
-		}
+	_logger.info(`[novita] Fetched ${models.length} models`);
 
-		const json = (await response.json()) as { data?: NovitaModel[] };
-		const chatRows = (json.data ?? [])
-			.filter((m) => m.status === 1 && m.model_type === "chat")
-			// Generation-output models (image/video/audio) cannot serve as
-			// chat agents even when text is also listed (2 live on
-			// 2026-10-15, #608). Vision *understanding* (input modalities)
-			// stays: it is legitimate chat input.
-			.filter(
-				(m) =>
-					!(m.output_modalities ?? []).some((mod) =>
-						NON_CHAT_OUTPUT_MODALITIES.has(mod),
-					),
-			)
-			// Novita exposes internal smoke-test entries (`ai_infer_test_1..3`)
-			// as zero-priced chat models; they are not usable endpoints.
-			.filter((m) => !INTERNAL_TEST_MODEL_PATTERN.test(m.id));
-		const models = keepToolCallingModels(PROVIDER_NOVITA, chatRows, (m) =>
-			(m.features ?? []).includes("function-calling"),
-		);
+	const mapped = models.map((m): ProviderModelConfig => {
+		const name = m.display_name || m.id.split("/").pop() || m.id;
+		const reasoning =
+			(m.features ?? []).includes("reasoning") ||
+			isLikelyReasoningModel({ id: m.id, name });
+		const hasVision = m.input_modalities?.includes("image") ?? false;
 
-		_logger.info(`[novita] Fetched ${models.length} models`);
+		// `*_price_per_m` is in 1/10,000 USD per million tokens: 3000 is
+		// listed beside `price_per_m_decimal: "0.3"` ($0.30/M). `Model.cost`
+		// is USD per million.
+		const inputCost =
+			(m.input_token_price_per_m ?? 0) / NOVITA_PRICE_UNITS_PER_USD;
+		const outputCost =
+			(m.output_token_price_per_m ?? 0) / NOVITA_PRICE_UNITS_PER_USD;
+		// The `pricing` block is where Novita publishes a price: every
+		// priced row carries pricing.prompt/completion equal to the flat
+		// fields. Rows with `pricing: null` (live: nvrouter/auto and
+		// nvrouter/fusion, routers billed at the routed model's rate, plus
+		// bunny, apodex-1.1-mini, dev/glm46) carry flat 0s that are
+		// placeholders, not prices (defect shape 15).
+		const hasPricing =
+			usdPerMillion(m.pricing?.prompt) !== undefined &&
+			usdPerMillion(m.pricing?.completion) !== undefined;
 
-		const mapped = models.map((m): ProviderModelConfig => {
-			const name = m.display_name || m.id.split("/").pop() || m.id;
-			const reasoning =
-				(m.features ?? []).includes("reasoning") ||
-				isLikelyReasoningModel({ id: m.id, name });
-			const hasVision = m.input_modalities?.includes("image") ?? false;
+		return {
+			id: m.id,
+			name,
+			reasoning,
+			input: hasVision ? ["text", "image"] : ["text"],
+			cost: {
+				input: inputCost,
+				output: outputCost,
+				cacheRead: usdPerMillion(m.pricing?.input_cache_read) ?? 0,
+				// The default (short) write tier; pi-ai prices 1-hour writes
+				// itself (2x input), so input_cache_write_1h is not read.
+				cacheWrite: usdPerMillion(m.pricing?.input_cache_write) ?? 0,
+			},
+			contextWindow: m.context_size ?? 128_000,
+			maxTokens: m.max_output_tokens ?? 16_384,
+			compat: getProxyModelCompat({ id: m.id, name }),
+			_pricingKnown: hasPricing,
+		} as ProviderModelConfig & { _pricingKnown?: boolean };
+	});
 
-			// `*_price_per_m` is in 1/10,000 USD per million tokens: 3000 is
-			// listed beside `price_per_m_decimal: "0.3"` ($0.30/M). `Model.cost`
-			// is USD per million.
-			const inputCost =
-				(m.input_token_price_per_m ?? 0) / NOVITA_PRICE_UNITS_PER_USD;
-			const outputCost =
-				(m.output_token_price_per_m ?? 0) / NOVITA_PRICE_UNITS_PER_USD;
-			// The `pricing` block is where Novita publishes a price: every
-			// priced row carries pricing.prompt/completion equal to the flat
-			// fields. Rows with `pricing: null` (live: nvrouter/auto and
-			// nvrouter/fusion, routers billed at the routed model's rate, plus
-			// bunny, apodex-1.1-mini, dev/glm46) carry flat 0s that are
-			// placeholders, not prices (defect shape 15).
-			const hasPricing =
-				usdPerMillion(m.pricing?.prompt) !== undefined &&
-				usdPerMillion(m.pricing?.completion) !== undefined;
-
-			return {
-				id: m.id,
-				name,
-				reasoning,
-				input: hasVision ? ["text", "image"] : ["text"],
-				cost: {
-					input: inputCost,
-					output: outputCost,
-					cacheRead: usdPerMillion(m.pricing?.input_cache_read) ?? 0,
-					// The default (short) write tier; pi-ai prices 1-hour writes
-					// itself (2x input), so input_cache_write_1h is not read.
-					cacheWrite: usdPerMillion(m.pricing?.input_cache_write) ?? 0,
-				},
-				contextWindow: m.context_size ?? 128_000,
-				maxTokens: m.max_output_tokens ?? 16_384,
-				compat: getProxyModelCompat({ id: m.id, name }),
-				_pricingKnown: hasPricing,
-			} as ProviderModelConfig & { _pricingKnown?: boolean };
-		});
-
-		return await safeEnrichModelsWithModelsDev(mapped, {
-			providerId: PROVIDER_NOVITA,
-		});
-	} catch (error) {
-		// Pi may abort a superseded refresh; cancellation is not a provider error.
-		if (signal?.aborted) return [];
-		recordNetworkFetch(PROVIDER_NOVITA, undefined, false);
-		_logger.error("[novita] Failed to fetch models:", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		return [];
-	}
+	return await safeEnrichModelsWithModelsDev(mapped, {
+		providerId: PROVIDER_NOVITA,
+	});
 }
 
 export default function novitaProvider(pi: ExtensionAPI): Promise<void> {
