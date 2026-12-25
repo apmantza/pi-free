@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { removeHome } from "./helpers/remove-home.ts";
 
 let home: string;
-let answer: () => Response;
+let answer: (init?: RequestInit) => Response | Promise<Response>;
 let startup: typeof import("../lib/startup-timing.ts");
 let request: typeof import("../lib/catalog-request.ts");
 const registered = new Map<string, Provider>();
@@ -25,7 +25,7 @@ beforeAll(async () => {
 	vi.stubEnv("USERPROFILE", home);
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async () => answer()),
+		vi.fn(async (_url: unknown, init?: RequestInit) => answer(init)),
 	);
 	vi.resetModules();
 	startup = await import("../lib/startup-timing.ts");
@@ -101,4 +101,36 @@ it("reads both list shapes, and leaves out an empty key", async () => {
 	expect(
 		sent.map(([, init]) => new Headers(init?.headers).get("authorization")),
 	).toEqual(["Bearer key", null]);
+});
+
+it("stops the request when the refresh is aborted, and records no failure", async () => {
+	// Without the caller's signal, a closed session kept its request and its
+	// retries running.
+	const caller = new AbortController();
+	let reached: (signal: AbortSignal | null | undefined) => void;
+	const sent = new Promise<AbortSignal | null | undefined>((resolve) => {
+		reached = resolve;
+	});
+	answer = (init) =>
+		new Promise((_resolve, reject) => {
+			reached(init?.signal);
+			init?.signal?.addEventListener("abort", () =>
+				reject(init.signal?.reason),
+			);
+			// Lets the test end when the signal never arrives.
+			setTimeout(() => reject(new Error("never aborted")), 500);
+		});
+	const before = failures("novita");
+	const refresh = registered.get("novita")?.refreshModels?.({
+		credential: { type: "api_key", key: "test-key" },
+		allowNetwork: true,
+		force: true,
+		signal: caller.signal,
+		store: { read: async () => undefined, write: async () => undefined },
+	} as never);
+	const signal = await sent;
+	caller.abort();
+	expect(signal?.aborted).toBe(true);
+	await Promise.resolve(refresh).catch(() => undefined);
+	expect(failures("novita")).toBe(before);
 });
