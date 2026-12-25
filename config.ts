@@ -482,7 +482,7 @@ interface ProviderMeta {
 	id: string;
 	/** Env var prefix, e.g. "KILO" => KILO_SHOW_PAID and KILO_API_KEY */
 	prefix: string;
-	/** Typed accessor returning the show_paid value from PiFreeConfig */
+	/** Key in PiFreeConfig holding the show_paid value */
 	showPaidKey: keyof PiFreeConfig;
 }
 
@@ -588,21 +588,6 @@ const PROVIDER_META: readonly ProviderMeta[] = [
 ];
 
 const PROVIDER_META_BY_ID = new Map(PROVIDER_META.map((m) => [m.id, m]));
-
-/**
- * Generic show_paid resolver backed by PROVIDER_META. Returns false
- * for unknown provider IDs (matches the previous switch default).
- */
-function resolveShowPaidForProvider(providerId: string): boolean {
-	const meta = PROVIDER_META_BY_ID.get(providerId);
-	if (!meta) return false;
-	const cfg = loadConfigFile();
-	const fileVal = cfg[meta.showPaidKey];
-	return resolveBool(
-		`${meta.prefix}_SHOW_PAID`,
-		fileVal as boolean | undefined,
-	);
-}
 
 /**
  * Explicit per-provider catalog view, or undefined to follow the global
@@ -735,147 +720,6 @@ export async function saveGlobalFreeOnly(freeOnly: boolean): Promise<void> {
 }
 
 // =============================================================================
-// Per-provider paid-model flags (getters so toggles reflect immediately)
-// =============================================================================
-
-export function getKiloShowPaid(): boolean {
-	return resolveBool("KILO_SHOW_PAID", loadConfigFile().kilo_show_paid);
-}
-
-export function getClineShowPaid(): boolean {
-	return resolveBool("CLINE_SHOW_PAID", loadConfigFile().cline_show_paid);
-}
-
-export function getZenmuxShowPaid(): boolean {
-	return resolveBool("ZENMUX_SHOW_PAID", loadConfigFile().zenmux_show_paid);
-}
-
-export function getLlm7ShowPaid(): boolean {
-	return resolveBool("LLM7_SHOW_PAID", loadConfigFile().llm7_show_paid);
-}
-
-export function getDeepinfraShowPaid(): boolean {
-	// Default to the free-only view like every other public-catalog freemium
-	// provider (Novita has the same trial-credit posture and defaults free).
-	return resolveBool(
-		"DEEPINFRA_SHOW_PAID",
-		loadConfigFile().deepinfra_show_paid,
-	);
-}
-
-export function getSambanovaShowPaid(): boolean {
-	return resolveBool(
-		"SAMBANOVA_SHOW_PAID",
-		loadConfigFile().sambanova_show_paid,
-	);
-}
-
-export function getNovitaShowPaid(): boolean {
-	return resolveBool("NOVITA_SHOW_PAID", loadConfigFile().novita_show_paid);
-}
-
-export function getVeniceShowPaid(): boolean {
-	return resolveBool("VENICE_SHOW_PAID", loadConfigFile().venice_show_paid);
-}
-
-export function getInfronShowPaid(): boolean {
-	return resolveBool("INFRON_SHOW_PAID", loadConfigFile().infron_show_paid);
-}
-
-export function getMergeShowPaid(): boolean {
-	return resolveBool("MERGE_SHOW_PAID", loadConfigFile().merge_show_paid);
-}
-
-export function getCommandCodeShowPaid(): boolean {
-	return resolveBool(
-		"COMMANDCODE_SHOW_PAID",
-		loadConfigFile().commandcode_show_paid,
-	);
-}
-
-export function getRoutewayShowPaid(): boolean {
-	return resolveBool("ROUTEWAY_SHOW_PAID", loadConfigFile().routeway_show_paid);
-}
-
-export function getOpengatewayShowPaid(): boolean {
-	return resolveBool(
-		"OPENGATEWAY_SHOW_PAID",
-		loadConfigFile().opengateway_show_paid,
-	);
-}
-
-export function getTokenrouterShowPaid(): boolean {
-	return resolveBool(
-		"TOKENROUTER_SHOW_PAID",
-		loadConfigFile().tokenrouter_show_paid,
-	);
-}
-
-export function getAnyapiShowPaid(): boolean {
-	return resolveBool("ANYAPI_SHOW_PAID", loadConfigFile().anyapi_show_paid);
-}
-
-export function getBaiShowPaid(): boolean {
-	return resolveBool("BAI_SHOW_PAID", loadConfigFile().bai_show_paid);
-}
-
-export function getOrcarouterShowPaid(): boolean {
-	return resolveBool(
-		"ORCAROUTER_SHOW_PAID",
-		loadConfigFile().orcarouter_show_paid,
-	);
-}
-
-export function getXkiroShowPaid(): boolean {
-	return resolveBool("XKIRO_SHOW_PAID", loadConfigFile().xkiro_show_paid);
-}
-
-export function getFastrouterShowPaid(): boolean {
-	return resolveBool(
-		"FASTROUTER_SHOW_PAID",
-		loadConfigFile().fastrouter_show_paid,
-	);
-}
-
-export function getRequestyShowPaid(): boolean {
-	return resolveBool("REQUESTY_SHOW_PAID", loadConfigFile().requesty_show_paid);
-}
-
-export function getStepfunShowPaid(): boolean {
-	return resolveBool(
-		"STEPFUN_SHOW_PAID",
-		loadConfigFile().stepfun_show_paid ?? true,
-	);
-}
-
-export function getGmiShowPaid(): boolean {
-	return resolveBool("GMI_SHOW_PAID", loadConfigFile().gmi_show_paid ?? true);
-}
-
-export function getAgnesShowPaid(): boolean {
-	return resolveBool("AGNES_SHOW_PAID", loadConfigFile().agnes_show_paid);
-}
-
-export function getOllamaShowPaid(): boolean {
-	return resolveBool("OLLAMA_SHOW_PAID", loadConfigFile().ollama_show_paid);
-}
-
-export function getOpencodeShowPaid(): boolean {
-	return resolveBool("OPENCODE_SHOW_PAID", loadConfigFile().opencode_show_paid);
-}
-
-export function getOpencodeFreeShowPaid(): boolean {
-	return resolveBool(
-		"OPENCODE_FREE_SHOW_PAID",
-		loadConfigFile().opencode_free_show_paid,
-	);
-}
-
-export function getProviderShowPaid(providerId: string): boolean {
-	return resolveShowPaidForProvider(providerId);
-}
-
-// =============================================================================
 // Global free-only mode
 // =============================================================================
 
@@ -993,32 +837,14 @@ export function getInferxApiKey(): string | undefined {
 	return resolve("INFERX_API_KEY", loadConfigFile().inferx_api_key);
 }
 
-export function getInferxShowPaid(): boolean {
-	return resolveBool("INFERX_SHOW_PAID", loadConfigFile().inferx_show_paid);
-}
-
 export function getAmdTokenlabApiKey(): string | undefined {
 	return resolve("AMD_TOKENLAB_API_KEY", loadConfigFile().amd_tokenlab_api_key);
-}
-
-export function getAmdTokenlabShowPaid(): boolean {
-	return resolveBool(
-		"AMD_TOKENLAB_SHOW_PAID",
-		loadConfigFile().amd_tokenlab_show_paid,
-	);
 }
 
 export function getTrustedrouterApiKey(): string | undefined {
 	return resolve(
 		"TRUSTEDROUTER_API_KEY",
 		loadConfigFile().trustedrouter_api_key,
-	);
-}
-
-export function getTrustedrouterShowPaid(): boolean {
-	return resolveBool(
-		"TRUSTEDROUTER_SHOW_PAID",
-		loadConfigFile().trustedrouter_show_paid,
 	);
 }
 

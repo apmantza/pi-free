@@ -28,7 +28,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getSambanovaApiKey, getSambanovaShowPaid } from "../../config.ts";
+import { getSambanovaApiKey } from "../../config.ts";
 import { BASE_URL_SAMBANOVA, PROVIDER_SAMBANOVA } from "../../constants.ts";
 import { createOpenAIAvailabilityProbe } from "../../lib/provider-probe.ts";
 import {
@@ -45,7 +45,6 @@ export default function sambanovaProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_SAMBANOVA,
 		auth: sambanovaAuth,
 		getApiKey: getSambanovaApiKey,
-		getShowPaid: getSambanovaShowPaid,
 		// The shared fetcher stamps pricing provenance per row: a row without
 		// `pricing` stays unknown instead of a $0 free model (defect shape 15).
 		fetchModels: (apiKey, signal, keySource) =>

@@ -53,7 +53,6 @@ const mockGetGlobalFreeOnly = vi.hoisted(() => vi.fn(() => true));
 
 vi.mock("../config.ts", () => ({
 	getClineApiKey: () => mockGetClineApiKey(),
-	getClineShowPaid: () => mockGetClineShowPaid(),
 	getModelViewOverride: (providerId: string) =>
 		mockGetModelViewOverride(providerId),
 	setModelViewOverride: (...args: unknown[]) =>

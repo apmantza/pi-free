@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../config.ts", () => ({
 	getStepfunApiKey: () => mocks.getApiKey(),
-	getStepfunShowPaid: () => false,
 }));
 vi.mock("../lib/util.ts", () => ({
 	fetchOpenAICompatibleModels: (...args: unknown[]) => mocks.fetchModels(args),

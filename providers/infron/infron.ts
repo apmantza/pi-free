@@ -29,7 +29,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getInfronApiKey, getInfronShowPaid } from "../../config.ts";
+import { getInfronApiKey } from "../../config.ts";
 import { BASE_URL_INFRON, PROVIDER_INFRON } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
 import { infronAuth } from "./infron-auth.ts";
@@ -43,7 +43,6 @@ export const infronProviderOptions = {
 	baseUrl: BASE_URL_INFRON,
 	auth: infronAuth,
 	getApiKey: getInfronApiKey,
-	getShowPaid: getInfronShowPaid,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchInfronModels(apiKey, signal),
 };

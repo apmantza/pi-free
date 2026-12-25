@@ -22,7 +22,6 @@ const mockFetchWithRetry = vi.hoisted(() => vi.fn());
 
 vi.mock("../config.ts", () => ({
 	getZenmuxApiKey: () => mockGetZenmuxApiKey(),
-	getZenmuxShowPaid: () => mockGetZenmuxShowPaid(),
 	getModelViewOverride: (providerId: string) =>
 		mockGetModelViewOverride(providerId),
 	setModelViewOverride: (...args: unknown[]) =>

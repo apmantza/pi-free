@@ -31,7 +31,6 @@ let capturedToggleArgs: unknown[][] = [];
 
 vi.mock("../config.ts", () => ({
 	getKiloApiKey: () => mockGetKiloApiKey(),
-	getKiloShowPaid: () => mockGetKiloShowPaid(),
 	isOhMyPiCompat: () => false,
 	getModelViewOverride: (providerId: string) =>
 		mockGetModelViewOverride(providerId),

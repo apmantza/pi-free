@@ -74,7 +74,6 @@ const providerOptions = {
 	baseUrl: "https://example.test/v1",
 	auth: { apiKey: { name: "k", resolve: async () => undefined } },
 	getApiKey: () => "ambient-key",
-	getShowPaid: () => false,
 	fetchModels: async (): Promise<ProviderModelConfig[]> => [],
 };
 

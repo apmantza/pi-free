@@ -107,7 +107,6 @@ const options = {
 		getApiKey: () => "ambient-key",
 	}),
 	getApiKey: () => "ambient-key",
-	getShowPaid: () => false,
 	initialModels: [model("free", "Free model"), model("paid", "Paid model")],
 	fetchModels: async (
 		_key: string,

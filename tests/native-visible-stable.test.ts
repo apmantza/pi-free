@@ -231,7 +231,6 @@ it("a shared native OpenAI provider never shows paid models and restores a non-e
 					getApiKey,
 				}),
 				getApiKey,
-				getShowPaid: () => false,
 				fetchModels,
 			});
 		};
@@ -475,7 +474,6 @@ async function nativeFactory(
 				getApiKey,
 			}),
 			getApiKey,
-			getShowPaid: () => false,
 			fetchModels,
 		});
 	};

@@ -8,11 +8,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../config.ts", () => ({
 	getFastrouterApiKey: () => mocks.getApiKey(),
-	getFastrouterShowPaid: () => false,
 	applyHidden: (models: unknown[]) => models,
 	// Non-key exports pulled in transitively by lib/native-provider.
 	getFreeOnly: () => false,
-	getProviderShowPaid: () => false,
 	saveConfig: async () => undefined,
 }));
 vi.mock("../lib/native-provider.ts", async (importOriginal) => ({

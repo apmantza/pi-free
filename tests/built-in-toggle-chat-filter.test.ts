@@ -24,8 +24,6 @@ async function settleDetachedCapture(): Promise<void> {
 
 vi.mock("../config.ts", () => ({
 	getOpencodeApiKey: () => undefined,
-	getOpencodeShowPaid: () => false,
-	getOpencodeFreeShowPaid: () => false,
 	setModelViewOverride: (...args: unknown[]) =>
 		mockSetModelViewOverride(...args),
 	saveConfig: () => {},

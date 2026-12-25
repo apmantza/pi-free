@@ -33,7 +33,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getMergeApiKey, getMergeShowPaid } from "../../config.ts";
+import { getMergeApiKey } from "../../config.ts";
 import { BASE_URL_MERGE, PROVIDER_MERGE } from "../../constants.ts";
 import {
 	registerNativeOpenAIProvider,
@@ -48,7 +48,6 @@ export const mergeProviderOptions: NativeOpenAIProviderOptions = {
 	baseUrl: BASE_URL_MERGE,
 	auth: mergeAuth,
 	getApiKey: getMergeApiKey,
-	getShowPaid: getMergeShowPaid,
 	fetchModels: (apiKey, signal) => fetchMergeModels(apiKey, signal),
 };
 

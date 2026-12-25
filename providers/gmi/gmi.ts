@@ -13,7 +13,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getGmiApiKey, getGmiShowPaid } from "../../config.ts";
+import { getGmiApiKey } from "../../config.ts";
 import { BASE_URL_GMI, PROVIDER_GMI } from "../../constants.ts";
 import {
 	registerNativeOpenAIProvider,
@@ -28,7 +28,6 @@ export const gmiProviderOptions: NativeOpenAIProviderOptions = {
 	baseUrl: BASE_URL_GMI,
 	auth: gmiAuth,
 	getApiKey: getGmiApiKey,
-	getShowPaid: getGmiShowPaid,
 	fetchModels: (apiKey, signal, keySource) =>
 		fetchGmiModels(apiKey, signal, keySource),
 };

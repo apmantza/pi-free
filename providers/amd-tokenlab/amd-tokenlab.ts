@@ -14,7 +14,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getAmdTokenlabApiKey, getAmdTokenlabShowPaid } from "../../config.ts";
+import { getAmdTokenlabApiKey } from "../../config.ts";
 import {
 	BASE_URL_AMD_TOKENLAB,
 	PROVIDER_AMD_TOKENLAB,
@@ -30,7 +30,6 @@ export const amdTokenlabProviderOptions = {
 	baseUrl: BASE_URL_AMD_TOKENLAB,
 	auth: amdTokenlabAuth,
 	getApiKey: getAmdTokenlabApiKey,
-	getShowPaid: getAmdTokenlabShowPaid,
 	fetchModels: (apiKey: string, signal?: AbortSignal) =>
 		fetchAmdTokenlabModels(apiKey, signal),
 };

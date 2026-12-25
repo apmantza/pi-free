@@ -12,7 +12,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getStepfunApiKey, getStepfunShowPaid } from "../../config.ts";
+import { getStepfunApiKey } from "../../config.ts";
 import { BASE_URL_STEPFUN, PROVIDER_STEPFUN } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
 import { stepfunAuth } from "./stepfun-auth.ts";
@@ -25,7 +25,6 @@ export default function stepfunProvider(pi: ExtensionAPI): Promise<void> {
 		baseUrl: BASE_URL_STEPFUN,
 		auth: stepfunAuth,
 		getApiKey: getStepfunApiKey,
-		getShowPaid: getStepfunShowPaid,
 		fetchModels: (apiKey, signal, keySource) =>
 			fetchStepfunModels(apiKey, signal, keySource),
 	});

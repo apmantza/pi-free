@@ -24,8 +24,6 @@ async function settleDetachedCapture(): Promise<void> {
 vi.mock("../config.ts", () => ({
 	applyHidden: (models: unknown[]) => models,
 	getOpencodeApiKey: () => mockGetOpencodeApiKey(),
-	getOpencodeShowPaid: () => mockGetOpencodeShowPaid(),
-	getOpencodeFreeShowPaid: () => mockGetOpencodeFreeShowPaid(),
 	setModelViewOverride: (...args: unknown[]) =>
 		mockSetModelViewOverride(...args),
 	// #603: the toggle flips atomically inside config now; mirror the same
