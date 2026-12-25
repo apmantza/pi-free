@@ -707,9 +707,7 @@ export async function saveGlobalFreeOnly(freeOnly: boolean): Promise<void> {
 	for (const meta of PROVIDER_META_BY_ID.values()) {
 		cleared[meta.showPaidKey] = undefined;
 	}
-	if (!(await saveConfig(cleared))) {
-		throw new Error(`Could not write ${CONFIG_PATH}`);
-	}
+	await saveConfig(cleared);
 }
 
 // =============================================================================
@@ -1135,60 +1133,25 @@ export async function setProviderHidden(
 }
 
 /**
- * Merge `updates` into free.json under the cross-process lock. Resolves false
- * when the write failed (logged here); rejects when the lock was not acquired.
+ * Record models a probe found gone as hidden, scoped to their provider.
+ * Rejects when they were not saved. Models already hidden need no save, so a
+ * refused one is not reported for them.
  */
-export async function saveConfig(updates: ConfigPatch): Promise<boolean> {
-	return withFileLock(CONFIG_PATH, () => {
-		try {
-			// Read the raw file content — never use loadConfigFile() here because
-			// if the file is unparsable, loadConfigFile() returns {} which would
-			// cause us to write a partial config and WIPE all existing keys.
-			const raw = readRawConfigFile();
-			if (raw === undefined) {
-				// File doesn't exist or can't be read — start from template
-				const merged = { ...CONFIG_TEMPLATE, ...updates };
-				writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
-				_logger.info("Config saved (new file)", {
-					path: CONFIG_PATH,
-					keys: Object.keys(updates),
-				});
-				return true;
-			}
+export async function hideModels(
+	providerId: string,
+	modelIds: string[],
+): Promise<void> {
+	const ids = modelIds.map((id) => `${providerId}/${id}`);
+	const hidden = new Set(loadConfigFile().hidden_models ?? []);
+	if (ids.every((id) => hidden.has(id))) return;
+	await updateConfig((current) => ({
+		hidden_models: [...new Set([...(current.hidden_models ?? []), ...ids])],
+	}));
+}
 
-			let base: PiFreeConfig;
-			try {
-				base = JSON.parse(raw, safeJsonReviver) as PiFreeConfig;
-			} catch (parseErr) {
-				// File exists but is corrupt. Back it up first, then write a fresh
-				// config so the user's original bytes are preserved for recovery.
-				backupCorruptConfigFile();
-				base = { ...CONFIG_TEMPLATE };
-				_logger.warn(
-					"Config file was corrupt; a backup was created and the next save will overwrite it",
-					{
-						path: CONFIG_PATH,
-						error:
-							parseErr instanceof Error ? parseErr.message : String(parseErr),
-					},
-				);
-			}
-
-			const merged = { ...base, ...updates };
-			writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
-			_logger.info("Config saved", {
-				path: CONFIG_PATH,
-				keys: Object.keys(updates),
-			});
-			return true;
-		} catch (err) {
-			_logger.error("Failed to save config", {
-				path: CONFIG_PATH,
-				error: err instanceof Error ? err.message : String(err),
-			});
-			return false;
-		}
-	});
+/** Merge `updates` into free.json; rejects when nothing was saved. */
+export async function saveConfig(updates: ConfigPatch): Promise<void> {
+	await updateConfig(() => updates);
 }
 
 /**
@@ -1207,33 +1170,27 @@ export async function saveConfig(updates: ConfigPatch): Promise<boolean> {
  * If the config file is corrupt, a backup is created first and the updater
  * is applied to a fresh template (the original bytes are preserved for
  * recovery).
+ *
+ * Rejects when nothing was saved, whether the lock was refused or the write
+ * failed, so no caller can mistake a failure for success. Commands go through
+ * `saveOrNotify` (lib/save-or-notify.ts).
  */
 export async function updateConfig(
 	updater: (current: PiFreeConfig) => ConfigPatch,
 ): Promise<void> {
 	return withFileLock(CONFIG_PATH, () => {
-		try {
-			const raw = readRawConfigFile();
-			if (raw === undefined) {
-				// File doesn't exist — start from template, apply updater once
-				const updated = updater({ ...CONFIG_TEMPLATE });
-				const merged = { ...CONFIG_TEMPLATE, ...updated };
-				writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
-				_logger.info("Config updated (new file)", {
-					path: CONFIG_PATH,
-					keys: Object.keys(updated),
-				});
-				return;
-			}
-
-			let existing: PiFreeConfig;
+		// Read the raw file content — never use loadConfigFile() here because
+		// if the file is unparsable, loadConfigFile() returns {} which would
+		// cause us to write a partial config and WIPE all existing keys.
+		const raw = readRawConfigFile();
+		let existing: PiFreeConfig = { ...CONFIG_TEMPLATE };
+		if (raw !== undefined) {
 			try {
 				existing = JSON.parse(raw, safeJsonReviver) as PiFreeConfig;
 			} catch (parseErr) {
 				// File exists but is corrupt. Back it up first, then continue with
 				// the template as the base so the requested update can proceed.
 				backupCorruptConfigFile();
-				existing = { ...CONFIG_TEMPLATE };
 				_logger.warn(
 					"Config file was corrupt; a backup was created and the update will overwrite it",
 					{
@@ -1243,20 +1200,15 @@ export async function updateConfig(
 					},
 				);
 			}
-
-			const updated = updater(existing);
-			const merged = { ...existing, ...updated };
-			writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
-			_logger.info("Config updated", {
-				path: CONFIG_PATH,
-				keys: Object.keys(updated),
-			});
-		} catch (err) {
-			_logger.error("Failed to update config", {
-				path: CONFIG_PATH,
-				error: err instanceof Error ? err.message : String(err),
-			});
 		}
+
+		const updated = updater(existing);
+		const merged = { ...existing, ...updated };
+		writeConfigFile(`${JSON.stringify(merged, null, 2)}\n`);
+		_logger.info("Config updated", {
+			path: CONFIG_PATH,
+			keys: Object.keys(updated),
+		});
 	});
 }
 

@@ -36,6 +36,7 @@ import { PROVIDER_OPENROUTER } from "../constants.ts";
 import { recordAction } from "./action-log.ts";
 import { createLogger, withRunId } from "./logger.ts";
 import { type ModelView, resolveModelView } from "./registry.ts";
+import { saveOrNotify } from "./save-or-notify.ts";
 import { wrapSessionStartHandler } from "./session-start-metrics.ts";
 import { isStaleContextError } from "./stale-ctx.ts";
 import { isChatModel } from "./types.ts";
@@ -142,7 +143,11 @@ export function setupOpenRouterFreeView(pi: ExtensionAPI): void {
 		handler: async (_args, ctx) => {
 			try {
 				await withRunId(async () => {
-					const next = await toggleModelViewOverride(PROVIDER_OPENROUTER);
+					const done = await saveOrNotify(ctx, "openrouter view", () =>
+						toggleModelViewOverride(PROVIDER_OPENROUTER),
+					);
+					if (!done) return;
+					const next = done.saved;
 					const visible = applyOpenRouterView(pi, ctx.modelRegistry, next);
 					recordAction("toggle", `openrouter ${next} (${visible} models)`);
 					ctx.ui.notify(

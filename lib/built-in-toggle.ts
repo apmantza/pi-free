@@ -25,7 +25,8 @@ import { getOpencodeApiKey, toggleModelViewOverride } from "../config.ts";
 import { isChatModel, isChatModelConfig } from "./types.ts";
 import { recordAction } from "./action-log.ts";
 import { createLogger, withRunId } from "./logger.ts";
-import { isStaleContextError } from "./stale-ctx.ts";
+import { saveOrNotify } from "./save-or-notify.ts";
+import { isStaleContextError, type NotifyCtxLike } from "./stale-ctx.ts";
 import {
 	getProviderRegistry,
 	isFreeModel,
@@ -1045,12 +1046,9 @@ function registerToggleCommand(
 	 * against Pi's stale-context throws (#509). The ctx type is structural:
 	 * both event and command contexts expose this surface.
 	 */
-	async function runToggleCommand(ctx: {
-		modelRegistry: CurrentModelRegistry;
-		ui: {
-			notify(message: string, type?: "info" | "warning" | "error"): void;
-		};
-	}): Promise<void> {
+	async function runToggleCommand(
+		ctx: NotifyCtxLike & { modelRegistry: CurrentModelRegistry },
+	): Promise<void> {
 		// A detached session-start capture may still be in flight; wait for
 		// it instead of racing a second capture (which would overwrite
 		// provider state and could clobber the view the user is toggling).
@@ -1075,7 +1073,11 @@ function registerToggleCommand(
 		// Flip the EFFECTIVE view atomically: resolve + flip + persist happen
 		// inside one locked config read-modify-write, so two rapid toggles
 		// cannot read the same pre-write state and collapse (#603).
-		const next = await toggleModelViewOverride(config.id);
+		const done = await saveOrNotify(ctx, `${config.id} view`, () =>
+			toggleModelViewOverride(config.id),
+		);
+		if (!done) return;
+		const next = done.saved;
 		const applied = state.toggleState.applyMode(next, state.reRegister);
 		recordAction(
 			"toggle",

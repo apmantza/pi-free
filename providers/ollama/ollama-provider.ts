@@ -21,6 +21,10 @@ import {
 } from "../../lib/native-provider.ts";
 import { areAllModelsFresh } from "../../lib/probe-cache.ts";
 import {
+	notifyProbeSummary,
+	type ProbeSummary,
+} from "../../lib/provider-probe.ts";
+import {
 	loadProviderCache,
 	saveProviderCacheGuarded,
 } from "../../lib/provider-cache.ts";
@@ -50,8 +54,8 @@ export interface OllamaProviderDeps {
 		apiKey: string,
 		models: ProviderModelConfig[],
 		applyModels: (models: ProviderModelConfig[]) => void,
-		options?: { useCache?: boolean },
-	) => Promise<string[]>;
+		options?: { useCache?: boolean; onHidden?: () => void },
+	) => Promise<ProbeSummary>;
 }
 
 /** Native Ollama Cloud provider handle used by the extension factory and probes. */
@@ -309,26 +313,20 @@ export function registerOllamaProvider(
 
 			const modelsToTest = currentModels();
 			ctx.ui.notify(`Probing ${modelsToTest.length} Ollama models…`, "info");
-			const notFound = await deps.probeModels(
+			const summary = await deps.probeModels(
 				apiKey,
 				modelsToTest,
 				applyModelList,
+				{ onHidden: reRegister },
 			);
 
-			if (notFound.length === 0) {
-				ctx.ui.notify("All Ollama models are accessible ✅", "info");
-				return;
-			}
-			ctx.ui.notify(
-				`Found ${notFound.length} broken models (auto-hidden):\n${notFound.join("\n")}`,
-				"warning",
-			);
+			notifyProbeSummary(ctx, "Ollama", summary);
 		},
 	});
 
 	const runProbeInBackground = (
 		models: ProviderModelConfig[],
-	): Promise<string[]> | undefined => {
+	): Promise<ProbeSummary> | undefined => {
 		if (
 			areAllModelsFresh(
 				PROVIDER_OLLAMA,
@@ -339,7 +337,10 @@ export function registerOllamaProvider(
 		}
 		const apiKey = getOllamaApiKey();
 		if (!apiKey) return;
-		return deps.probeModels(apiKey, models, applyModelList, { useCache: true });
+		return deps.probeModels(apiKey, models, applyModelList, {
+			useCache: true,
+			onHidden: reRegister,
+		});
 	};
 
 	// Pi owns the native model refresh; this handler preserves Ollama's

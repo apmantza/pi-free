@@ -10,8 +10,8 @@
  *     providerId: "deepinfra",
  *     probeModel: async (apiKey, modelId) => { ... return "ok"|"broken"|"unknown"; },
  *   });
- *   const broken = await probe.run(apiKey, models);
- *   // broken is a string[] of model IDs that returned "broken"
+ *   const summary = await probe.run(apiKey, models);
+ *   notifyProbeSummary(ctx, "DeepInfra", summary);
  *
  * The helper handles:
  *   - Batching probe requests (default batchSize=5)
@@ -21,8 +21,14 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { updateConfig } from "../config.ts";
+import { applyHidden, hideModels } from "../config.ts";
 import { createLogger } from "./logger.ts";
+import { NOT_SAVED } from "./save-or-notify.ts";
+import {
+	isStaleContextError,
+	type NotifyCtxLike,
+	safeNotify,
+} from "./stale-ctx.ts";
 import { fetchWithTimeout } from "./util.ts";
 import {
 	areAllModelsFresh,
@@ -49,11 +55,17 @@ export interface ProviderProbeOptions {
 	probeModel: ProbeModelFn;
 	/** Max concurrent probes per batch (default: 5). */
 	batchSize?: number;
-	/**
-	 * Whether broken models should be auto-hidden in config.
-	 * Default: true for most providers; false for transient promotions.
-	 */
-	autoHide?: boolean;
+}
+
+/** What one probe run established. Every probed model is in one count. */
+export interface ProbeSummary {
+	accessible: number;
+	/** Models proven gone. */
+	broken: string[];
+	/** Models the probe could not judge (5xx, timeout, network): never hidden. */
+	inconclusive: number;
+	/** The part of `broken` that could not be saved as hidden. */
+	notHidden: string[];
 }
 
 export interface ProviderProbe {
@@ -63,17 +75,16 @@ export interface ProviderProbe {
 	 * @param apiKey - The provider's API key
 	 * @param models - Models to test (typically free models)
 	 * @param options.useCache - When true, skip models with fresh probe-cache entries
-	 * @param options.onBroken - Optional callback fired per broken model (e.g., for notifications)
-	 * @returns Array of broken model IDs
+	 * @param options.onHidden - Called once the broken models are saved as hidden
 	 */
 	run: (
 		apiKey: string,
 		models: ProviderModelConfig[],
 		options?: {
 			useCache?: boolean;
-			onBroken?: ((brokenIds: string[]) => void) | undefined;
+			onHidden?: (() => void) | undefined;
 		},
-	) => Promise<string[]>;
+	) => Promise<ProbeSummary>;
 
 	/**
 	 * Convenience: wire lazy async auto-probe into session_start.
@@ -84,7 +95,7 @@ export interface ProviderProbe {
 	autoProbeHandler: (
 		apiKey: string,
 		models: ProviderModelConfig[],
-		onBroken?: (brokenIds: string[]) => void,
+		onHidden?: () => void,
 	) => () => void | Promise<void>;
 }
 
@@ -132,14 +143,14 @@ export function createOpenAIAvailabilityProbe(
 export function createProviderProbe(
 	options: ProviderProbeOptions,
 ): ProviderProbe {
-	const { providerId, probeModel, batchSize = 5, autoHide = true } = options;
+	const { providerId, probeModel, batchSize = 5 } = options;
 
 	const run: ProviderProbe["run"] = async (
 		apiKey,
 		models,
 		opts = {},
-	): Promise<string[]> => {
-		const { useCache = false, onBroken } = opts;
+	): Promise<ProbeSummary> => {
+		const { useCache = false, onHidden } = opts;
 
 		// Determine which models need probing
 		const modelIdsToProbe = useCache
@@ -156,7 +167,7 @@ export function createProviderProbe(
 
 		if (probeCandidates.length === 0) {
 			_logger.info(`[probe] ${providerId}: probe cache is fresh`);
-			return [];
+			return { accessible: 0, broken: [], inconclusive: 0, notHidden: [] };
 		}
 
 		_logger.info(
@@ -183,38 +194,56 @@ export function createProviderProbe(
 			}
 		}
 
-		// Persist probe results to cache
-		await recordModelProbeResults(providerId, cacheableResults);
-
-		if (broken.length === 0) {
-			_logger.info(
-				`[probe] ${providerId}: no broken models (${cacheableResults.length} of ${probeCandidates.length} probes conclusive)`,
-			);
-			return [];
-		}
-
-		// Optional auto-hide — use updateConfig for atomic RMW to prevent
-		// concurrent probes from clobbering each other's hidden_models.
-		if (autoHide) {
-			await updateConfig((cfg) => {
-				const existingHidden = new Set(cfg.hidden_models ?? []);
-				for (const id of broken) existingHidden.add(`${providerId}/${id}`);
-				return { hidden_models: Array.from(existingHidden) };
+		// The cache only saves later probes; losing it must not lose the verdicts.
+		try {
+			await recordModelProbeResults(providerId, cacheableResults);
+		} catch (error) {
+			_logger.warn(`[probe] ${providerId}: results not cached`, {
+				error: error instanceof Error ? error.message : String(error),
 			});
-			_logger.info(
-				`[probe] ${providerId}: auto-hidden ${broken.length} broken models`,
-			);
 		}
 
-		onBroken?.(broken);
-		_logger.info(`[probe] ${providerId}: found ${broken.length} broken models`);
-		return broken;
+		let notHidden: string[] = [];
+		if (broken.length > 0) {
+			try {
+				await hideModels(providerId, broken);
+			} catch (error) {
+				// Models hidden before this run are still hidden.
+				notHidden = applyHidden(
+					broken.map((id) => ({ id })),
+					providerId,
+				).map((model) => model.id);
+				_logger.error(`[probe] ${providerId}: broken models not hidden`, {
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
+
+		if (broken.length > 0 && notHidden.length === 0) {
+			try {
+				onHidden?.();
+			} catch (error) {
+				// The session was replaced mid-probe: the hide is saved, and the
+				// new session reads it. Not a failed probe.
+				if (!isStaleContextError(error)) throw error;
+				_logger.info(`[probe] ${providerId}: session ended before re-register`);
+			}
+		}
+
+		const summary: ProbeSummary = {
+			accessible: cacheableResults.length - broken.length,
+			broken,
+			inconclusive: probeCandidates.length - cacheableResults.length,
+			notHidden,
+		};
+		_logger.info(`[probe] ${providerId}: finished`, { ...summary });
+		return summary;
 	};
 
 	const autoProbeHandler: ProviderProbe["autoProbeHandler"] = (
 		apiKey,
 		models,
-		onBroken,
+		onHidden,
 	) => {
 		let done = false;
 		return () => {
@@ -235,7 +264,7 @@ export function createProviderProbe(
 			}
 
 			_logger.info(`[probe] Starting lazy auto-probe for ${providerId}...`);
-			return run(apiKey, models, { useCache: true, onBroken })
+			return run(apiKey, models, { useCache: true, onHidden })
 				.then(() => undefined)
 				.catch((err) => {
 					_logger.warn(`[probe] ${providerId}: auto-probe failed`, {
@@ -247,4 +276,31 @@ export function createProviderProbe(
 	};
 
 	return { run, autoProbeHandler };
+}
+
+/** Tell the user what a `/probe-<provider>` run established. */
+export function notifyProbeSummary(
+	ctx: NotifyCtxLike,
+	label: string,
+	summary: ProbeSummary,
+): void {
+	const { accessible, broken, inconclusive, notHidden } = summary;
+	const hidden = broken.filter((id) => !notHidden.includes(id));
+	if (accessible > 0 && broken.length === 0 && inconclusive === 0) {
+		safeNotify(ctx, `All ${label} models are accessible ✅`, "info");
+		return;
+	}
+	const lines = [
+		`${label} probe: ${accessible} accessible, ${hidden.length} hidden, ${inconclusive} inconclusive`,
+	];
+	if (hidden.length > 0) lines.push("Hidden:", ...hidden);
+	if (notHidden.length > 0) {
+		lines.push(`Not hidden: ${NOT_SAVED}:`, ...notHidden);
+	}
+	if (inconclusive > 0) {
+		lines.push(
+			"Inconclusive models were left unchanged: the server did not give a usable answer.",
+		);
+	}
+	safeNotify(ctx, lines.join("\n"), notHidden.length > 0 ? "error" : "warning");
 }
