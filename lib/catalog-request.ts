@@ -110,6 +110,7 @@ export async function fetchCatalogRows<Row>(options: {
 	url: string;
 	/** Public catalogs accept no key; an empty `Bearer ` can be rejected. */
 	apiKey?: string | undefined;
+	headers?: Record<string, string>;
 	signal?: AbortSignal | undefined;
 	timeoutMs?: number;
 }): Promise<Row[]> {
@@ -121,6 +122,7 @@ export async function fetchCatalogRows<Row>(options: {
 				...(apiKey && { Authorization: `Bearer ${apiKey}` }),
 				Accept: "application/json",
 				"Content-Type": "application/json",
+				...options.headers,
 			},
 			...(signal && { signal }),
 		},
