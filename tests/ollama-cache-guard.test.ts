@@ -298,4 +298,30 @@ describe("ollama cache shrink against a stale entry (#690)", () => {
 			"info",
 		);
 	});
+
+	it("/ollama-cloud-refresh does not count hidden models (#766)", async () => {
+		await seedStaleSixty();
+		const { saveConfig } = await import("../config.ts");
+		await saveConfig({ hidden_models: ["ollama-cloud/new-1"] });
+		const { registerOllamaProvider } =
+			await import("../providers/ollama/ollama-provider.ts");
+		const pi = piMock();
+		registerOllamaProvider(pi as never, {
+			fallbackModels: [],
+			fetchModels: async () => threeModels(),
+			probeModels: async () => noProbe,
+		});
+		const command = pi.registerCommand.mock.calls.find(
+			(call: unknown[]) => call[0] === "ollama-cloud-refresh",
+		)![1] as {
+			handler: (args: string, ctx: unknown) => Promise<void>;
+		};
+		const notify = vi.fn();
+		await command.handler("", { ui: { notify } });
+
+		expect(notify).toHaveBeenCalledWith(
+			"Registered 2 Ollama Cloud models (refresh complete)",
+			"info",
+		);
+	});
 });
