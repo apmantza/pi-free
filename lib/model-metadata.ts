@@ -23,7 +23,11 @@ const MODELS_DEV_RETRY_DELAY_MS = 250;
 const MODELS_DEV_PROVIDER_ALIASES: Record<string, string> = {
 	together: "togetherai",
 	novita: "novita-ai",
+	gmi: "gmicloud",
 };
+// models.dev lists only part of these gateways' catalogs, so a model their own
+// entry lacks is still looked up across all providers.
+const PARTIALLY_LISTED_PROVIDERS = new Set(["gmi"]);
 
 const _logger = createLogger("model-metadata");
 
@@ -300,6 +304,7 @@ export interface ModelsDevEnrichmentOptions {
 
 interface EnrichmentContext {
 	index: Map<string, ModelsDevModel>;
+	allProvidersIndex: ModelsDevMetaIndex | undefined;
 	fallbackContextWindows: Set<number>;
 	fallbackMaxTokens: Set<number>;
 	enrichInput: boolean;
@@ -312,7 +317,10 @@ function enrichModel<T extends ChatModelConfig>(
 	model: T,
 	ctx: EnrichmentContext,
 ): T & ModelsDevEnrichedMetadata {
-	const modelMeta = findModelDevMeta(ctx.index, model.id);
+	const modelMeta =
+		findModelDevMeta(ctx.index, model.id) ??
+		(ctx.allProvidersIndex &&
+			findModelDevMeta(ctx.allProvidersIndex, model.id));
 	if (!modelMeta) return model;
 
 	const contextWindow =
@@ -379,8 +387,12 @@ export async function enrichModelsWithModelsDev<T extends ProviderModelConfig>(
 	if (models.length === 0) return models;
 
 	let meta: Record<string, ModelsDevModel>;
+	let allProvidersMeta: ModelsDevMeta | undefined;
 	try {
 		meta = await fetchModelsDevMeta(options.providerId);
+		if (PARTIALLY_LISTED_PROVIDERS.has(options.providerId ?? "")) {
+			allProvidersMeta = await fetchModelsDevMeta();
+		}
 	} catch (error) {
 		_logger.warn("Failed to load models.dev metadata", {
 			providerId: options.providerId,
@@ -392,6 +404,7 @@ export async function enrichModelsWithModelsDev<T extends ProviderModelConfig>(
 
 	const ctx: EnrichmentContext = {
 		index: getModelMetaIndex(meta),
+		allProvidersIndex: allProvidersMeta && getModelMetaIndex(allProvidersMeta),
 		fallbackContextWindows: new Set(
 			options.fallbackContextWindows ?? [DEFAULT_CONTEXT_WINDOW, 4096],
 		),

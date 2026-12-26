@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **GMI Cloud models get GMI's own limits** — models.dev lists GMI Cloud as `gmicloud`, so pi-free missed it and could take another host's context window, output limit or image support for the same model. Models that entry does not list are still looked up across all providers.
+
 ## [2.11.0] - 2026-12-25
 
 ### Added
