@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Infron free model guide** — explain the minimum team balance and the shared daily request limit.
+
 ## [2.11.0] - 2026-12-25
 
 ### Added
