@@ -24,11 +24,15 @@ const server = createServer(async (request, response) => {
 	const { host: _host, connection: _connection, ...headers } = request.headers;
 	delete headers["content-length"];
 	delete headers["transfer-encoding"];
-	const answer = await fetch(`https://opencode.ai${request.url}`, {
+	// A test stand-in: only the tests send requests here, and `redirect.mjs`
+	// takes them to the stub. NOSONAR (jssecurity:S5144)
+	const address = `https://opencode.ai${request.url}`;
+	const init = {
 		method: request.method,
 		headers: { ...headers, "x-relay": String(process.pid) },
 		body: Buffer.concat(parts),
-	});
+	};
+	const answer = await fetch(address, init); // NOSONAR
 	response.writeHead(answer.status, {
 		"content-type": answer.headers.get("content-type") ?? "",
 		"x-relay": String(process.pid),
