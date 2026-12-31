@@ -11,12 +11,14 @@
  * table built from Agnes's docs; see `AGNES_TEXT_MODELS`.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_AGNES, PROVIDER_AGNES } from "../../constants.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 /** Augmented model shape carrying the authoritative free/paid flag. */
-type AgnesProviderModel = ProviderModelConfig & {
+type AgnesProviderModel = ChatModelConfig & {
 	_freeKnown?: boolean;
 	_isFree?: boolean;
 };
@@ -49,7 +51,8 @@ const AGNES_TEXT_MODELS: ReadonlyMap<string, { free: boolean }> = new Map([
 export async function fetchAgnesModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_AGNES,
 		BASE_URL_AGNES,
@@ -60,6 +63,7 @@ export async function fetchAgnesModels(
 		},
 		undefined,
 		signal,
+		fetchFn,
 	);
 
 	const stamped: AgnesProviderModel[] = models.flatMap((model) => {
@@ -70,3 +74,8 @@ export async function fetchAgnesModels(
 
 	return stamped;
 }
+
+export const agnesDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.agnes,
+	fetchModels: fetchAgnesModels,
+};

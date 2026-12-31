@@ -13,7 +13,7 @@ import { createJSONStore } from "./json-persistence.ts";
 import { createLogger } from "./logger.ts";
 import { resolveSafeDataFile } from "./paths.ts";
 import { recordCacheHit } from "./startup-timing.ts";
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "./types.ts";
 
 const _logger = createLogger("provider-cache");
 
@@ -25,7 +25,7 @@ interface CachedProviderModels {
 	/** Provider ID */
 	provider: string;
 	/** Cached model list */
-	models: ProviderModelConfig[];
+	models: ChatModelConfig[];
 	/** When these models were fetched */
 	fetchedAt: string; // ISO timestamp
 }
@@ -69,7 +69,7 @@ function getProviderCacheEntry(
  */
 export function loadProviderCache(
 	providerId: string,
-): ProviderModelConfig[] | undefined {
+): ChatModelConfig[] | undefined {
 	const cached = getProviderCacheEntry(providerId);
 
 	if (!cached) {
@@ -121,7 +121,7 @@ export function isProviderCacheFresh(
  */
 export async function saveProviderCache(
 	providerId: string,
-	models: ProviderModelConfig[],
+	models: ChatModelConfig[],
 ): Promise<void> {
 	await _cache.update((data) => {
 		data.providers[providerId] = {
@@ -149,7 +149,7 @@ export async function saveProviderCache(
  */
 export async function saveProviderCacheGuarded(
 	providerId: string,
-	models: ProviderModelConfig[],
+	models: ChatModelConfig[],
 ): Promise<boolean> {
 	if (!models || models.length === 0) return false;
 	const existing = getProviderCacheEntry(providerId);

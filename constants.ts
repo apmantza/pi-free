@@ -49,6 +49,7 @@ export const PROVIDER_OPENROUTER = "openrouter";
 // Provider base URLs
 // =============================================================================
 
+export const BASE_URL_KILO = "https://api.kilo.ai/api/gateway";
 export const BASE_URL_OLLAMA = "https://ollama.com/v1"; // OpenAI-compatible API endpoint
 export const BASE_URL_CLINE = "https://api.cline.bot/api/v1";
 /**

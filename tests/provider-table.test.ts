@@ -102,6 +102,24 @@ describe("PROVIDER_META", () => {
 		]);
 	});
 
+	// Pi registers each provider from its own file, so one missing from the
+	// shared list works on Pi and is silently absent from Pi Roam.
+	it("has a shared definition for every provider, naming the same one", async () => {
+		const { PROVIDER_DEFINITIONS } =
+			await import("../providers/definitions.ts");
+		const facts = (list: Iterable<{ id: string; name: string }>) =>
+			[...list].map(({ id, name }) => `${id}: ${name}`).sort();
+		expect(
+			facts(
+				PROVIDER_DEFINITIONS.map(({ providerId: id, name }) => ({ id, name })),
+			),
+		).toEqual(
+			facts(
+				keyed.map(({ id }) => ({ id, name: registered.get(id)?.name ?? "" })),
+			),
+		);
+	});
+
 	it("has its keys in the free.json template and in the docs", () => {
 		const configuration = doc("configuration.md");
 		const providers = doc("providers.md");

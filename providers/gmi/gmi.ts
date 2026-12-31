@@ -13,21 +13,12 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BASE_URL_GMI, PROVIDER_GMI } from "../../constants.ts";
-import {
-	registerNativeOpenAIProvider,
-	type NativeOpenAIProviderOptions,
-} from "../../lib/native-provider.ts";
-import { fetchGmiModels } from "./gmi-models.ts";
+import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
+import { gmiDefinition } from "./gmi-models.ts";
 
-export const gmiProviderOptions: NativeOpenAIProviderOptions = {
-	providerId: PROVIDER_GMI,
-	name: "GMI Cloud",
-	baseUrl: BASE_URL_GMI,
-	fetchModels: (apiKey, signal) => fetchGmiModels(apiKey, signal),
-};
+export { gmiDefinition as gmiProviderOptions };
 
 export default function gmiProvider(pi: ExtensionAPI): Promise<void> {
-	registerNativeOpenAIProvider(pi, gmiProviderOptions);
+	registerNativeOpenAIProvider(pi, gmiDefinition);
 	return Promise.resolve();
 }

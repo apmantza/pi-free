@@ -1,12 +1,12 @@
-import type { Model } from "@earendil-works/pi-ai/compat";
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_ZENMUX, PROVIDER_ZENMUX } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { firstPositiveLimit } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
-import { withGatewayCompat } from "../../lib/native-provider.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 import { getProxyModelCompat } from "../../lib/provider-compat.ts";
-import { isFreeModel } from "../../lib/registry.ts";
+import { isFreeModel } from "../../lib/free-models.ts";
 
 interface ZenMuxModel {
 	id: string;
@@ -74,13 +74,15 @@ function isChatModel(model: ZenMuxModel): boolean {
  */
 export async function fetchZenmuxCatalog(options: {
 	token?: string | undefined;
-	signal?: AbortSignal;
-}): Promise<{ all: ProviderModelConfig[]; free: ProviderModelConfig[] }> {
+	signal?: AbortSignal | undefined;
+	fetchFn?: typeof fetch | undefined;
+}): Promise<{ all: ChatModelConfig[]; free: ChatModelConfig[] }> {
 	const rows = await fetchCatalogRows<ZenMuxModel>({
 		providerId: PROVIDER_ZENMUX,
 		url: `${BASE_URL_ZENMUX}/models`,
 		apiKey: options.token,
 		signal: options.signal,
+		fetchFn: options.fetchFn,
 	});
 	// Chat entries only; see isChatModel.
 	const chatModels = rows.filter(isChatModel);
@@ -109,7 +111,7 @@ export async function fetchZenmuxCatalog(options: {
 			compat: getProxyModelCompat(model),
 			// Other prices (audio, search) do not make a missing token price $0.
 			_pricingKnown: inputPrice !== undefined && outputPrice !== undefined,
-		} as ProviderModelConfig & { _pricingKnown?: boolean };
+		} as ChatModelConfig & { _pricingKnown?: boolean };
 	});
 
 	const all = await safeEnrichModelsWithModelsDev(mapped, {
@@ -121,19 +123,9 @@ export async function fetchZenmuxCatalog(options: {
 	return { all, free };
 }
 
-function toZenmuxModel(
-	model: ProviderModelConfig,
-): Model<"openai-completions"> {
-	return withGatewayCompat({
-		...model,
-		api: "openai-completions",
-		provider: PROVIDER_ZENMUX,
-		baseUrl: model.baseUrl ?? BASE_URL_ZENMUX,
-	} as Model<"openai-completions">);
-}
-
-export function toZenmuxModels(
-	models: ProviderModelConfig[],
-): Model<"openai-completions">[] {
-	return models.map(toZenmuxModel);
-}
+export const zenmuxDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.zenmux,
+	publicCatalog: true,
+	fetchModels: async (apiKey, signal, fetchFn) =>
+		(await fetchZenmuxCatalog({ token: apiKey, signal, fetchFn })).all,
+};

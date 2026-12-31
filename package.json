@@ -76,6 +76,7 @@
 		"@vitest/ui": "^5.0.0",
 		"esbuild": "^0.28.1",
 		"knip": "6.57.0",
+		"oxc-parser": "0.162.0",
 		"oxfmt": "0.83.0",
 		"oxlint": "1.98.0",
 		"publint": "0.3.25",

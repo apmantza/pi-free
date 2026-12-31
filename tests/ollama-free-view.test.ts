@@ -10,6 +10,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { isChatModelConfig } from "../lib/types.ts";
 
 let home: string;
 
@@ -91,7 +92,7 @@ it("classifies a probe-filtered catalog republished through ingest", async () =>
 	const { createOllamaProvider } =
 		await import("../providers/ollama/ollama.ts");
 	const handle = createOllamaProvider();
-	const survivors = handle.stored.all.slice(1);
+	const survivors = handle.stored.all.slice(1).filter(isChatModelConfig);
 	handle.ingest(survivors);
 	expect(handle.stored.all.map((m) => m.id)).toEqual(
 		survivors.map((m) => m.id),

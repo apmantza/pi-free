@@ -29,22 +29,14 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BASE_URL_INFRON, PROVIDER_INFRON } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { fetchInfronModels } from "./infron-models.ts";
 import { registerInfronRateLimitContinuation } from "./infron-continuation.ts";
+import { infronDefinition } from "./infron-models.ts";
 
-/** Everything Pi registers for Infron; tests drive the same object. */
-export const infronProviderOptions = {
-	providerId: PROVIDER_INFRON,
-	name: "Infron AI",
-	baseUrl: BASE_URL_INFRON,
-	fetchModels: (apiKey: string, signal?: AbortSignal) =>
-		fetchInfronModels(apiKey, signal),
-};
+export { infronDefinition as infronProviderOptions };
 
 export default function infronProvider(pi: ExtensionAPI): Promise<void> {
 	registerInfronRateLimitContinuation(pi);
-	registerNativeOpenAIProvider(pi, infronProviderOptions);
+	registerNativeOpenAIProvider(pi, infronDefinition);
 	return Promise.resolve();
 }

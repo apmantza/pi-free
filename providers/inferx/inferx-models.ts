@@ -28,11 +28,13 @@
  * "InferX Free" plan is a billing-layer tier this catalog does not expose.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_INFERX, PROVIDER_INFERX } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { isLikelyReasoningModel } from "../../lib/provider-compat.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("inferx-models");
 
@@ -79,7 +81,8 @@ export function isInferxReasoningModel(model: {
 export async function fetchInferxModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_INFERX,
 		BASE_URL_INFERX,
@@ -87,6 +90,7 @@ export async function fetchInferxModels(
 		{ contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS },
 		{ detectReasoning: isInferxReasoningModel },
 		signal,
+		fetchFn,
 	);
 
 	const chatModels = models.filter((model) => isInferxChatModel(model.id));
@@ -102,3 +106,8 @@ export async function fetchInferxModels(
 	}
 	return chatModels;
 }
+
+export const inferxDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.inferx,
+	fetchModels: fetchInferxModels,
+};

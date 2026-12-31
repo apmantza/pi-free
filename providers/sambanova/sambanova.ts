@@ -28,40 +28,23 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BASE_URL_SAMBANOVA, PROVIDER_SAMBANOVA } from "../../constants.ts";
 import { createOpenAIAvailabilityProbe } from "../../lib/provider-probe.ts";
 import {
 	registerNativeAvailabilityProbe,
 	registerNativeOpenAIProvider,
 } from "../../lib/native-provider.ts";
-import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
+import { sambanovaDefinition } from "./sambanova-models.ts";
 
 export default function sambanovaProvider(pi: ExtensionAPI): Promise<void> {
-	const handle = registerNativeOpenAIProvider(pi, {
-		providerId: PROVIDER_SAMBANOVA,
-		name: "SambaNova",
-		baseUrl: BASE_URL_SAMBANOVA,
-		// The shared fetcher stamps pricing provenance per row: a row without
-		// `pricing` stays unknown instead of a $0 free model (defect shape 15).
-		fetchModels: (apiKey, signal) =>
-			fetchOpenAICompatibleModels(
-				"sambanova",
-				BASE_URL_SAMBANOVA,
-				apiKey,
-				{ maxTokens: 8_192 },
-				{},
-				signal,
-			),
-		tosUrl: "https://sambanova.ai/terms",
-	});
+	const handle = registerNativeOpenAIProvider(pi, sambanovaDefinition);
 	// Registered keyless too: the probe resolves the key when it runs, so a
 	// /login during the session is honored (#690).
 	registerNativeAvailabilityProbe(pi, {
-		providerId: PROVIDER_SAMBANOVA,
-		label: "SambaNova",
+		providerId: sambanovaDefinition.providerId,
+		label: sambanovaDefinition.name,
 		probe: createOpenAIAvailabilityProbe(
-			PROVIDER_SAMBANOVA,
-			BASE_URL_SAMBANOVA,
+			sambanovaDefinition.providerId,
+			sambanovaDefinition.baseUrl,
 		),
 		handle,
 	});

@@ -1,6 +1,12 @@
 {
 	"$schema": "./node_modules/knip/configuration_schema.json",
-	"entry": ["index.ts", "config.ts", "scripts/*.mjs", "scripts/*.ts"],
+	"entry": [
+		"index.ts",
+		"config.ts",
+		"providers/definitions.ts",
+		"scripts/*.mjs",
+		"scripts/*.ts"
+	],
 	"project": [
 		"*.ts",
 		"lib/**/*.ts",

@@ -14,8 +14,7 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "./provider-compat.ts";
-import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import type { ChatModelConfig, ProviderModelConfig } from "./types.ts";
+import type { ChatModelConfig } from "./types.ts";
 
 /**
  * Optional callbacks that providers can pass to
@@ -203,12 +202,10 @@ export function firstPositiveLimit(
 }
 
 /**
- * Map OpenRouter/Kilo API model to ProviderModelConfig
+ * Map OpenRouter/Kilo API model to ChatModelConfig
  * Shared between OpenRouter and Kilo providers
  */
-export function mapOpenRouterModel(
-	m: OpenRouterCatalogRow,
-): ProviderModelConfig {
+export function mapOpenRouterModel(m: OpenRouterCatalogRow): ChatModelConfig {
 	const promptPrice = parseCatalogPrice(m.pricing?.prompt);
 	const completionPrice = parseCatalogPrice(m.pricing?.completion);
 	const supportedParameters = m.supported_parameters ?? [];
@@ -245,7 +242,7 @@ export function mapOpenRouterModel(
 			_freeKnown: true,
 			_isFree: m.isFree,
 		}),
-	} as ProviderModelConfig & {
+	} as ChatModelConfig & {
 		_pricingKnown?: boolean;
 		_freeKnown?: boolean;
 		_isFree?: boolean;
@@ -349,10 +346,10 @@ function resolveOpenAIReasoning(
 function resolveOpenAIInput(
 	m: OpenAIModelEntry,
 	defaults: OpenAIModelDefaults,
-): PiProviderModelConfig["input"] {
+): ChatModelConfig["input"] {
 	const hasVision = m.input_modalities?.includes("image") ?? false;
 	return (
-		(defaults.input as PiProviderModelConfig["input"]) ??
+		(defaults.input as ChatModelConfig["input"]) ??
 		(hasVision ? ["text", "image"] : ["text"])
 	);
 }
@@ -420,6 +417,7 @@ export async function fetchOpenAICompatibleModels(
 	defaults: OpenAIModelDefaults = {},
 	callbacks: OpenAIModelCallbacks = {},
 	signal?: AbortSignal,
+	fetchFn?: typeof fetch,
 ): Promise<ChatModelConfig[]> {
 	const logger = createLogger(providerId);
 	const detectReasoning = callbacks.detectReasoning ?? isLikelyReasoningModel;
@@ -432,6 +430,7 @@ export async function fetchOpenAICompatibleModels(
 		url: `${baseUrl}/models`,
 		apiKey,
 		signal,
+		fetchFn,
 		timeoutMs: 30_000,
 	});
 

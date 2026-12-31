@@ -9,16 +9,10 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BASE_URL_FASTROUTER, PROVIDER_FASTROUTER } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { fetchFastrouterModels } from "./fastrouter-models.ts";
+import { fastrouterDefinition } from "./fastrouter-models.ts";
 
 export default function fastrouterProvider(pi: ExtensionAPI): Promise<void> {
-	registerNativeOpenAIProvider(pi, {
-		providerId: PROVIDER_FASTROUTER,
-		name: "FastRouter",
-		baseUrl: BASE_URL_FASTROUTER,
-		fetchModels: (apiKey, signal) => fetchFastrouterModels(apiKey, signal),
-	});
+	registerNativeOpenAIProvider(pi, fastrouterDefinition);
 	return Promise.resolve();
 }

@@ -29,11 +29,12 @@
  * $0/$0 per million via its nvidia route (2026-08-26 audit).
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { type ChatModelConfig } from "../../lib/types.ts";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_MERGE, PROVIDER_MERGE } from "../../constants.ts";
 import { fetchCatalogPage } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("merge-models");
 
@@ -241,12 +242,13 @@ interface MergeCatalogPaging {
 export async function fetchMergeModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	if (!apiKey) {
 		_logger.warn("Merge catalog requires an API key; skipping fetch");
 		return [];
 	}
-	const models: ProviderModelConfig[] = [];
+	const models: ChatModelConfig[] = [];
 	let cursor: string | undefined;
 	// Hard page cap: 500/page means this can only trip on a runaway gateway.
 	for (let page = 0; page < 20; page++) {
@@ -259,7 +261,7 @@ export async function fetchMergeModels(
 		const { rows, paging } = await fetchCatalogPage<
 			MergeCatalogModel,
 			MergeCatalogPaging
-		>({ providerId: PROVIDER_MERGE, url, apiKey, signal });
+		>({ providerId: PROVIDER_MERGE, url, apiKey, signal, fetchFn });
 		for (const entry of rows) {
 			const mapped = mapMergeModel(entry);
 			if (mapped) models.push(mapped);
@@ -278,3 +280,8 @@ export async function fetchMergeModels(
 	}
 	return models;
 }
+
+export const mergeDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.merge,
+	fetchModels: fetchMergeModels,
+};

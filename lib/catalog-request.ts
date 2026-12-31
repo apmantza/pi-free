@@ -112,6 +112,8 @@ interface CatalogRequest {
 	headers?: Record<string, string>;
 	signal?: AbortSignal | undefined;
 	timeoutMs?: number;
+	/** Default: the global `fetch`. */
+	fetchFn?: typeof fetch | undefined;
 }
 
 /** Fetch a catalog and return its rows: `{ data: [...] }` or a bare list. */
@@ -140,6 +142,7 @@ export async function fetchCatalogPage<Row, Paging = unknown>(
 		3,
 		1000,
 		options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
+		...(options.fetchFn ? [options.fetchFn] : []),
 	);
 	if (!response.ok) {
 		const reason = await upstreamErrorReason(response, apiKey ?? "");

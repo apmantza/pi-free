@@ -24,8 +24,7 @@
  * runtime model api.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { type ChatModelConfig } from "../../lib/types.ts";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import type { Api } from "@earendil-works/pi-ai/compat";
 import { BASE_URL_COMMANDCODE, PROVIDER_COMMANDCODE } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
@@ -36,6 +35,8 @@ import {
 	MODEL_REASONING,
 	MODEL_MAX_OUTPUT_TOKENS,
 } from "./commandcode-pricing.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("commandcode-models");
 
@@ -129,14 +130,16 @@ export function mapCommandCodeModel(
 export async function fetchCommandCodeModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const entries = await fetchCatalogRows<CommandCodeCatalogModel>({
 		providerId: PROVIDER_COMMANDCODE,
 		url: `${BASE_URL_COMMANDCODE}/models`,
 		apiKey,
 		signal,
+		fetchFn,
 	});
-	const models: ProviderModelConfig[] = [];
+	const models: ChatModelConfig[] = [];
 	for (const entry of entries) {
 		const mapped = mapCommandCodeModel(entry);
 		if (mapped) models.push(mapped);
@@ -155,3 +158,15 @@ export async function fetchCommandCodeModels(
 export function apiForModel(modelId: string): Api {
 	return apiForCommandCodeModel(modelId);
 }
+
+export const commandcodeDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.commandcode,
+	fetchModels: fetchCommandCodeModels,
+	apiForModel,
+	// The OpenAI client appends only `/chat/completions` to a base URL ending
+	// in `/v1`; the Anthropic SDK appends `/v1/messages` itself
+	// (`.../provider/v1/v1/messages` is a 404).
+	protocolBaseUrls: {
+		"anthropic-messages": BASE_URL_COMMANDCODE.replace(/\/v1$/, ""),
+	},
+};

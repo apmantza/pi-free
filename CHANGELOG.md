@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **TokenRouter compaction and summary requests are shaped like ordinary ones** — they now carry `reasoning_split: true`, and a reasoning effort TokenRouter does not accept is mapped (`high` is sent as `xhigh`) or left out. Only ordinary turns did this before. MiniMax's inline `<think>` tags are still taken out of ordinary replies only.
 - **Infron free model guide** — explain the minimum team balance and the shared daily request limit.
 
 ## [2.11.0] - 2026-12-25

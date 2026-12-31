@@ -1,170 +1,77 @@
 import type {
-	Credential,
-	Model,
-	Provider,
-	RefreshModelsContext,
-} from "@earendil-works/pi-ai/compat";
-import type {
 	ExtensionAPI,
 	ExtensionCommandContext,
-	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
 import { applyHidden, getOllamaApiKey } from "../../config.ts";
-import { BASE_URL_OLLAMA, PROVIDER_OLLAMA } from "../../constants.ts";
+import { PROVIDER_OLLAMA } from "../../constants.ts";
 import {
-	filterNativeModels,
-	refreshNativeProviderModels,
+	createNativeOpenAIProvider,
+	type NativeOpenAIProviderHandle,
 	registerNativeProvider,
 	registerNativeProviderRefresh,
 	registerNativeProviderToggle,
-	withGatewayCompat,
 } from "../../lib/native-provider.ts";
 import { areAllModelsFresh } from "../../lib/probe-cache.ts";
-import {
-	notifyProbeSummary,
-	type ProbeSummary,
-} from "../../lib/provider-probe.ts";
 import {
 	loadProviderCache,
 	saveProviderCacheGuarded,
 } from "../../lib/provider-cache.ts";
 import {
+	notifyProbeSummary,
+	type ProbeSummary,
+} from "../../lib/provider-probe.ts";
+import { registerWithGlobalToggle } from "../../lib/registry.ts";
+import {
 	trackDetachedSessionStart,
 	wrapSessionStartHandler,
 } from "../../lib/session-start-metrics.ts";
-import { registerWithGlobalToggle, isFreeModel } from "../../lib/registry.ts";
-import { lazyOpenAICompletionsApi } from "../../lib/lazy-compat.ts";
+import { type ChatModelConfig, isChatModelConfig } from "../../lib/types.ts";
+import { ollamaAuth } from "./ollama-auth.ts";
+import { ollamaDefinition } from "./ollama-models.ts";
 import {
 	fetchUsage,
 	formatUsage,
 	formatUsageStatusColored,
 } from "./ollama-usage.ts";
-import { enhanceWithCI, type StoredModels } from "../../provider-helper.ts";
-import { isChatModelConfig } from "../../lib/types.ts";
-import { ollamaAuth } from "./ollama-auth.ts";
 
 export interface OllamaProviderDeps {
-	fallbackModels: ProviderModelConfig[];
+	fallbackModels: ChatModelConfig[];
 	fetchModels: (
 		apiKey: string,
-		cachedModels?: ProviderModelConfig[],
+		cachedModels?: ChatModelConfig[],
 		signal?: AbortSignal,
-	) => Promise<ProviderModelConfig[]>;
+	) => Promise<ChatModelConfig[]>;
 	probeModels: (
 		apiKey: string,
-		models: ProviderModelConfig[],
-		applyModels: (models: ProviderModelConfig[]) => void,
+		models: ChatModelConfig[],
+		applyModels: (models: ChatModelConfig[]) => void,
 		options?: { useCache?: boolean; onHidden?: () => void },
 	) => Promise<ProbeSummary>;
 }
 
-/** Native Ollama Cloud provider handle used by the extension factory and probes. */
-export interface OllamaNativeProvider {
-	provider: Provider<"openai-completions">;
-	stored: StoredModels;
-	/** Republish a catalog; the free view is classified, never supplied. */
-	ingest: (models: ProviderModelConfig[]) => void;
-}
-
-type OllamaModel = Model<"openai-completions">;
-
-function credentialToken(credential?: Credential): string | undefined {
-	if (!credential) return getOllamaApiKey();
-	if (credential.type === "api_key") {
-		return credential.key ?? getOllamaApiKey();
-	}
-	return getOllamaApiKey();
-}
-
-function toOllamaModel(model: ProviderModelConfig): OllamaModel {
-	return withGatewayCompat({
-		...model,
-		api: "openai-completions",
-		provider: PROVIDER_OLLAMA,
-		baseUrl: BASE_URL_OLLAMA,
-	} as OllamaModel);
-}
-
-function toOllamaModels(models: ProviderModelConfig[]): OllamaModel[] {
-	// Chat-only catalog: image/classifier entries cannot be served as chat
-	// models (pi 1.x union).
-	return models.filter(isChatModelConfig).map(toOllamaModel);
-}
-
 export function createOllamaProvider(
 	deps: OllamaProviderDeps,
-	initialModels: ProviderModelConfig[] = deps.fallbackModels,
-): OllamaNativeProvider {
-	const streams = lazyOpenAICompletionsApi();
-	const stored: StoredModels = { free: [], all: [] };
-
-	/**
-	 * Publish a catalog with its free view classified like every other custom
-	 * native provider. A blind `stored.free = models` showed paid models in the
-	 * free view after a store restore, for the startup fallback seed until the
-	 * first refresh, and after every probe republish (#675): Ollama Cloud bills
-	 * every cloud model per token.
-	 */
-	function publishModels(models: OllamaModel[]): void {
-		stored.all = models;
-		stored.free = models.filter((model) =>
-			isFreeModel({ ...model, provider: PROVIDER_OLLAMA }, models),
-		);
-	}
-
-	function ingest(models: ProviderModelConfig[]): void {
-		publishModels(toOllamaModels(enhanceWithCI(models, PROVIDER_OLLAMA)));
-	}
-
-	ingest(initialModels);
-
-	async function refreshOllamaModels(
-		context: RefreshModelsContext,
-	): Promise<void> {
-		await refreshNativeProviderModels(
-			PROVIDER_OLLAMA,
-			context,
-			publishModels,
-			async () => {
-				const token = credentialToken(context.credential);
-				if (!token) return [];
-				const fresh = await deps.fetchModels(
-					token,
-					loadProviderCache(PROVIDER_OLLAMA),
-					context.signal,
-				);
-				// A degenerate/empty fetch must not overwrite the capability cache —
-				// return before saving so refreshNativeProviderModels' empty-retain
-				// path keeps both the previous catalog AND the previous cache.
-				if (fresh.length === 0) return [];
-				await saveProviderCacheGuarded(PROVIDER_OLLAMA, fresh);
-				return toOllamaModels(enhanceWithCI(fresh, PROVIDER_OLLAMA));
-			},
-			publishModels,
-			stored,
-		);
-	}
-
-	const provider: Provider<"openai-completions"> = {
-		id: PROVIDER_OLLAMA,
-		name: "Ollama Cloud",
-		baseUrl: BASE_URL_OLLAMA,
-		headers: { "User-Agent": "pi-free-providers" },
+	initialModels: ChatModelConfig[] = deps.fallbackModels,
+): NativeOpenAIProviderHandle {
+	return createNativeOpenAIProvider({
+		...ollamaDefinition,
+		initialModels,
 		auth: ollamaAuth,
-		getModels: () =>
-			(stored.all.length > 0 ? stored.all : stored.free) as OllamaModel[],
-		filterModels: (models) =>
-			filterNativeModels(PROVIDER_OLLAMA, models, {
-				freeModels: stored.free,
-			}),
-		refreshModels: refreshOllamaModels,
-		stream: (model, context, options) =>
-			streams.stream(model, context, options),
-		streamSimple: (model, context, options) =>
-			streams.streamSimple(model, context, options),
-	};
-
-	return { provider, stored, ingest };
+		getApiKey: getOllamaApiKey,
+		fetchModels: async (apiKey, signal) => {
+			const fresh = await deps.fetchModels(
+				apiKey,
+				loadProviderCache(PROVIDER_OLLAMA),
+				signal,
+			);
+			// An empty fetch must not overwrite the capability cache; the shared
+			// refresh keeps the previous catalog.
+			if (fresh.length > 0) {
+				await saveProviderCacheGuarded(PROVIDER_OLLAMA, fresh);
+			}
+			return fresh;
+		},
+	});
 }
 
 export function registerOllamaProvider(
@@ -172,24 +79,21 @@ export function registerOllamaProvider(
 	deps: OllamaProviderDeps,
 ): void {
 	const cachedModels = loadProviderCache(PROVIDER_OLLAMA);
-	const initialModels =
-		cachedModels && cachedModels.length > 0
-			? cachedModels
-			: deps.fallbackModels;
 	const { provider, stored, ingest } = createOllamaProvider(
 		deps,
-		initialModels,
+		cachedModels?.length ? cachedModels : undefined,
 	);
 	registerNativeProvider(pi, provider);
 
 	const reRegister = () => {
 		registerNativeProvider(pi, provider);
 	};
-	const applyModelList = (models: ProviderModelConfig[]) => {
+	const applyModelList = (models: ChatModelConfig[]) => {
 		ingest(models);
 		registerNativeProvider(pi, provider);
 	};
-	const currentModels = () => applyHidden(stored.all, PROVIDER_OLLAMA);
+	const currentModels = () =>
+		applyHidden(stored.all, PROVIDER_OLLAMA).filter(isChatModelConfig);
 
 	registerWithGlobalToggle(
 		PROVIDER_OLLAMA,
@@ -325,7 +229,7 @@ export function registerOllamaProvider(
 	});
 
 	const runProbeInBackground = (
-		models: ProviderModelConfig[],
+		models: ChatModelConfig[],
 	): Promise<ProbeSummary> | undefined => {
 		if (
 			areAllModelsFresh(

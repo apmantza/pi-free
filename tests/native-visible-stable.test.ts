@@ -35,10 +35,10 @@ import {
 	DefaultResourceLoader,
 	type ExtensionAPI,
 	ModelRuntime,
-	type ProviderModelConfig,
 	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../lib/types.ts";
 import { afterEach, expect, it, vi } from "vitest";
 import { removeHome } from "./helpers/remove-home.ts";
 
@@ -196,7 +196,7 @@ it("llm7 keeps exactly its free selectors through every startup transition, in a
 	});
 });
 
-function cfg(id: string, input: number): ProviderModelConfig {
+function cfg(id: string, input: number): ChatModelConfig {
 	return {
 		id,
 		name: `Model ${id}`,
@@ -461,7 +461,7 @@ it("/probe-routeway probes with the credential current when it runs, logged in a
 /** A keyed native OpenAI provider over a stubbed catalog fetch. */
 async function nativeFactory(
 	providerId: string,
-	fetchModels: () => Promise<ProviderModelConfig[]>,
+	fetchModels: () => Promise<ChatModelConfig[]>,
 ): Promise<Factory> {
 	await freshModules();
 	const { registerNativeOpenAIProvider, createNativeApiKeyAuth } =

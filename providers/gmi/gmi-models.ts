@@ -23,11 +23,13 @@
  * `is_free: true` row; no hardcoded date windows to maintain.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_GMI, PROVIDER_GMI } from "../../constants.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
-type GmiModel = ProviderModelConfig & {
+type GmiModel = ChatModelConfig & {
 	_freeKnown?: boolean;
 	_isFree?: boolean;
 	_pricingKnown?: boolean;
@@ -72,7 +74,8 @@ function distrustUnflaggedZero(models: readonly GmiModel[]): GmiModel[] {
 export async function fetchGmiModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_GMI,
 		BASE_URL_GMI,
@@ -83,7 +86,13 @@ export async function fetchGmiModels(
 		},
 		undefined,
 		signal,
+		fetchFn,
 	);
 
 	return oneModelPerId(distrustUnflaggedZero(models));
 }
+
+export const gmiDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.gmi,
+	fetchModels: fetchGmiModels,
+};

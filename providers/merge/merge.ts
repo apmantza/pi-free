@@ -33,21 +33,12 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BASE_URL_MERGE, PROVIDER_MERGE } from "../../constants.ts";
-import {
-	registerNativeOpenAIProvider,
-	type NativeOpenAIProviderOptions,
-} from "../../lib/native-provider.ts";
-import { fetchMergeModels } from "./merge-models.ts";
+import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
+import { mergeDefinition } from "./merge-models.ts";
 
-export const mergeProviderOptions: NativeOpenAIProviderOptions = {
-	providerId: PROVIDER_MERGE,
-	name: "Merge Gateway",
-	baseUrl: BASE_URL_MERGE,
-	fetchModels: (apiKey, signal) => fetchMergeModels(apiKey, signal),
-};
+export { mergeDefinition as mergeProviderOptions };
 
 export default function mergeProvider(pi: ExtensionAPI): Promise<void> {
-	registerNativeOpenAIProvider(pi, mergeProviderOptions);
+	registerNativeOpenAIProvider(pi, mergeDefinition);
 	return Promise.resolve();
 }

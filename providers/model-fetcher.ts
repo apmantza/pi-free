@@ -6,7 +6,7 @@
 import { fetchCatalogRows } from "../lib/catalog-request.ts";
 import type { OpenRouterCatalogRow } from "../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../lib/model-metadata.ts";
-import type { ProviderModelConfig } from "../lib/types.ts";
+import type { ChatModelConfig } from "../lib/types.ts";
 import { mapOpenRouterModel } from "../lib/util.ts";
 
 interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
@@ -32,15 +32,17 @@ interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
 	adaptRow?: (row: Row) => OpenRouterCatalogRow | undefined;
 	/** Abort signal owned by the native provider refresh lifecycle. */
 	signal?: AbortSignal | undefined;
+	/** Default: the global `fetch`. */
+	fetchFn?: typeof fetch | undefined;
 }
 
 /**
  * Fetch models from an OpenRouter-compatible API.
- * Handles response parsing, filtering, and mapping to ProviderModelConfig.
+ * Handles response parsing, filtering, and mapping to ChatModelConfig.
  */
 export async function fetchOpenRouterCompatibleModels<
 	Row extends OpenRouterCatalogRow = OpenRouterCatalogRow,
->(options: FetchModelsOptions<Row>): Promise<ProviderModelConfig[]> {
+>(options: FetchModelsOptions<Row>): Promise<ChatModelConfig[]> {
 	const { baseUrl, apiKey, excludeOutputModalities, adaptRow, signal } =
 		options;
 
@@ -49,6 +51,7 @@ export async function fetchOpenRouterCompatibleModels<
 		url: `${baseUrl}/models`,
 		apiKey,
 		signal,
+		fetchFn: options.fetchFn,
 		headers: { "User-Agent": "pi-free-providers" },
 	});
 

@@ -53,10 +53,9 @@ export interface StoredModels {
  * Enhance all model names with Coding Index scores
  * Use this for direct provider registration (not through setupProvider)
  */
-export function enhanceWithCI(
-	models: Array<ProviderModelConfig & ModelsDevEnrichedMetadata>,
-	providerId?: string,
-): ProviderModelConfig[] {
+export function enhanceWithCI<
+	T extends { id: string; name: string } & ModelsDevEnrichedMetadata,
+>(models: T[], providerId?: string): T[] {
 	return models.map((m) => ({
 		...m,
 		name: enhanceModelNameWithCodingIndex(

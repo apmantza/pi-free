@@ -20,7 +20,6 @@
  * the user's money.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	BASE_URL_AMD_TOKENLAB,
 	PROVIDER_AMD_TOKENLAB,
@@ -28,6 +27,8 @@ import {
 import { createLogger } from "../../lib/logger.ts";
 import { type ChatModelConfig, isChatModelConfig } from "../../lib/types.ts";
 import { fetchOpenRouterCompatibleModels } from "../model-fetcher.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("amd-tokenlab-models");
 
@@ -49,12 +50,14 @@ function withoutThinkingFormat(
 export async function fetchAmdTokenlabModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const models = await fetchOpenRouterCompatibleModels({
 		providerId: PROVIDER_AMD_TOKENLAB,
 		baseUrl: BASE_URL_AMD_TOKENLAB,
 		apiKey,
 		signal,
+		fetchFn,
 	});
 	if (models.length === 0) {
 		_logger.warn("[amd-tokenlab] Catalog returned no usable chat models");
@@ -66,3 +69,8 @@ export async function fetchAmdTokenlabModels(
 		_isFree: true,
 	}));
 }
+
+export const amdTokenlabDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE["amd-tokenlab"],
+	fetchModels: fetchAmdTokenlabModels,
+};
