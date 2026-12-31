@@ -63,7 +63,14 @@ See [Commands](commands.md#probe-commands) for the command list.
 
 `/free-usage` shows how much of each provider was used in this session, the last 24 hours and the last 30 days: requests, failed requests (`×429` marks the rate-limited ones), and input, cached and output tokens. It covers pi-free's providers and Pi's OpenRouter. Free models are listed one by one; the rest is one `(not free)` line per provider. That is the free view's verdict: a provider that publishes no prices, such as Ollama Cloud, lands there too. All of Pi's own session folders are read, subagents' included, plus the folder of the running session if you chose another. A quota the provider reported itself appears separately under "Left, as reported by the provider".
 
-The numbers come from the session files Pi saves, so earlier use shows up too and pi-free stores nothing extra. A failed request counts. A forked session's own numbers include the requests before the fork; the longer periods count each request once. Not counted: conversation summaries (Pi saves their tokens without the model), automatic retries inside Pi's connection code, deleted sessions, sessions Pi was told not to save (except the running one), and use of the same key outside Pi. Providers reset their limits at different times, so "last 24 hours" may differ from their day.
+The numbers come from the session files Pi saves, so earlier use shows up too and pi-free stores nothing extra. A failed request counts. A forked session's own numbers include the requests before the fork; the longer periods count each request once. Not counted: conversation summaries (Pi saves their tokens without the model), automatic retries inside Pi's connection code, deleted sessions, sessions Pi was told not to save (except the running one), and use of the same key outside Pi. Requests are counted per provider, whichever key they used.
+
+Where a provider publishes a daily limit of requests, one more section sets your free requests against it: "orcarouter: about 12 of 50 used today". It is an estimate from the same session files, not the provider's figure.
+
+- Only requests to models that are free now count. Refused ones (`429`) and each retry count too, because providers do not say whether they do.
+- The day starts over at 00:00 UTC for OrcaRouter, Merge, Routeway, FastRouter, CommandCode and Infron. Requesty and SambaNova do not publish the time, so their last 24 hours are shown.
+- FastRouter and SambaNova limit each model on its own. Requesty allows 200 or 1,000, depending on the account, so it reads "of at least 200". SambaNova has no free models today and shows nothing.
+- Limits in tokens (Xkiro, AnyAPI) or per minute are not estimated.
 
 ## Optional telemetry
 

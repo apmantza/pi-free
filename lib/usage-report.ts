@@ -8,6 +8,7 @@ import { createReadStream } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { PROVIDER_OPENROUTER } from "../constants.ts";
+import { countedSince, DAY_MS, dailyLimit } from "./daily-use.ts";
 import { isOpenRouterFreeModel } from "./free-models.ts";
 import {
 	isOpenRouterPaidModel,
@@ -17,8 +18,8 @@ import { PI_DATA_DIR } from "./paths.ts";
 import { formatQuotaStatus } from "./quota-monitor.ts";
 import { getProviderRegistry } from "./registry.ts";
 import { classifyError } from "./telemetry.ts";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import type { ProviderFacts } from "./provider-definition.ts";
+import { PROVIDER_TABLE } from "../providers/provider-table.ts";
 
 /** The part of Pi's command and event context this module reads. */
 interface UsageContext {
@@ -324,6 +325,36 @@ function section(
 	return [...lines, ""];
 }
 
+/**
+ * Free requests against each known daily limit. Refused ones count: whether the
+ * provider counts them is not published, and leaving them out could promise
+ * too much.
+ */
+function dailyEstimates(requests: UsageRequest[], now: number): string[] {
+	const facts: ProviderFacts[] = Object.values(PROVIDER_TABLE);
+	const lines: string[] = [];
+	for (const { providerId, usage } of facts) {
+		const daily = dailyLimit(usage);
+		const free = getProviderRegistry().get(providerId)?.stored.free;
+		if (daily === undefined || free === undefined) continue;
+		const since = countedSince(daily, now);
+		const used = new Map<string, number>();
+		for (const { provider, model, timestamp } of requests) {
+			if (provider !== providerId || timestamp < since) continue;
+			if (!free.some(({ id }) => id === model)) continue;
+			const name = daily.perModel ? `${providerId} ${model}` : providerId;
+			used.set(name, (used.get(name) ?? 0) + 1);
+		}
+		const limit = `${daily.atLeast ? "at least " : ""}${daily.limit}`;
+		const when = daily.utcDay
+			? "today (starts over at 00:00 UTC)"
+			: "in the last 24 hours (when its day starts over is not published)";
+		for (const [name, count] of [...used].sort((a, b) => b[1] - a[1]))
+			lines.push(`  ${name}: about ${count} of ${limit} used ${when}`);
+	}
+	return lines;
+}
+
 /** The `/free-usage` text. */
 export async function buildUsageReport(
 	ctx: UsageContext,
@@ -354,6 +385,14 @@ export async function buildUsageReport(
 		...section("Last 24 hours", day, rowName),
 		...section("Last 30 days", month, rowName),
 	];
+	const estimates = dailyEstimates(month, now);
+	if (estimates.length > 0) {
+		lines.push(
+			"Free requests, as counted here, against the published daily limit",
+			...estimates,
+			"",
+		);
+	}
 	const quotas = [...new Set(month.map((r) => r.provider))]
 		.map(formatQuotaStatus)
 		.filter((line) => line !== undefined);
@@ -366,7 +405,7 @@ export async function buildUsageReport(
 		);
 	}
 	lines.push(
-		"Not counted: conversation summaries, automatic retries inside Pi's connection code, other sessions that were deleted, not saved, or saved in another folder, and use outside Pi.",
+		"Not counted: conversation summaries, automatic retries inside Pi's connection code, other sessions that were deleted, not saved, or saved in another folder, and use outside Pi. Requests are counted per provider, whichever key they used.",
 	);
 	return lines.join("\n");
 }
