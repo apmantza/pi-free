@@ -9,6 +9,7 @@
  * Pi's config from a Pi Roam server, and no Pi test notices.
  */
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -34,21 +35,76 @@ const PI_SIDE = [
 	"lib/pi-ai-loader.ts",
 ];
 
-/** Every module a file names; undefined for one only known when it runs. */
-function imports(file: string): (string | undefined)[] {
-	const { module, errors } = parseSync(file, readFileSync(file, "utf8"));
+/** Parts of an import or export that name no module themselves. */
+const NAMES_ONLY = [
+	"ImportSpecifier",
+	"ImportDefaultSpecifier",
+	"ImportNamespaceSpecifier",
+	"ImportAttribute",
+	"TSImportEqualsDeclaration",
+	"ExportSpecifier",
+	"ExportDefaultDeclaration",
+	"TSExportAssignment",
+	"TSNamespaceExportDeclaration",
+];
+
+type Node = { type: string; [key: string]: unknown };
+const isNode = (value: unknown): value is Node =>
+	typeof (value as Node | null)?.type === "string";
+
+/**
+ * Every module a file names, and what cannot be followed. An import form this
+ * does not know counts as one that cannot.
+ */
+function imports(file: string): { targets: string[]; unknown: string[] } {
+	const { program, comments, errors } = parseSync(
+		file,
+		readFileSync(file, "utf8"),
+	);
 	expect(errors, file).toEqual([]);
-	const source = readFileSync(file, "utf8");
-	return [
-		...module.staticImports.map((entry) => entry.moduleRequest.value),
-		...module.staticExports.flatMap((entry) =>
-			entry.entries.flatMap((item) => item.moduleRequest?.value ?? []),
-		),
-		...module.dynamicImports.map(({ moduleRequest: { start, end } }) => {
-			const literal = /^"([^"\\]*)"$/.exec(source.slice(start, end));
-			return literal?.[1];
-		}),
-	];
+	const targets: string[] = [];
+	const unknown = comments
+		.filter(({ value }) => value.startsWith("/") && value.includes("<ref"))
+		.map(() => "reference comment");
+	const take = (from: unknown) => {
+		if (isNode(from) && typeof from["value"] === "string")
+			targets.push(from["value"]);
+		else unknown.push("computed import");
+	};
+	const visit = (node: Node) => {
+		switch (node.type) {
+			case "ImportDeclaration":
+			case "ExportAllDeclaration":
+			case "ImportExpression":
+			case "TSImportType":
+				take(node["source"]);
+				break;
+			case "ExportNamedDeclaration":
+				if (node["source"] !== null) take(node["source"]);
+				break;
+			case "TSExternalModuleReference":
+				take(node["expression"]);
+				break;
+			case "TSModuleDeclaration":
+				if (isNode(node["id"]) && node["id"].type === "Literal")
+					take(node["id"]);
+				break;
+			case "Identifier":
+				if (/^(require|createRequire)$/.test(String(node["name"])))
+					unknown.push(String(node["name"]));
+				break;
+			default:
+				if (
+					/Import|Export|ExternalModule/.test(node.type) &&
+					!NAMES_ONLY.includes(node.type)
+				)
+					unknown.push(node.type);
+		}
+		for (const value of Object.values(node).flat())
+			if (isNode(value)) visit(value);
+	};
+	visit(program as unknown as Node);
+	return { targets, unknown };
 }
 
 function violations(entries: string[]): string[] {
@@ -63,18 +119,20 @@ function violations(entries: string[]): string[] {
 			found.push(`${name} is part of the Pi side`);
 			continue;
 		}
-		for (const target of imports(file)) {
-			if (target === undefined) found.push(`${name} -> computed import`);
-			else if (target.startsWith(".")) {
-				if (target.endsWith(".ts")) queue.push(resolve(dirname(file), target));
-			} else if (
-				!target.startsWith("node:") &&
-				!ALLOWED_PACKAGES.some(
-					(allowed) => target === allowed || target.startsWith(`${allowed}/`),
-				)
-			) {
+		const { targets, unknown } = imports(file);
+		found.push(...unknown.map((what) => `${name} -> ${what}`));
+		for (const target of targets) {
+			const path = resolve(dirname(file), target);
+			if (/^\.\.?\//.test(target) && target.endsWith(".ts") && existsSync(path))
+				queue.push(path);
+			else if (
+				target === "node:module" ||
+				(!target.startsWith("node:") &&
+					!ALLOWED_PACKAGES.some(
+						(allowed) => target === allowed || target.startsWith(`${allowed}/`),
+					))
+			)
 				found.push(`${name} -> ${target}`);
-			}
 		}
 	}
 	return found.sort();
@@ -96,35 +154,79 @@ describe("host-neutral layers", () => {
 		let dir: string;
 		afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-		it("follows types, re-exports and dynamic imports", () => {
+		/** Violations of an entry that re-exports from a file of `code`. */
+		const planted = (code: string): string[] => {
 			mkdirSync(join(ROOT, ".smoke-artifacts"), { recursive: true });
 			dir = mkdtempSync(join(ROOT, ".smoke-artifacts", "host-neutral-"));
-			const write = (name: string, code: string) =>
-				writeFileSync(join(dir, name), code);
-			write(
-				"entry.ts",
+			writeFileSync(
+				join(dir, "entry.ts"),
 				`export { a } from "./middle.ts";\n// import "@earendil-works/pi-roam";\n`,
 			);
-			write(
-				"middle.ts",
-				[
-					`import type { X } from "@earendil-works/pi-coding-agent";`,
-					`import { y } from "../../config.ts";`,
-					`export * from "@earendil-works/pi-roam/v1/worker";`,
-					`export const a = import("some-package");`,
-					`export const b = (name: string) => import(name);`,
-				].join("\n"),
-			);
+			writeFileSync(join(dir, "middle.ts"), code);
+			// It exists, so only the specifier's form is at fault.
+			writeFileSync(join(dir, "side.js"), "");
 			const at = relative(ROOT, join(dir, "middle.ts"));
-			expect(violations([join(dir, "entry.ts")])).toEqual(
-				[
-					`${at} -> @earendil-works/pi-coding-agent`,
-					`${at} -> @earendil-works/pi-roam/v1/worker`,
-					`${at} -> computed import`,
-					`${at} -> some-package`,
-					"config.ts is part of the Pi side",
-				].sort(),
+			return violations([join(dir, "entry.ts")]).map((each) =>
+				each.replace(`${at} -> `, ""),
 			);
+		};
+		const PI = "@earendil-works/pi-coding-agent";
+		const config = "config.ts is part of the Pi side";
+
+		// The first check saw only what the parser lists as a file's imports, and
+		// skipped a relative one it did not follow: each of these passed, or
+		// would have in another spelling.
+		it.each([
+			["a type", `import type { X } from "${PI}";`, [PI]],
+			["a Pi-side module", `import { y } from "../../config.ts";`, [config]],
+			["a re-export", `export * from "${PI}";`, [PI]],
+			["a named re-export", `export { x as a } from "${PI}";`, [PI]],
+			[
+				"import()",
+				`export const a = import("some-package");`,
+				["some-package"],
+			],
+			[
+				"a computed import()",
+				"export const a = (name: string) => import(name);",
+				["computed import"],
+			],
+			[
+				"a template import()",
+				"export const a = import(`some-package`);",
+				["computed import"],
+			],
+			["an import type", `export type A = import("${PI}").X;`, [PI]],
+			[
+				"an import type of the Pi side",
+				`export type A = typeof import("../../config.ts");`,
+				[config],
+			],
+			["import = require()", `import a = require("${PI}");`, [PI]],
+			["require()", `export const a = require("${PI}");`, ["require"]],
+			[
+				"createRequire",
+				`import { createRequire as load } from "node:module";\nexport const a = load("/")("${PI}");`,
+				["createRequire", "node:module"],
+			],
+			[
+				"createRequire of a namespace",
+				`export const a = process.getBuiltinModule("module").createRequire("/")("${PI}");`,
+				["createRequire"],
+			],
+			["a .js file", `export * from "./side.js";`, ["./side.js"]],
+			["no extension", `export * from "../../config";`, ["../../config"]],
+			["a folder", `export * from "..";`, [".."]],
+			["a missing file", `export * from "./none.ts";`, ["./none.ts"]],
+			["an absolute path", `export * from "/config.ts";`, ["/config.ts"]],
+			["a module augmentation", `declare module "${PI}" {}`, [PI]],
+			[
+				"a reference comment",
+				`/// <reference types="${PI}" />`,
+				["reference comment"],
+			],
+		])("sees %s", (_name, code, expected) => {
+			expect(planted(code)).toEqual(expected);
 		});
 	});
 });
