@@ -143,6 +143,7 @@ describe("host-neutral layers", () => {
 		expect(
 			violations([
 				"providers/definitions.ts",
+				"lib/quota-headers.ts",
 				"lib/provider-streams.ts",
 				"lib/free-models.ts",
 				"providers/opencode-free/opencode-stream.ts",
