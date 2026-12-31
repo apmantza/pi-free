@@ -110,7 +110,7 @@ All pi-free providers register through Pi's native lifecycle (single-argument `r
 
 ### Provider Definitions (host-neutral)
 
-What pi-free knows about a provider is a `ProviderDefinition`, in the provider's `{id}-models.ts` (`{id}-definition.ts` for Kilo and Cline): the facts from `providers/provider-table.ts`, `fetchModels(apiKey, signal, fetchFn)`, and only where the provider needs it a sign-in, headers, a protocol per model, or a request or answer fix. `{id}.ts` registers it with Pi. The definitions, `lib/provider-streams.ts`, `lib/quota-headers.ts` and `lib/free-models.ts` must not reach Pi's coding agent, Pi Roam, `config.ts` or the modules built on them, not even for a type; `tests/host-neutral.test.ts` follows every import and fails on a form it cannot resolve. `usage` in the table holds only limits this repository already states, with the source.
+What pi-free knows about a provider is a `ProviderDefinition`, in the provider's `{id}-models.ts` (`{id}-definition.ts` for Kilo and Cline): the facts from `providers/provider-table.ts`, `fetchModels(apiKey, signal, fetchFn)`, and only where the provider needs it a sign-in, headers, a protocol per model, or a request or answer fix. `{id}.ts` registers it with Pi. The definitions, `lib/provider-streams.ts`, `lib/quota-headers.ts` and `lib/free-models.ts` must not reach Pi's coding agent, Pi Roam, `config.ts` or the modules built on them, not even for a type; `tests/host-neutral.test.ts` follows every import and fails on a form it cannot resolve. `usage` in the table holds only limits the provider publishes or this repository records, with the source and the day it was read. A pair is a real range; where a provider's own pages disagree, `allowance` says so.
 
 ### Pi Roam Plugin
 

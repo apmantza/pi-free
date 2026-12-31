@@ -2,8 +2,8 @@
  * The facts about every provider pi-free registers itself, as plain data.
  *
  * Imports only `constants.ts`, so a web page can read it. `definitions.ts`
- * adds each provider's code. `usage` holds only what this repository already
- * records, with its source.
+ * adds each provider's code. `usage` holds only published or recorded limits,
+ * with their source.
  */
 
 import {
@@ -72,6 +72,11 @@ export const PROVIDER_TABLE = {
 		baseUrl: BASE_URL_KILO,
 		signIn: "account",
 		tosUrl: URL_KILO_TOS,
+		usage: {
+			allowance: "an account's free models share one limit, size not published",
+			source: "https://kilo.ai/docs/gateway/usage-and-billing",
+			checked: "2026-12-31",
+		},
 	},
 	"opencode-free": {
 		providerId: PROVIDER_OPENCODE_FREE,
@@ -96,6 +101,12 @@ export const PROVIDER_TABLE = {
 		name: "ZenMux",
 		baseUrl: BASE_URL_ZENMUX,
 		keyUrl: "https://zenmux.ai",
+		usage: {
+			allowance:
+				"the balance must not be negative; no limit published for free models",
+			source: "https://zenmux.ai/docs/guide/advanced/error-codes.html",
+			checked: "2026-12-31",
+		},
 	},
 	deepinfra: {
 		providerId: PROVIDER_DEEPINFRA,
@@ -111,9 +122,12 @@ export const PROVIDER_TABLE = {
 		keyUrl: "https://cloud.sambanova.ai/apis",
 		tosUrl: "https://sambanova.ai/terms",
 		usage: {
+			needsBalance: true,
+			// Older figures, from sambanova.ts; the check was of the balance.
 			requestsPerMinute: [10, 480],
 			requestsPerDay: [200, 9600],
-			source: "providers/sambanova/sambanova.ts",
+			source: "https://docs.sambanova.ai/docs/en/models/rate-limits",
+			checked: "2026-12-31",
 		},
 	},
 	novita: {
@@ -148,22 +162,56 @@ export const PROVIDER_TABLE = {
 		name: "Merge Gateway",
 		baseUrl: BASE_URL_MERGE,
 		keyUrl: "https://merge.dev",
+		usage: {
+			requestsPerDay: 15,
+			allowance:
+				"per organization, on listed models only, paid from a signup credit of unpublished size",
+			resets: "daily",
+			source: "https://docs.merge.dev/merge-gateway/rate-limits",
+			checked: "2026-12-31",
+		},
 	},
 	commandcode: {
 		providerId: PROVIDER_COMMANDCODE,
 		name: "CommandCode",
 		baseUrl: BASE_URL_COMMANDCODE,
 		keyUrl: "https://commandcode.ai",
+		usage: {
+			needsBalance: true,
+			requestsPerDay: 1000,
+			allowance: "per account, which needs $1 of credits",
+			resets: "daily",
+			source: "https://commandcode.ai/docs/resources/pricing-limits",
+			checked: "2026-12-31",
+		},
 	},
 	fastrouter: {
 		providerId: PROVIDER_FASTROUTER,
 		name: "FastRouter",
 		baseUrl: BASE_URL_FASTROUTER,
+		usage: {
+			needsBalance: true,
+			requestsPerDay: 10,
+			allowance:
+				"for each free model and organization, which needs more than $1 of paid credit",
+			resets: "daily",
+			source: "https://docs.fastrouter.ai/explore-features/free-model-router",
+			checked: "2026-12-31",
+		},
 	},
 	requesty: {
 		providerId: PROVIDER_REQUESTY,
 		name: "Requesty",
 		baseUrl: BASE_URL_REQUESTY,
+		usage: {
+			requestsPerMinute: [20, 60],
+			requestsPerDay: [200, 1000],
+			allowance:
+				"shared by the organization across free models; the higher limits are for paying organizations",
+			resets: "daily",
+			source: "https://docs.requesty.ai/features/free-models",
+			checked: "2026-12-31",
+		},
 	},
 	stepfun: {
 		providerId: PROVIDER_STEPFUN,
@@ -187,6 +235,13 @@ export const PROVIDER_TABLE = {
 		name: "Routeway",
 		baseUrl: BASE_URL_ROUTEWAY,
 		tosUrl: "https://routeway.ai/terms",
+		usage: {
+			requestsPerDay: 200,
+			allowance: "its pages say both 5 and 20 requests a minute",
+			resets: "daily",
+			source: "https://docs.routeway.ai/getting-started/rate-limits",
+			checked: "2026-12-31",
+		},
 	},
 	opengateway: {
 		providerId: PROVIDER_OPENGATEWAY,
@@ -195,6 +250,13 @@ export const PROVIDER_TABLE = {
 		keyUrl: "https://gitlawb.com/opengateway",
 		tosUrl: "https://gitlawb.com/opengateway",
 		suppressTosWhenKey: true,
+		usage: {
+			requestsPerMinute: 240,
+			allowance:
+				"per key; free models are also limited upstream, size not published",
+			source: "https://twigpine.com/opengateway/docs",
+			checked: "2026-12-31",
+		},
 	},
 	tokenrouter: {
 		providerId: PROVIDER_TOKENROUTER,
@@ -207,6 +269,13 @@ export const PROVIDER_TABLE = {
 		baseUrl: BASE_URL_ANYAPI,
 		tosUrl: "https://anyapi.ai/terms-of-service",
 		suppressTosWhenKey: true,
+		usage: {
+			requestsPerMinute: 100,
+			allowance: "100K tokens a day",
+			resets: "daily",
+			source: "https://anyapi.ai/terms-of-service",
+			checked: "2026-12-31",
+		},
 	},
 	bai: {
 		providerId: PROVIDER_BAI,
@@ -222,6 +291,14 @@ export const PROVIDER_TABLE = {
 		keyUrl: "https://orcarouter.ai",
 		tosUrl: "https://orcarouter.ai/terms",
 		suppressTosWhenKey: true,
+		usage: {
+			requestsPerMinute: 10,
+			requestsPerDay: 50,
+			allowance: "on free models; more after $20 of lifetime spend",
+			resets: "daily",
+			source: "https://docs.orcarouter.ai/routing/free-models.md",
+			checked: "2026-12-31",
+		},
 	},
 	xkiro: {
 		providerId: PROVIDER_XKIRO,
@@ -230,6 +307,12 @@ export const PROVIDER_TABLE = {
 		keyUrl: "https://xkiro.com",
 		tosUrl: "https://xkiro.com/terms",
 		suppressTosWhenKey: true,
+		usage: {
+			allowance: "500K tokens a day, 1M after Telegram verification",
+			resets: "daily",
+			source: "https://docs.xkiro.com/guides/pricing/",
+			checked: "2026-12-31",
+		},
 	},
 	inferx: {
 		providerId: PROVIDER_INFERX,

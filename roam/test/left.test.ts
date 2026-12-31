@@ -202,6 +202,27 @@ describe("what is left, on the page", { skip: BROWSER_SKIP }, () => {
 		await shots("settings");
 	});
 
+	// "20 to 60" alone reads as if it differed by model, and a budget without
+	// its owner or reset says little.
+	it("are stated with what they depend on and when they start over", async () => {
+		await settings(await make("requesty", "Requesty"));
+		await shows(
+			LIMITS,
+			"20 to 60 requests a minute · 200 to 1,000 requests a day · shared by the organization across free models; the higher limits are for paying organizations · starts over every day",
+		);
+	});
+
+	// ZenMux answers at a balance of zero; Routeway's pages contradict each
+	// other, which is no range.
+	it("claim neither a balance nor a range the provider does not", async () => {
+		await settings(await make("zenmux", "ZenMux"));
+		await shows(LIMITS, "the balance must not be negative");
+		assert.doesNotMatch(await page.browser.evaluate(text(LIMITS)), /needs a/);
+		await settings(await make("routeway", "Routeway"));
+		await shows(LIMITS, "its pages say both 5 and 20 requests a minute");
+		assert.doesNotMatch(await page.browser.evaluate(text(LIMITS)), /5 to 20/);
+	});
+
 	// A balance has no limit: a meter would be full or empty at random.
 	it("is an amount and no meter for a balance", async () => {
 		const thing = await make("venice", "Venice");

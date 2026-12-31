@@ -12,7 +12,7 @@
 
 These apply to many entries below regardless of provider:
 
-- **`:free` id suffix (OpenRouter convention)** — used by Infron, FastRouter, Kilo, Routeway, OpenGateway and Command Code. Typical limits on such routes: **20 requests/minute**, **50 requests/day** (raised to **1,000/day** after a one-time $10 credit top-up on OpenRouter itself; per-gateway limits vary). Free-tier prompts and outputs are frequently **logged** by the upstream provider.
+- **`:free` id suffix** — used by OpenRouter, Infron, FastRouter, Kilo, Routeway, OpenGateway and Command Code. It is only a name: every gateway sets its own limits, listed per provider in [providers.md](providers.md) (read 2026-12-31). Two examples: OpenRouter allows **20 requests/minute** and **50 requests/day**, or **1,000/day** after a $10 top-up. Infron needs **at least $5 in the team account** and allows **1,000 requests per team per day** across all free models, reset 00:00 UTC. Free-tier prompts and outputs are frequently **logged** by the upstream provider.
 - **Balance gates** — a $0-listed model is not usable for free if the gateway requires a positive account balance (see GMI and Venice).
 - **Promotion windows** — promotional free models expire; GMI's promotional rows disappear from its catalog when a promotion ends.
 - **Tool calling** — pi-free lists only chat models, and drops models the catalog marks as unable to call tools, because an agent turn needs them.
@@ -192,7 +192,7 @@ nvidia/nemotron-3.5-lightning-30b-a3b
 
 ### Infron AI (`infron`) — 2 / 261 · live turn OK
 
-`:free` suffix conditions apply; free-endpoint prompts and outputs may be logged upstream. Live turn OK on `qwen/qwen4-35b-a3b-uncensored:free`. Models Infron serves only over the Responses API are not listed.
+Needs at least $5 in the team account; the team shares 1,000 free requests per day, reset 00:00 UTC. Free-endpoint prompts and outputs may be logged upstream. Live turn OK on `qwen/qwen4-35b-a3b-uncensored:free`. Models Infron serves only over the Responses API are not listed.
 
 ```text
 qwen/qwen4-35b-a3b-uncensored:free
@@ -218,7 +218,7 @@ gemma-4-26b-a4b-it-musica:free
 
 ### FastRouter (`fastrouter`) — 6 / 197 · catalog only
 
-Key required (`FASTROUTER_API_KEY`); no key was available for the audit. Free follows FastRouter's own `free_slug_enabled` flag; the billed `fastrouter/auto` router is not free. `:free` suffix conditions apply.
+Key required (`FASTROUTER_API_KEY`); no key was available for the audit. Free follows FastRouter's own `free_slug_enabled` flag; the billed `fastrouter/auto` router is not free. An organization gets 10 requests per day for each free model and needs more than $1 of paid credit (read 2026-12-31).
 
 <details><summary>Full list (6)</summary>
 
@@ -241,6 +241,8 @@ Key required. Only chat-completion models are listed (image generators priced pe
 
 ⚠️ Free models are best-effort: they may be unavailable during peak usage and are rate-limited. **Not verified:** the audit key has no permission for these models (403).
 
+**Direct check on 2026-12-31:** with a new key, a chat with `z-ai/glm-4.7-flash-free` answered, so the 403 was specific to the old key. The raw catalog had 230 rows, 5 of them chat models at $0. This was not run through pi-free.
+
 <details><summary>Full list (6)</summary>
 
 ```text
@@ -257,6 +259,8 @@ z-ai/glm-4.7-flash-free
 ### Agnes AI (`agnes`) — 2 / 4 · carried over from 2026-11-15
 
 Key required; no key was available, and on 2026-12-25 the catalog answered 401 without one. Admission and free status come from Agnes's documented text-model list (llms.txt and the pricing page, 2026-11-15); the flash models are free on promotional terms with no published end date, the pro models are paid.
+
+**Live check on 2026-12-31:** with a new key, `agnes-2.5-flash` and `agnes-3.0-flash` each completed a tool turn through Pi with pi-free, which lists 2 free of 4 models (the raw catalog has 15 rows). Agnes documents `agnes-3.1-flash` as free for eligible default users, but it is not in that key's catalog and a direct call answered 404 "not available for your current group".
 
 | Model | Conditions |
 | --- | --- |
@@ -288,7 +292,7 @@ nvidia/nemotron-3.5-super-vl:free
 
 ### TrustedRouter (`trustedrouter`) — 2 / 746 · catalog only
 
-Key required (`TRUSTEDROUTER_API_KEY`); no key was available for the audit, so counts come from the public `GET /v1/models` catalog through pi-free's real fetcher. Both models below are published at $0; `/toggle-trustedrouter` reveals the full paid catalog.
+Key required (`TRUSTEDROUTER_API_KEY`); no key was available for the audit, so counts come from the public `GET /v1/models` catalog through pi-free's real fetcher. Both models below are published at $0; `/toggle-trustedrouter` reveals the full paid catalog. `stealth/eliza-quark` does not support tools (read 2026-12-31), so an agent turn cannot use it.
 
 ```text
 stealth/eliza-quark
@@ -315,6 +319,14 @@ These registered providers exposed **no usable free chat model** on 2026-12-25, 
 | Novita | 0 / 40 (catalog only) | Chat models are priced; rows without a published price (including the `nvrouter/*` routers) are not free |
 | SambaNova | 0 / 4 (catalog only) | All models carry per-token prices; no free tier |
 | StepFun | not counted (keyed) | Step Plan is a paid subscription |
+
+**Notes of 2026-12-31**, from the providers' own pages unless they say otherwise:
+
+- **InferX** — "No free tier" was too strong. The site shows four models at $0 (DeepSeek V4 Flash Preview, Qwen3.6 35B A3B, Qwen3.6 27B, gemma-4-31B-it-fp8); a new key saw no models on 2026-12-31, so free access is unconfirmed.
+- **Merge Gateway** — has a Free plan: 15 requests per UTC day and organization, on the models Merge lists for it, paid from a signup credit whose size is not published. The catalog prices those models, so pi-free lists them as paid.
+- **DeepInfra** — no official page offers trial credit now; a card or prepayment is needed.
+- **Novita** — new users get a voucher whose size is not published; no chat model is free.
+- **StepFun** — new free trials are closed.
 
 ## Not covered here
 

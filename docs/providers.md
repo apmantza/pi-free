@@ -40,7 +40,7 @@ Kilo supports free models and paid catalog entries. Authenticate with OAuth or a
 export KILO_API_KEY="..."
 ```
 
-Or set `kilo_api_key` in `~/.pi/free.json`. Kilo credentials are persisted by Pi in `~/.pi/agent/auth.json`. Use `/toggle-kilo` to change the visible catalog. Free/paid follows Kilo's own `isFree` flag; models whose outputs include image, audio or video are not listed, and routers priced "-1" are treated as unpriced.
+Or set `kilo_api_key` in `~/.pi/free.json`. Kilo credentials are persisted by Pi in `~/.pi/agent/auth.json`. Use `/toggle-kilo` to change the visible catalog. Free/paid follows Kilo's own `isFree` flag; models whose outputs include image, audio or video are not listed, and routers priced "-1" are treated as unpriced. All free models of an account share one limit, whose size [Kilo does not publish](https://kilo.ai/docs/gateway/usage-and-billing) (read 2026-12-31).
 
 ### Cline
 
@@ -70,7 +70,7 @@ AnyAPI is an OpenAI-compatible gateway with a free plan and free-model entries:
 export ANYAPI_API_KEY="..."
 ```
 
-Or set `anyapi_api_key`. Toggle with `/toggle-anyapi`.
+Or set `anyapi_api_key`. Toggle with `/toggle-anyapi`. The free plan allows [100K tokens per day and 100 requests per minute](https://anyapi.ai/terms-of-service), reset 00:00 UTC (read 2026-12-31).
 
 ### SambaNova
 
@@ -80,7 +80,7 @@ SambaNova lists every model with a per-token price, so it has no free models in 
 export SAMBANOVA_API_KEY="..."
 ```
 
-Or set `sambanova_api_key`. Toggle with `/toggle-sambanova`; `/probe-sambanova` checks availability.
+Or set `sambanova_api_key`. Toggle with `/toggle-sambanova`; `/probe-sambanova` checks availability. Requests need [purchased credits](https://docs.sambanova.ai/docs/en/models/rate-limits) (read 2026-12-31).
 
 ### TokenRouter
 
@@ -94,7 +94,7 @@ Or set `tokenrouter_api_key`. Toggle with `/toggle-tokenrouter`.
 
 ### StepFun
 
-StepFun Step Plan is a native, paid OpenAI-compatible provider. Pi uses the Chat Completions endpoint at `https://api.stepfun.ai/step_plan/v1/chat/completions`; the same base also exposes an Anthropic-compatible Messages endpoint at `/messages` for clients such as Claude Code. Set `STEPFUN_API_KEY` or `stepfun_api_key` and toggle with `/toggle-stepfun`. StepFun shows its paid catalog by default because its catalog has no free models; hide it with `/toggle-stepfun`, `"model_view_overrides": {"stepfun": "free"}`, or `STEPFUN_SHOW_PAID=false`.
+StepFun Step Plan is a native, paid OpenAI-compatible provider: a subscription, with new free trials closed (read 2026-12-31). Pi uses the Chat Completions endpoint at `https://api.stepfun.ai/step_plan/v1/chat/completions`; the same base also exposes an Anthropic-compatible Messages endpoint at `/messages` for clients such as Claude Code. Set `STEPFUN_API_KEY` or `stepfun_api_key` and toggle with `/toggle-stepfun`. StepFun shows its paid catalog by default because its catalog has no free models; hide it with `/toggle-stepfun`, `"model_view_overrides": {"stepfun": "free"}`, or `STEPFUN_SHOW_PAID=false`.
 
 ### GMI Cloud
 
@@ -102,7 +102,7 @@ GMI Cloud is a native, paid OpenAI-compatible provider. Pi uses the Inference AP
 
 ### Agnes AI
 
-Agnes AI is a native OpenAI-compatible provider mixing free and paid chat models. Pi uses the gateway at `https://apihub.agnes-ai.com/v1/chat/completions` (an omni-modal API covering text, image, and video models under one `sk-` key); the same base also exposes `GET /v1/models`. The `/v1/models` endpoint exposes no pricing, and its `supported_endpoint_types` cannot tell text models from generators (image and video generators list `openai` too), so admission and free status come from Agnes's documented text-model list (llms.txt and the pricing page, checked 2026-11-15; revisit at each audit): `agnes-2.5-flash` and `agnes-3.0-flash` are free on promotional terms with no published end date, and the pro models (`agnes-2.5-pro`, `agnes-2.5-pro-beta`, `agnes-2.5-pro-theta`, and `agnes-3.0-pro` once released) are paid. A catalog row not on that list, such as `agnes-2.5-pro-alpha`, is not published. Set `AGNES_API_KEY` or `agnes_api_key` and toggle with `/toggle-agnes`. The catalog defaults to the free-only view; `/toggle-agnes` reveals the paid pro models.
+Agnes AI is a native OpenAI-compatible provider mixing free and paid chat models. Pi uses the gateway at `https://apihub.agnes-ai.com/v1/chat/completions` (an omni-modal API covering text, image, and video models under one `sk-` key); the same base also exposes `GET /v1/models`. The `/v1/models` endpoint exposes no pricing, and its `supported_endpoint_types` cannot tell text models from generators (image and video generators list `openai` too), so admission and free status come from Agnes's documented text-model list (llms.txt and the pricing page; revisit at each audit). `agnes-2.5-flash` and `agnes-3.0-flash` are free on promotional terms with no published end date; both completed a tool turn through pi-free on 2026-12-31. Agnes documents `agnes-3.1-flash` as free for eligible default users, but it was missing from the catalog of the key used that day and a direct call answered 404, so pi-free does not list it. The pro models (`agnes-2.5-pro`, `agnes-2.5-pro-beta`, `agnes-2.5-pro-theta`, and `agnes-3.0-pro` once released) are paid. A catalog row not on that list, such as `agnes-2.5-pro-alpha`, is not published. Set `AGNES_API_KEY` or `agnes_api_key` and toggle with `/toggle-agnes`. The catalog defaults to the free-only view; `/toggle-agnes` reveals the paid pro models.
 
 ### Venice AI
 
@@ -116,15 +116,15 @@ Infron AI (infron.ai) is a unified AI gateway with passthrough pricing and poole
 
 ### Merge Gateway
 
-[Merge](https://merge.dev) is a multi-vendor LLM gateway with an OpenAI-compatible chat shim at `https://api-gateway.merge.dev/v1/openai/chat/completions`. Model discovery uses Merge's **native Gateway API** (`GET /v1/models`) rather than the minimal OpenAI shim catalog, because the native endpoint carries display names, per-vendor routes with availability status, context windows, max output tokens, capability flags (text/image input, reasoning, streaming), and pricing in USD per million tokens — all of which pi-free maps directly. A model's price comes from a single route (the cheapest available one), never the cheapest input and cheapest output taken from different vendors, which could add up to a $0/$0 nobody sells. Only models whose outputs are `text` and `tool_use` are listed (image-output hybrids are dropped). The catalog is keyed — anonymous requests return HTTP 401 — so `MERGE_API_KEY` (or `merge_api_key`) is required before models appear; toggle with `/toggle-merge`. A positive account balance may be required even on a $0 route (the 2026-11-15 audit account answered 402 when out of credits).
+[Merge](https://merge.dev) is a multi-vendor LLM gateway with an OpenAI-compatible chat shim at `https://api-gateway.merge.dev/v1/openai/chat/completions`. Model discovery uses Merge's **native Gateway API** (`GET /v1/models`) rather than the minimal OpenAI shim catalog, because the native endpoint carries display names, per-vendor routes with availability status, context windows, max output tokens, capability flags (text/image input, reasoning, streaming), and pricing in USD per million tokens — all of which pi-free maps directly. A model's price comes from a single route (the cheapest available one), never the cheapest input and cheapest output taken from different vendors, which could add up to a $0/$0 nobody sells. Only models whose outputs are `text` and `tool_use` are listed (image-output hybrids are dropped). The catalog is keyed — anonymous requests return HTTP 401 — so `MERGE_API_KEY` (or `merge_api_key`) is required before models appear; toggle with `/toggle-merge`. A positive account balance may be required even on a $0 route (the 2026-11-15 audit account answered 402 when out of credits). Merge has a Free plan: [15 requests per UTC day and organization](https://docs.merge.dev/merge-gateway/rate-limits), on the models it lists for that plan, paid from a signup credit whose size it does not publish (read 2026-12-31). The catalog prices those models, so pi-free shows them with the paid ones.
 
 ### CommandCode
 
-[CommandCode](https://commandcode.ai) is an AI subscription gateway routing to ~60 models (OpenAI GPT-5.6 family, Claude Opus/Sonnet, Gemini 3.x, Grok 4.6, Kimi K3, Qwen 3.7/3.8, GLM 5.x, DeepSeek V4) through one Provider API at `https://api.commandcode.ai/provider/v1/chat/completions`. The catalog endpoint is public (anonymous `/models` returns 200), but models appear only after login; chat requires an account whose plan includes **Provider API access** (`COMMAND_CODE_API_KEY` or `commandcode_api_key`; Go plans answer `upgrade_required`) — toggle with `/toggle-commandcode`. Prices come from a curated USD-per-M table ported from the MIT-licensed patlux/pi-commandcode-provider extension, because the catalog publishes none; free is exactly the ids ending in `:free` (`thinkingmachines/inkling-2-small:free`, `stealth/glyph-cluster:free` on 2026-11-15), and a "free" display name or `-free` id does not count. Wire note: `claude-*` models route over Anthropic Messages at `/provider/v1/messages`, everything else over OpenAI Chat Completions — the provider dispatches transports per model.
+[CommandCode](https://commandcode.ai) is an AI subscription gateway routing to ~60 models (OpenAI GPT-5.6 family, Claude Opus/Sonnet, Gemini 3.x, Grok 4.6, Kimi K3, Qwen 3.7/3.8, GLM 5.x, DeepSeek V4) through one Provider API at `https://api.commandcode.ai/provider/v1/chat/completions`. The catalog endpoint is public (anonymous `/models` returns 200), but models appear only after login; chat requires an account whose plan includes **Provider API access** (`COMMAND_CODE_API_KEY` or `commandcode_api_key`; Go plans answer `upgrade_required`) — toggle with `/toggle-commandcode`. Prices come from a curated USD-per-M table ported from the MIT-licensed patlux/pi-commandcode-provider extension, because the catalog publishes none; free is exactly the ids ending in `:free` (`thinkingmachines/inkling-2-small:free`, `stealth/glyph-cluster:free` on 2026-11-15), and a "free" display name or `-free` id does not count. An account gets [1,000 free requests per day](https://commandcode.ai/docs/resources/pricing-limits), reset daily, and needs $1 of credits (read 2026-12-31). Wire note: `claude-*` models route over Anthropic Messages at `/provider/v1/messages`, everything else over OpenAI Chat Completions — the provider dispatches transports per model.
 
 ### FastRouter
 
-FastRouter is a native OpenAI-compatible provider. Pi restores its model store first and refreshes the catalog asynchronously. Chat needs a key, so its models appear only once one is set. Set `FASTROUTER_API_KEY` or `fastrouter_api_key`, then use `/toggle-fastrouter`. Only models with text input and text-only output are listed (speech-to-text models are dropped), and free follows FastRouter's own `free_slug_enabled` flag, so the billed `fastrouter/auto` router and $0-listed models without the flag count as paid.
+FastRouter is a native OpenAI-compatible provider. Pi restores its model store first and refreshes the catalog asynchronously. Chat needs a key, so its models appear only once one is set. Set `FASTROUTER_API_KEY` or `fastrouter_api_key`, then use `/toggle-fastrouter`. Only models with text input and text-only output are listed (speech-to-text models are dropped), and free follows FastRouter's own `free_slug_enabled` flag, so the billed `fastrouter/auto` router and $0-listed models without the flag count as paid. An organization gets [10 requests per day for each free model](https://docs.fastrouter.ai/explore-features/free-model-router), reset daily, and needs more than $1 of paid credit (read 2026-12-31).
 
 ### Requesty
 
@@ -134,7 +134,7 @@ Requesty is an OpenAI-compatible router with inline per-model pricing:
 export REQUESTY_API_KEY="..."
 ```
 
-Or set `requesty_api_key`. Toggle with `/toggle-requesty`. Models appear only once a key resolves. Zero-priced chat models classify as free, and a price that fails to parse is pricing-unknown, never $0. Image-generation models, models past their published `retires` date, and models the catalog marks as unable to call tools are not listed; an unpublished output limit falls back to 16,384 tokens.
+Or set `requesty_api_key`. Toggle with `/toggle-requesty`. Models appear only once a key resolves. Zero-priced chat models classify as free, and a price that fails to parse is pricing-unknown, never $0. Image-generation models, models past their published `retires` date, and models the catalog marks as unable to call tools are not listed; an unpublished output limit falls back to 16,384 tokens. An organization shares [20 requests per minute and 200 per day](https://docs.requesty.ai/features/free-models) across all free models, or 60 and 1,000 once it pays; the day limit resets daily (read 2026-12-31).
 
 ### TrustedRouter
 
@@ -144,13 +144,13 @@ Or set `requesty_api_key`. Toggle with `/toggle-requesty`. Models appear only on
 export TRUSTEDROUTER_API_KEY="..."
 ```
 
-Or set `trustedrouter_api_key` in `~/.pi/free.json`. Toggle with `/toggle-trustedrouter`. The `/v1/models` catalog endpoint is public, but chat requests require a key, so models appear only once a credential resolves. Pricing is published inline per token and converted to USD per million tokens; `trustedrouter/free` classifies as free in the default view and `/toggle-trustedrouter` reveals the full catalog. Rows flagged `internal_only`, `configuration_hidden`, `synthetic_monitor`, or `supports_chat: false` and non-text-only-output entries (such as image-generation hybrids) are dropped. Unpublished context/output limits fall back to 128K / 16K (enriched from models.dev when matched), and per-model `reasoning.supported_efforts` map strictly to declared levels via `thinkingLevelMapFromEfforts`. `supported_parameters` is not tool-gated because several chat rows and routing pools carry a `["max_tokens"]` placeholder.
+Or set `trustedrouter_api_key` in `~/.pi/free.json`. Toggle with `/toggle-trustedrouter`. The `/v1/models` catalog endpoint is public, but chat requests require a key, so models appear only once a credential resolves. Pricing is published inline per token and converted to USD per million tokens; `trustedrouter/free` classifies as free in the default view, as does the free `stealth/eliza-quark`, which does not support tools, so an agent turn cannot use it (read 2026-12-31), and `/toggle-trustedrouter` reveals the full catalog. Rows flagged `internal_only`, `configuration_hidden`, `synthetic_monitor`, or `supports_chat: false` and non-text-only-output entries (such as image-generation hybrids) are dropped. Unpublished context/output limits fall back to 128K / 16K (enriched from models.dev when matched), and per-model `reasoning.supported_efforts` map strictly to declared levels via `thinkingLevelMapFromEfforts`. `supported_parameters` is not tool-gated because several chat rows and routing pools carry a `["max_tokens"]` placeholder.
 
 ## Paid and trial providers
 
 ### ZenMux
 
-Gateway for models from multiple upstream vendors. Requires an API key and available credits:
+Gateway for models from multiple upstream vendors. Requires an API key and [a balance that is not negative](https://zenmux.ai/docs/guide/advanced/error-codes.html); no limit for free models is published (read 2026-12-31):
 
 ```bash
 export ZENMUX_API_KEY="..."
@@ -162,7 +162,7 @@ The catalog also lists non-chat endpoints (image/video generation, speech/transc
 
 ### DeepInfra
 
-DeepInfra offers trial credits and paid inference. Its environment variable is intentionally `DEEPINFRA_TOKEN` (not `DEEPINFRA_API_KEY`):
+DeepInfra offers paid inference and needs a card or prepayment; its official pages no longer mention trial credits (read 2026-12-31). Its environment variable is intentionally `DEEPINFRA_TOKEN` (not `DEEPINFRA_API_KEY`):
 
 ```bash
 export DEEPINFRA_TOKEN="..."
@@ -172,7 +172,7 @@ Or set `deepinfra_api_key`. Toggle with `/toggle-deepinfra`; `/probe-deepinfra` 
 
 ### Novita AI
 
-OpenAI-compatible inference provider with a paid catalog (no free chat models on 2026-11-15):
+OpenAI-compatible inference provider with a paid catalog (no free chat models on 2026-12-31). New users get a voucher whose size is not published:
 
 ```bash
 export NOVITA_API_KEY="..."
@@ -188,7 +188,7 @@ OpenAI-compatible gateway with `:free` model entries and paid models:
 export ROUTEWAY_API_KEY="..."
 ```
 
-Or set `routeway_api_key`. Toggle with `/toggle-routeway`; `/probe-routeway` checks availability. Models the catalog marks `function_call: false` are not listed. Cache-write prices come from the 5-minute tier, else the only listed tier.
+Or set `routeway_api_key`. Toggle with `/toggle-routeway`; `/probe-routeway` checks availability. Free models allow [200 requests per day](https://docs.routeway.ai/getting-started/rate-limits), reset daily; Routeway's pages say both 5 and 20 requests per minute (read 2026-12-31). Models the catalog marks `function_call: false` are not listed. Cache-write prices come from the 5-minute tier, else the only listed tier.
 
 ### OpenGateway
 
@@ -198,7 +198,7 @@ Or set `routeway_api_key`. Toggle with `/toggle-routeway`; `/probe-routeway` che
 export OPENGATEWAY_API_KEY="ogw_live_..."
 ```
 
-Or set `opengateway_api_key`. Toggle with `/toggle-opengateway`. The catalog is refreshed through Pi's native model lifecycle; the startup seed carries only the live-verified free id. OpenGateway now operates as Twigpine: `api.twigpine.com/v1` serves an identical catalog and the old host sends no deprecation headers, so pi-free keeps the gitlawb URL. OpenGateway documents balance headers on non-streaming responses only, and pi-ai always streams, so the status bar shows no OpenGateway balance.
+Or set `opengateway_api_key`. Toggle with `/toggle-opengateway`. The catalog is refreshed through Pi's native model lifecycle; the startup seed carries only the live-verified free id. OpenGateway now operates as Twigpine: `api.twigpine.com/v1` serves an identical catalog and the old host sends no deprecation headers, so pi-free keeps the gitlawb URL. OpenGateway documents balance headers on non-streaming responses only, and pi-ai always streams, so the status bar shows no OpenGateway balance. A key allows [240 requests per minute](https://twigpine.com/opengateway/docs); free models are also limited upstream, by an amount not published (read 2026-12-31).
 
 ### B.AI
 
@@ -218,7 +218,7 @@ OrcaRouter is an OpenAI-compatible gateway with free `-free`-suffixed models:
 export ORCAROUTER_API_KEY="sk-orca-..."
 ```
 
-Or set `orcarouter_api_key`. Toggle with `/toggle-orcarouter`. Free models are the `-free`/`free`-named entries and those priced per request at zero, which pi-free detects explicitly. When a row names its `endpoint_capabilities`, only `chat_completions` models are listed, so TTS and per-request-priced image generators stay out of the free view.
+Or set `orcarouter_api_key`. Toggle with `/toggle-orcarouter`. Free models are the `-free`/`free`-named entries and those priced per request at zero, which pi-free detects explicitly. When a row names its `endpoint_capabilities`, only `chat_completions` models are listed, so TTS and per-request-priced image generators stay out of the free view. Free models allow [10 requests per minute and 50 per day](https://docs.orcarouter.ai/routing/free-models.md), more after $20 of lifetime spend, reset 00:00 UTC (read 2026-12-31).
 
 ### InferX
 
@@ -228,7 +228,7 @@ InferX is a serverless GPU inference platform whose shared, token-billed OpenAI-
 export INFERX_API_KEY="ix-..."
 ```
 
-Or set `inferx_api_key`. Toggle with `/toggle-inferx`. The catalog endpoint is keyed (anonymous requests answer 401 `no tenant context`), so models appear only after a credential resolves. It is vLLM-shaped — entries carry only `id`, `object`, `created`, and `owned_by` — so context windows, output limits, modalities, and reasoning come from models.dev enrichment over the same endpoint ids, with 128K/16K fallbacks. Two catalog facts are not in the payload: the embedding endpoint (`Qwen3-Embedding-8B`) is dropped by id, and the `-no-thinking` variants are excluded from the reasoning-family heuristic (their ids contain the literal "thinking"). No price is published anywhere in the public catalog (each endpoint page states usage is billed per token), so entries are stamped pricing-unknown and **no InferX model classifies as free** — the catalog appears in the paid view. InferX's own "InferX Free" plan is a billing-layer tier the catalog does not expose.
+Or set `inferx_api_key`. Toggle with `/toggle-inferx`. The catalog endpoint is keyed (anonymous requests answer 401 `no tenant context`), so models appear only after a credential resolves. It is vLLM-shaped — entries carry only `id`, `object`, `created`, and `owned_by` — so context windows, output limits, modalities, and reasoning come from models.dev enrichment over the same endpoint ids, with 128K/16K fallbacks. Two catalog facts are not in the payload: the embedding endpoint (`Qwen3-Embedding-8B`) is dropped by id, and the `-no-thinking` variants are excluded from the reasoning-family heuristic (their ids contain the literal "thinking"). No price is published anywhere in the public catalog (each endpoint page states usage is billed per token), so entries are stamped pricing-unknown and **no InferX model classifies as free** — the catalog appears in the paid view. The site shows four models at $0 (DeepSeek V4 Flash Preview, Qwen3.6 35B A3B, Qwen3.6 27B and gemma-4-31B-it-fp8); a new key saw no models on 2026-12-31, so free access is unconfirmed.
 
 ### AMD Token Lab
 
@@ -248,7 +248,7 @@ Xkiro is an OpenAI-compatible gateway with a catalog `access_tier` (free, paid, 
 export XKIRO_API_KEY="sk-xt-..."
 ```
 
-Or set `xkiro_api_key`. Toggle with `/toggle-xkiro`. Free follows the catalog's `access_tier`; on 2026-11-15 the free tier was the Cohere and Mistral families, `sensenova/sensenova-6.8-flash-lite` and `stealth/big-pickle` (full list in [free_models.md](free_models.md)). Only models whose `capabilities.tools` is true are listed, and each model's thinking levels map to the `reasoning_efforts.levels` it declares; a reasoning model that declares none sends no effort. Note the gateway can paywall individual models per key/plan server-side, so paid entries may refuse chat without a funded plan.
+Or set `xkiro_api_key`. Toggle with `/toggle-xkiro`. Free follows the catalog's `access_tier`; on 2026-11-15 the free tier was the Cohere and Mistral families, `sensenova/sensenova-6.8-flash-lite` and `stealth/big-pickle` (full list in [free_models.md](free_models.md)). Only models whose `capabilities.tools` is true are listed, and each model's thinking levels map to the `reasoning_efforts.levels` it declares; a reasoning model that declares none sends no effort. The free tier allows [500K tokens per day](https://docs.xkiro.com/guides/pricing/), 1M after Telegram verification, reset 00:00 UTC (read 2026-12-31). Note the gateway can paywall individual models per key/plan server-side, so paid entries may refuse chat without a funded plan.
 
 ## Removed: Qoder
 

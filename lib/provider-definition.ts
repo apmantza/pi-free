@@ -26,7 +26,10 @@ import type { ChatModelConfig } from "./types.ts";
 export interface UsageRules {
 	/** Answers only while the account holds money, whatever the list price. */
 	needsBalance?: true;
-	/** Requests per minute; a pair where it differs per model. */
+	/**
+	 * Requests per minute; a pair, lowest and highest, where it differs: per
+	 * model, unless `allowance` says by what.
+	 */
 	requestsPerMinute?: number | readonly [number, number];
 	requestsPerDay?: number | readonly [number, number];
 	/** What the free use is counted against, and when it starts over. */
