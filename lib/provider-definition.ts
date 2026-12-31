@@ -105,6 +105,8 @@ export interface ProviderDefinition extends ProviderFacts {
 		message: AssistantMessage,
 		modelId: string,
 	) => AssistantMessage | undefined;
+	/** How long a failed answer says to wait before asking again, if it does. */
+	retryAfterMs?: (errorMessage: string | undefined) => number | undefined;
 	/** Brings models stored by an earlier version up to date. */
 	upgradeStored?: (models: Model<Api>[]) => Model<Api>[];
 }

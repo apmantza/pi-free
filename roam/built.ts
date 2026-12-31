@@ -44,6 +44,7 @@ export interface Definition extends RoamProvider {
 		message: AssistantMessage,
 		modelId: string,
 	): AssistantMessage | undefined;
+	retryAfterMs?(errorMessage: string | undefined): number | undefined;
 }
 
 const DEFINITIONS = new Map(

@@ -94,6 +94,7 @@ const CATALOGS: Record<string, unknown> = {
 const CLINE_FREE = recorded("catalogs/cline-recommended-2026-11-14.json");
 
 export interface Chat {
+	readonly at: number;
 	readonly url: string;
 	readonly key: string | undefined;
 	readonly headers: IncomingMessage["headers"];
@@ -112,6 +113,8 @@ export const stub = {
 	asked: [] as string[],
 	chats: [] as Chat[],
 	answer: ANSWER,
+	/** Refusals the next chat requests get, in order. */
+	refusals: [] as { code: string; message: string }[],
 	/** Cline's token refreshes so far, and whether they are refused. */
 	refreshes: 0,
 	refuseRefresh: false,
@@ -120,6 +123,7 @@ export const stub = {
 		stub.asked = [];
 		stub.chats = [];
 		stub.answer = ANSWER;
+		stub.refusals = [];
 		stub.refreshes = 0;
 		stub.refuseRefresh = false;
 	},
@@ -216,11 +220,16 @@ const server = createServer(async (request, response) => {
 	if (host === "models.dev") return json(response, {}, 503);
 	if (path.endsWith("/chat/completions") || path.endsWith("/messages")) {
 		stub.chats.push({
+			at: Date.now(),
 			url: `https://${host}${path}`,
 			key: bearer ?? (request.headers["x-api-key"] as string | undefined),
 			headers: request.headers,
 			body: JSON.parse(text),
 		});
+		const refusal = stub.refusals.shift();
+		if (refusal !== undefined) {
+			return json(response, { error: refusal }, 429);
+		}
 		return path.endsWith("/messages")
 			? anthropicMessage(response)
 			: chatCompletion(response);

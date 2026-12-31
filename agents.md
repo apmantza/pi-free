@@ -118,6 +118,7 @@ What pi-free knows about a provider is a `ProviderDefinition`, in the provider's
 - **Its bundle refuses `import()`, `import.meta` and Node built-ins in the web part.** That is why definitions must stay host-neutral.
 - **Only `/v1/...` entry points** of Pi Roam are imported; its internal files are unversioned.
 - **Only Pi has** auto-fallback, quota display, the commands, and Kilo's repair of tool calls leaked as XML (a `message_end` hook). Cline's `X-Task-ID` is per session on Pi Roam, per agent run on Pi. Kinds with a public catalog cannot check a key at sign-in; a wrong one shows on the first request.
+- **Infron's token-per-minute limit** is waited out in `worker.ts`, inside the request, through the definition's `retryAfterMs` (the parser Pi's continuation uses too). Pi Roam's retry delays take nothing from a provider, and its held provider does not forward `fetchDeferred`, which Durable would sleep on. So there the wait comes before the host's retries, once per attempt, and Stop ends it; a message sent meanwhile waits for the turn, and another model applies from the next request.
 - **Tests**: `roam/test/` runs the packed package in a real Pi Roam server with stubbed upstreams, over every definition, so a new provider is covered without a new test. Command under Testing.
 
 ### Native `Provider` providers

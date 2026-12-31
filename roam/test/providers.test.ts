@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -287,11 +288,15 @@ describe("the models a provider offers", () => {
 	});
 });
 
+type Conversation = Reference<typeof AgentConversation>;
+
 /** One turn of the session's agent on `model`, in its worker. */
 async function turn(
 	thing: ThingId,
 	model: string,
 	answer = ANSWER,
+	/** Runs once the message is sent. */
+	meanwhile?: (main: Conversation, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<string> {
 	const client = await t.client(owner, context);
 	return client.root(async (ctx) => {
@@ -328,6 +333,7 @@ async function turn(
 			{ parts: [`Hello ${model}`], whenBusy: "steer", requestId: uuidv7() },
 			ctx,
 		);
+		await meanwhile?.(main, ctx);
 		const said = (view: unknown) => {
 			const text = JSON.stringify(view);
 			return text.slice(text.lastIndexOf(`Hello ${model}`));
@@ -422,6 +428,64 @@ describe("a provider's own request rules", () => {
 			"The TokenRouter answer.",
 		);
 		assert.doesNotMatch(said, /<think>/);
+	});
+});
+
+describe("Infron's token-per-minute limit", () => {
+	const limit = (seconds: number) => ({
+		code: "tpm_rate_limit_exceeded",
+		message: `Rate limited. Please try again after ${seconds} seconds.`,
+	});
+	const waits = (): number[] =>
+		stub.chats.slice(1).map(({ at }, index) => at - stub.chats[index]!.at);
+
+	// Pi Roam's own retries come after 2, 4 and 8 seconds: all of them can end
+	// before the minute is over.
+	it("is waited out for as long as Infron says", async () => {
+		const thing = await make("infron", GOOD_KEY);
+		stub.refusals = [limit(5)];
+		await turn(thing, (await modelsOf("infron", thing))[0]!);
+		assert.equal(stub.chats.length, 2);
+		assert.ok(waits()[0]! >= 5000, `waited ${waits()[0]} ms`);
+	});
+
+	// Waiting again and again here would hide the failure from Pi Roam, whose
+	// retries are counted and shown.
+	it("goes to Pi Roam's retries when it still holds after that", async () => {
+		const thing = await make("infron", GOOD_KEY);
+		stub.refusals = [limit(1), limit(1)];
+		await turn(thing, (await modelsOf("infron", thing))[0]!);
+		assert.equal(stub.chats.length, 3);
+		assert.ok(waits()[1]! >= 1900, `waited ${waits()[1]} ms`);
+	});
+
+	it("leaves other refusals to Pi Roam's retries", async () => {
+		const thing = await make("infron", GOOD_KEY);
+		stub.refusals = [{ ...limit(20), code: "rpd_limit_exceeded" }];
+		await turn(thing, (await modelsOf("infron", thing))[0]!);
+		assert.equal(stub.chats.length, 2);
+		assert.ok(waits()[0]! < 20_000, `waited ${waits()[0]} ms`);
+	});
+
+	// A wait that outlived Stop would spend the person's quota on a turn they
+	// gave up.
+	it("is not waited out once the person stops the turn", async () => {
+		const thing = await make("infron", GOOD_KEY);
+		const model = (await modelsOf("infron", thing))[0]!;
+		stub.refusals = [limit(4)];
+		await turn(thing, model, "", async (main, ctx) => {
+			while (stub.chats.length === 0) await delay(20);
+			const stopped = Date.now();
+			await withTicks(main, "stop")!.abort(ctx);
+			await until(
+				withTicks(main, "read")!.view,
+				(view) => !JSON.stringify(view).includes('"running"'),
+				within("the turn to stop", ctx),
+			);
+			assert.ok(Date.now() - stopped < 3000, "the turn ended at once");
+		});
+		await delay(4500);
+		assert.equal(stub.chats.length, 1);
 	});
 });
 

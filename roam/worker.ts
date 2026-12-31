@@ -3,6 +3,7 @@
  * protocols. The held provider gives the models and the key.
  */
 
+import { setTimeout } from "node:timers/promises";
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import {
 	anthropicMessagesApi,
@@ -27,43 +28,51 @@ function requests(definition: Definition): ProviderStreams {
 	});
 	return {
 		stream: (model, context, options) =>
-			cleaned(
-				definition,
-				model.id,
+			answered(definition, model.id, options?.signal, () =>
 				streams.stream({ ...model, headers }, context, options),
 			),
 		streamSimple: (model, context, options) =>
-			cleaned(
-				definition,
-				model.id,
+			answered(definition, model.id, options?.signal, () =>
 				streams.streamSimple({ ...model, headers }, context, options),
 			),
 	};
 }
 
-/** `source`, its finished message without the provider's own markup. */
-function cleaned(
-	definition: Definition,
+/**
+ * What `send` answers, with the provider's own markup taken out. A refusal
+ * that names a wait (`retryAfterMs`, only ever an HTTP status, so nothing was
+ * said yet) is waited out and asked once more; a
+ * second one goes to Pi Roam's retries, whose delays a provider cannot set.
+ */
+function answered(
+	{ cleanMessage, retryAfterMs }: Definition,
 	model: string,
-	source: AssistantMessageEventStream,
+	signal: AbortSignal | undefined,
+	send: () => AssistantMessageEventStream,
 ): AssistantMessageEventStream {
-	if (definition.cleanMessage === undefined) return source;
+	if (cleanMessage === undefined && retryAfterMs === undefined) return send();
 	const target = createAssistantMessageEventStream();
-	void (async () => {
-		for await (const event of source) {
+	const pass = async (mayWait: boolean): Promise<void> => {
+		for await (const event of send()) {
+			if (mayWait && event.type === "error") {
+				const delay = retryAfterMs?.(event.error.errorMessage);
+				if (delay !== undefined) {
+					// Stopped meanwhile: the request then ends as aborted by itself.
+					await setTimeout(delay, undefined, { signal }).catch(() => undefined);
+					return pass(false);
+				}
+			}
 			target.push(
 				event.type === "done"
 					? {
 							...event,
-							message:
-								definition.cleanMessage?.(event.message, model) ??
-								event.message,
+							message: cleanMessage?.(event.message, model) ?? event.message,
 						}
 					: event,
 			);
 		}
-		target.end();
-	})();
+	};
+	void pass(true).then(() => target.end());
 	return target;
 }
 
