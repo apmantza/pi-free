@@ -521,7 +521,7 @@ describe("a provider pi-free no longer has", () => {
 					);
 					writeFileSync(list, listCode.replace(/^ *agnesDefinition,\n/m, ""));
 					await edit(table, () =>
-						code.replace(/^ {4}agnes: \{[^}]*\},\n/m, ""),
+						code.replace(/^ {4}agnes: \{.*?^ {4}\},\n/ms, ""),
 					);
 					await withTicks(main, "send")!.submit(
 						{

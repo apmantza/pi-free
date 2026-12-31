@@ -8,12 +8,7 @@
  * field (context_length, max_tokens, pricing, tags). We extract it here.
  * Pricing is per-MILLION tokens.
  *
- * Free tier:
- *   - $5 one-time credit on signup (no credit card)
- *   - ~5M tokens, expires after 90 days
- *   - 60 RPM (varies by model)
- *
- * Paid: pay-per-token after credits exhaust
+ * No free tier: pay per token, with a card or prepayment.
  *
  * Endpoint:
  *   Chat: https://api.deepinfra.com/v1/openai/chat/completions

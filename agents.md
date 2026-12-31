@@ -110,7 +110,7 @@ All pi-free providers register through Pi's native lifecycle (single-argument `r
 
 ### Provider Definitions (host-neutral)
 
-What pi-free knows about a provider is a `ProviderDefinition`, in the provider's `{id}-models.ts` (`{id}-definition.ts` for Kilo and Cline): the facts from `providers/provider-table.ts`, `fetchModels(apiKey, signal, fetchFn)`, and only where the provider needs it a sign-in, headers, a protocol per model, or a request or answer fix. `{id}.ts` registers it with Pi. The definitions, `lib/provider-streams.ts`, `lib/quota-headers.ts` and `lib/free-models.ts` must not reach Pi's coding agent, Pi Roam, `config.ts` or the modules built on them, not even for a type; `tests/host-neutral.test.ts` follows every import and fails on a form it cannot resolve. `usage` in the table holds only limits this repository already states, with the source.
+What pi-free knows about a provider is a `ProviderDefinition`, in the provider's `{id}-models.ts` (`{id}-definition.ts` for Kilo and Cline): the facts from `providers/provider-table.ts`, `fetchModels(apiKey, signal, fetchFn)`, and only where the provider needs it a sign-in, headers, a protocol per model, or a request or answer fix. `{id}.ts` registers it with Pi. The definitions, `lib/provider-streams.ts`, `lib/quota-headers.ts` and `lib/free-models.ts` must not reach Pi's coding agent, Pi Roam, `config.ts` or the modules built on them, not even for a type; `tests/host-neutral.test.ts` follows every import and fails on a form it cannot resolve. `usage` in the table holds only limits the provider publishes or this repository records, with the source and the day it was read. A pair is a real range; where a provider's own pages disagree, `allowance` says so.
 
 ### Pi Roam Plugin
 
@@ -206,8 +206,8 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 | Category | Providers | Auth | Notes |
 | ----------- | -------------------------------------------------- | ----------------- | -------------------------------- |
 | ✅ Free / free-tier | kilo, cline, amd-tokenlab, xkiro, tokenrouter, agnes | OAuth or key | Toggles can expose paid |
-| 🔄 Freemium | anyapi, requesty, orcarouter, trustedrouter | API key | Paid catalog with free entries |
-| 💳 Paid / trial | zenmux, deepinfra, novita, routeway, opengateway, bai, stepfun, gmi, venice, infron, merge, commandcode, fastrouter, inferx, sambanova, ollama-cloud | API key or OAuth | Credits, trial or subscription; sambanova and ollama-cloud have no free tier |
+| 🔄 Freemium | anyapi, requesty, orcarouter, trustedrouter, merge | API key | Paid catalog with free entries; merge: a Free plan of 15 requests a day |
+| 💳 Paid / trial | zenmux, novita, routeway, opengateway, gmi, infron, commandcode, fastrouter, inferx, bai, ollama-cloud, deepinfra, sambanova, venice, stepfun | API key or OAuth | Credits, trial or subscription; the last six are paid only; inferx: free access unconfirmed |
 | 🔧 Native | (all above except built-ins) | API key, OAuth, or none | Pi owns catalog refresh + native stores |
 | 🔧 Built-in | opencode-free, openrouter (free view only) | Built-in Pi auth | Captures Pi's `opencode` catalog under pi-free's own id; Pi's `openrouter`/`opencode-go` are Pi-served, not wrapped (`openrouter` free view: models-only overlay of Pi's catalog) |
 

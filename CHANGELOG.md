@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **TokenRouter compaction and summary requests are shaped like ordinary ones** — they now carry `reasoning_split: true`, and a reasoning effort TokenRouter does not accept is mapped (`high` is sent as `xhigh`) or left out. Only ordinary turns did this before. MiniMax's inline `<think>` tags are still taken out of ordinary replies only.
+- **Published limits for twelve more providers** — Pi Roam's provider settings show the limits Kilo, Requesty, Routeway, FastRouter, OpenGateway, Command Code, ZenMux, OrcaRouter, Xkiro, AnyAPI, Merge and Agnes publish. SambaNova's are the current ones now, for accounts with purchased credits. [providers.md](docs/providers.md) has them with links, read on 2026-12-31.
+- **Free-tier docs corrected** — a `:free` id says nothing about limits: the 20 requests a minute and 50 a day are OpenRouter's only. Merge has a Free plan, which its catalog does not mark, and InferX shows four models at $0, though free access is unconfirmed. Agnes, ZenMux, Novita, DeepInfra, StepFun and TrustedRouter are up to date too. B.AI, Ollama Cloud, DeepInfra, SambaNova, Venice and StepFun are labelled as paid only.
 - **Infron free model guide** — explain the minimum team balance and the shared daily request limit.
 
 ### Removed
