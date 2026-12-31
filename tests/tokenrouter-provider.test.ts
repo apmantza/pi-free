@@ -326,7 +326,6 @@ describe("TokenRouter native factory", () => {
 		expect(normalized).toEqual({
 			model: "MiniMax-M3",
 			reasoning_effort: "xhigh",
-			reasoning_split: true,
 		});
 
 		const untouched = await handler(
@@ -339,17 +338,16 @@ describe("TokenRouter native factory", () => {
 
 describe("TokenRouter request normalization and streaming", () => {
 	it("normalizes payloads through the exported seam", () => {
-		// Wire quirks are encoded in one boundary function: reasoning_split is
-		// always requested and invalid efforts drop.
+		// Wire quirks are encoded in one boundary function: invalid efforts drop.
 		expect(
 			normalizeTokenRouterRequestPayload({
 				model: "deepseek-r1",
 				reasoning_effort: "none",
 			}),
-		).toEqual({ model: "deepseek-r1", reasoning_split: true });
+		).toEqual({ model: "deepseek-r1" });
 
 		// String payloads round-trip only when something changed.
-		const raw = JSON.stringify({ model: "gpt-5", reasoning_split: true });
+		const raw = JSON.stringify({ model: "gpt-5" });
 		expect(normalizeTokenRouterRequestPayload(raw)).toBe(raw);
 	});
 

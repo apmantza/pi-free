@@ -77,7 +77,14 @@ describe("TokenRouter wire payloads", () => {
 		const body = await send("MiniMax-M3", "high");
 		expect(body).not.toHaveProperty("thinking");
 		expect(body.reasoning_effort).toBe("xhigh");
-		expect(body.reasoning_split).toBe(true);
+	});
+
+	// Recurrence (#824): TokenRouter validates strictly now and answered every
+	// request with `400: Unsupported parameter(s): reasoning_split`.
+	it("sends no reasoning_split, which the gateway rejects", async () => {
+		const { send } = await setup();
+		for (const id of ["MiniMax-M3", "deepseek-v4-flash"])
+			expect(await send(id, "high")).not.toHaveProperty("reasoning_split");
 	});
 
 	// Pins the compat strip: DeepSeek-style proxy compat sends pi-ai's

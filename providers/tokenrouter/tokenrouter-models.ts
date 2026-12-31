@@ -21,10 +21,8 @@
  *
  * TokenRouter-specific behaviors are thin seams on the standard provider:
  *  - Request normalization (`preparePayload`, in the provider's stream, so
- *    compaction and summaries get it too): every request gets
- *    `reasoning_split: true` (clean `reasoning_content` separation; ignored
- *    by upstreams that do not support it), developer-role messages become
- *    system, and top-level `reasoning_effort` values outside the gateway's
+ *    compaction and summaries get it too): developer-role
+ *    messages become system, and top-level `reasoning_effort` values outside the gateway's
  *    accepted set are mapped or dropped (the route rejects anything but
  *    low/medium/xhigh with
  *    `400: reasoning_effort must be low, medium, or xhigh`).
@@ -163,13 +161,12 @@ function extractInlineThinking(
 // Request normalization (the definition's `preparePayload`)
 // Encodes every TokenRouter wire quirk at one boundary so no custom stream
 // wrapper or per-model compat patching is needed:
-//   1. `reasoning_split: true` — always requested for clean reasoning/content
-//      separation (upstreams without support ignore it).
-//   2. Developer-role messages are sent as system.
-//   3. `reasoning_effort` must be low/medium/xhigh. pi-ai derives values from
+//   1. Developer-role messages are sent as system.
+//   2. `reasoning_effort` must be low/medium/xhigh. pi-ai derives values from
 //      models.dev thinkingLevelMaps that contain entries like "none", which
 //      the gateway rejects with a 400 — invalid values are dropped and
 //      near-misses are mapped onto the accepted set.
+// Add no parameter the gateway does not document: it answers 400 (#824).
 // =============================================================================
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -239,12 +236,6 @@ export function normalizeTokenRouterRequestPayload(
 
 	let next: Record<string, unknown> = payload;
 	let changed = false;
-
-	// Always request split reasoning for clean thinking display.
-	if (next.reasoning_split !== true) {
-		next = { ...next, reasoning_split: true };
-		changed = true;
-	}
 
 	// Rewrite OpenAI "developer" role messages to "system": pi-ai defaults
 	// unknown providers to the developer role, but TokenRouter forwards it to
