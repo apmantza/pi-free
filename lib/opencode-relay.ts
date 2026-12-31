@@ -73,6 +73,9 @@ export function getOpenCodeRelayFailure(): string | undefined {
 	return _lastFailure;
 }
 
+/** Failure prefix recorded when a model URL is outside the relay allowlist. */
+export const OPENCODE_RELAY_UNSERVED_PREFIX = "opencode-relay does not serve ";
+
 /**
  * The remedy that matches a recorded relay failure.
  *
@@ -83,9 +86,33 @@ export function getOpenCodeRelayFailure(): string | undefined {
  */
 export function relayRemedy(failure: string | undefined): string {
 	if (!failure) return "";
+	if (failure.startsWith(OPENCODE_RELAY_UNSERVED_PREFIX)) {
+		return "Use an opencode.ai /inference/v1 base URL, or set PI_FREE_OPENCODE_RELAY=0 to skip the relay.";
+	}
 	return failure.includes("ENOENT")
 		? "Install Bun from https://bun.sh or set PI_FREE_OPENCODE_BUN to its full path, then restart Pi."
 		: "Check that the Bun executable named in the failure can run, then restart Pi.";
+}
+
+function parseOpenCodeRelayUrl(url: string): URL | undefined {
+	let parsed: URL;
+	try {
+		parsed = new URL(url, "https://opencode.ai");
+	} catch {
+		return undefined;
+	}
+	if (parsed.protocol !== "https:" || parsed.hostname !== "opencode.ai") {
+		return undefined;
+	}
+	if (!OPENCODE_RELAY_PATH_RE.test(parsed.pathname)) {
+		return undefined;
+	}
+	return parsed;
+}
+
+/** Whether the relay allowlist accepts this upstream baseUrl. */
+export function isOpenCodeRelayUrl(url: string): boolean {
+	return parseOpenCodeRelayUrl(url) !== undefined;
 }
 
 /**
@@ -97,16 +124,8 @@ export function getOpenCodeRelayBaseUrl(
 	url: string,
 	port: number,
 ): string | undefined {
-	let parsed: URL;
-	try {
-		parsed = new URL(url, "https://opencode.ai");
-	} catch {
-		return undefined;
-	}
-	if (parsed.protocol !== "https:" || parsed.hostname !== "opencode.ai") {
-		return undefined;
-	}
-	if (!OPENCODE_RELAY_PATH_RE.test(parsed.pathname)) {
+	const parsed = parseOpenCodeRelayUrl(url);
+	if (!parsed) {
 		return undefined;
 	}
 	let loopback: URL;

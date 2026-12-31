@@ -29,6 +29,8 @@ import {
 	getOpenCodeRelay,
 	getOpenCodeRelayBaseUrl,
 	getOpenCodeRelayFailure,
+	isOpenCodeRelayUrl,
+	OPENCODE_RELAY_UNSERVED_PREFIX,
 	relayRemedy,
 } from "../lib/opencode-relay.ts";
 import { isChatModelConfig } from "../lib/types.ts";
@@ -714,7 +716,7 @@ function explainRelayFailure(
 	}
 	return {
 		...message,
-		errorMessage: `${message.errorMessage}\n\npi-free: this is probably not your free quota. The Bun relay did not start (${relayFailure}), so the request used a lane OpenCode rejects from non-Bun clients. ${relayRemedy(relayFailure)}`,
+		errorMessage: `${message.errorMessage}\n\npi-free: this is probably not your free quota. The Bun relay could not be used (${relayFailure}), so the request used a lane OpenCode rejects from non-Bun clients. ${relayRemedy(relayFailure)}`,
 	};
 }
 
@@ -784,6 +786,14 @@ interface RelayRoute {
 async function maybeRelayBaseUrl(original: string): Promise<RelayRoute> {
 	if (!relaysAnonymousLane()) {
 		return { baseUrl: original };
+	}
+	// Do not start a child for a URL its allowlist rejects. Surface the skip so
+	// an upstream 429 is not mistaken for an exhausted free quota (#819).
+	if (!isOpenCodeRelayUrl(original)) {
+		return {
+			baseUrl: original,
+			relayFailure: `${OPENCODE_RELAY_UNSERVED_PREFIX}${original}`,
+		};
 	}
 	const relay = getOpenCodeRelay();
 	const release = relay.acquire();
@@ -904,7 +914,15 @@ export function createOpenCodeStreamSimple(
 				releaseRelay = relayed.release;
 				// Normalize persisted URLs too; keep the relay held across protocol
 				// loading and the entire stream, not just until headers arrive.
-				const normalizedModel = { ...model, baseUrl: relayed.baseUrl };
+				// Anthropic's SDK appends /v1/messages itself, so its baseUrl must
+				// not keep the relay-ready /v1 suffix: that doubled the path to
+				// /inference/v1/v1/messages (#819). Strip it only after relay
+				// mapping, which still needs the /inference/v1 allowlist path.
+				const normalizedBaseUrl =
+					streamApi === "anthropic-messages"
+						? relayed.baseUrl.replace(/\/v1$/u, "")
+						: relayed.baseUrl;
+				const normalizedModel = { ...model, baseUrl: normalizedBaseUrl };
 				if (streamApi === "anthropic-messages") {
 					const streamSimpleAnthropic = getStreamSimple(
 						await importPiAiSubpath<AnthropicStreamModule>(
