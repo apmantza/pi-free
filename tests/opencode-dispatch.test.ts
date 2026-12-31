@@ -259,7 +259,7 @@ it("dispatches every registered OpenCode model through its wrapper across refres
 				if (id === "grok-4.7")
 					expect(requests[0]!.path).toMatch(/\/responses$/);
 				if (id === "claude-haiku-5-5")
-					expect(requests[0]!.path).toMatch(/\/messages$/);
+					expect(requests[0]!.path).toBe("/inference/v1/messages");
 			}
 		}
 	}
