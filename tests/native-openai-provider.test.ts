@@ -226,6 +226,24 @@ describe("createNativeOpenAIProvider", () => {
 		expect(handle.provider.getModels()).toEqual([]);
 	});
 
+	// Recurrence: a fresh install has an empty store, and an unreadable one
+	// looks the same; either must not empty the list the picker starts with.
+	it("keeps its initial models when the store is empty or cannot be read", async () => {
+		const broken = {
+			read: async () => {
+				throw new Error("disk on fire");
+			},
+		} as unknown as ProviderModelsStore;
+		for (const store of [makeStore().store, broken]) {
+			const { provider } = createNativeOpenAIProvider(options);
+			await provider.refreshModels?.(context(store));
+			expect(provider.getModels().map(({ id }) => id)).toEqual([
+				"free",
+				"paid",
+			]);
+		}
+	});
+
 	// NOTE (RPC migration): filter-view behavior (free/all/persisted
 	// views is proven live by rpc-session-check; restart isolation needs
 	// no test (per-instance closure variable). View resolution itself is

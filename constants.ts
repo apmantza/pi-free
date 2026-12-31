@@ -11,7 +11,6 @@ export const PROVIDER_KILO = "kilo";
 export const PROVIDER_CLINE = "cline";
 export const PROVIDER_OLLAMA = "ollama-cloud";
 export const PROVIDER_ZENMUX = "zenmux";
-export const PROVIDER_LLM7 = "llm7";
 export const PROVIDER_DEEPINFRA = "deepinfra";
 export const PROVIDER_SAMBANOVA = "sambanova";
 export const PROVIDER_NOVITA = "novita";
@@ -65,7 +64,6 @@ export const BASE_URL_CLINE = "https://api.cline.bot/api/v1";
 export const CLINE_EXTENSION_VERSION = "4.1.10";
 export const VS_CODE_VERSION = "1.109.3";
 export const BASE_URL_ZENMUX = "https://zenmux.ai/api/v1";
-export const BASE_URL_LLM7 = "https://api.llm7.io/v1";
 export const BASE_URL_DEEPINFRA = "https://api.deepinfra.com/v1/openai";
 export const BASE_URL_SAMBANOVA = "https://api.sambanova.ai/v1";
 export const BASE_URL_NOVITA = "https://api.novita.ai/openai/v1";
@@ -140,12 +138,3 @@ export const KILO_TOKEN_EXPIRATION_MS = 365 * 24 * 60 * 60 * 1000; // 1 year
 // - together: use pi's built-in with TOGETHER_API_KEY (pi-free used TOGETHER_AI_API_KEY)
 // - ollama: add to ~/.pi/agent/models.json as custom provider
 // =============================================================================
-
-/**
- * Sent when no key is configured. pi-ai's OpenAI-compatible stream refuses to
- * send without an API key ("No API key for provider: llm7"), and LLM7 serves
- * its public tier to any bearer (verified 2026-11-14: no header and
- * `Bearer unused` both answer 200), so an empty auth made every logged-out
- * turn fail before reaching the network.
- */
-export const LLM7_ANONYMOUS_KEY = "unused";

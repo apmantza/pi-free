@@ -215,7 +215,6 @@ const definition = (id: string, thing: ThingId, model: string) =>
 	});
 
 for (const [id, key] of [
-	["llm7"],
 	["agnes", GOOD_KEY],
 	["kilo", GOOD_KEY],
 ] as const) {
@@ -232,11 +231,6 @@ for (const [id, key] of [
 }
 
 describe("a provider's key", () => {
-	it("is optional for LLM7, whose requests then carry its anonymous token", async () => {
-		const thing = await make("llm7");
-		assert.equal(await keyOf("llm7", thing), "unused");
-	});
-
 	// A keyed provider made without one would answer every request with a 401.
 	it("is required for Agnes", async () => {
 		await assert.rejects(make("agnes"), /needs an API key/);
@@ -363,8 +357,8 @@ describe("the models a provider offers", () => {
 	});
 
 	it("are switched by its managers only", async () => {
-		const thing = await make("llm7");
-		await holding("llm7", thing, reader, async (ref) => {
+		const thing = await make("agnes", GOOD_KEY);
+		await holding("agnes", thing, reader, async (ref) => {
 			assert.equal(ref.view!.value, "free");
 			assert.equal(ref.setView, undefined);
 		});
@@ -382,6 +376,21 @@ describe("the models a provider offers", () => {
 		assert.deepEqual(await modelsOf("agnes", thing), ["agnes-2.5-flash"]);
 	});
 });
+
+/** Edits the plugin and applies that: its code is loaded anew. */
+async function edit(
+	file: string,
+	change: (code: string) => string,
+): Promise<void> {
+	const path = join(copy, file);
+	writeFileSync(path, change(readFileSync(path, "utf8")));
+	await until(
+		t.plugins,
+		({ dirty }) => dirty.length > 0,
+		within("the edit to be seen", context),
+	);
+	await t.apply(context);
+}
 
 type Conversation = Reference<typeof AgentConversation>;
 
@@ -487,6 +496,51 @@ describe("every provider", () => {
 			}
 		});
 	}
+});
+
+// LLM7 was removed; whoever had added it keeps the stored provider. Agnes
+// stands in for it: a plugin without its entries is what an update brings.
+describe("a provider pi-free no longer has", () => {
+	it("fails the turn that uses it, and leaves the others alone", async () => {
+		const removed = await make("agnes", GOOD_KEY);
+		const other = await make("kilo", GOOD_KEY);
+		const table = "dist/providers/provider-table.js";
+		const list = join(copy, "dist/providers/definitions.js");
+		const code = readFileSync(join(copy, table), "utf8");
+		const listCode = readFileSync(list, "utf8");
+		try {
+			await turn(
+				removed,
+				"agnes-3.0-flash",
+				"/agnes-3.0-flash is not available",
+				async (main, ctx) => {
+					await until(
+						withTicks(main, "read")!.view,
+						(view) => JSON.stringify(view).includes(ANSWER),
+						within("the answer before the update", ctx),
+					);
+					writeFileSync(list, listCode.replace(/^ *agnesDefinition,\n/m, ""));
+					await edit(table, () =>
+						code.replace(/^ {4}agnes: \{[^}]*\},\n/m, ""),
+					);
+					await withTicks(main, "send")!.submit(
+						{
+							parts: ["Hello agnes-3.0-flash"],
+							whenBusy: "steer",
+							requestId: uuidv7(),
+						},
+						ctx,
+					);
+				},
+			);
+			assert.match(await turn(other, "kilo-auto/free"), /Hi from the stub/);
+		} finally {
+			writeFileSync(list, listCode);
+			await edit(table, () => code);
+		}
+		// It works again should an update bring it back.
+		assert.deepEqual(await modelsOf("agnes", removed), ["agnes-3.0-flash"]);
+	});
 });
 
 describe("a provider's own request rules", () => {
@@ -763,7 +817,7 @@ describe("the free models of Pi Roam's OpenRouter", () => {
 	it("need access to that provider itself", async () => {
 		const source = await openRouter();
 		await assert.rejects(view(source, outsider), /no access/);
-		await assert.rejects(view(await make("llm7")), /no access/);
+		await assert.rejects(view(await make("agnes", GOOD_KEY)), /no access/);
 		// In the workspace, with a role that takes the provider away.
 		const kept = await person(
 			t,
@@ -871,19 +925,11 @@ describe("OpenCode's free lane", () => {
 		}
 		return false;
 	};
-	/** Edits the plugin and applies that: its code is loaded anew. */
-	const reload = async () => {
-		// A comment would build to the same code, which is kept.
-		const file = join(copy, "roam/server.ts");
-		const code = readFileSync(file, "utf8");
-		writeFileSync(file, code.replace("a person signs in", "$& now"));
-		await until(
-			t.plugins,
-			({ dirty }) => dirty.length > 0,
-			within("the edit to be seen", context),
+	// A comment would build to the same code, which is kept.
+	const reload = () =>
+		edit("roam/server.ts", (code) =>
+			code.replace("a person signs in", "$& now"),
 		);
-		await t.apply(context);
-	};
 
 	// Every edit and apply left one more Bun process behind.
 	it("stops its relay with the plugin, once its last answer ended", async () => {

@@ -21,7 +21,10 @@ describe("glob in a session", () => {
 		);
 		const { session, runtime } = await bootPiSession({
 			config: { free_only: false },
-			auth: { opencode: { type: "api_key", key: "k" } },
+			auth: {
+				opencode: { type: "api_key", key: "k" },
+				opengateway: { type: "api_key", key: "k" },
+			},
 		});
 		// The user's own `grep` must outlive the opencode-free turn.
 		session.setActiveToolsByName(["read", "bash", "edit", "grep"]);
@@ -83,7 +86,7 @@ describe("glob in a session", () => {
 
 		// Recurrence: Pi keeps an edited selection, so the gate's tools stayed
 		// active for every provider used afterwards.
-		await session.setModel(runtime.getModel("llm7", "default")!);
+		await session.setModel(runtime.getModel("opengateway", "z-ai/glm-5.2")!);
 		await session.prompt("hello");
 		expect(session.getActiveToolNames()).toEqual(before);
 	});

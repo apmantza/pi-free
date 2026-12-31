@@ -45,7 +45,6 @@ import {
 	PROVIDER_OPENGATEWAY,
 	PROVIDER_TOKENROUTER,
 	PROVIDER_ZENMUX,
-	PROVIDER_LLM7,
 	PROVIDER_DEEPINFRA,
 	PROVIDER_SAMBANOVA,
 	PROVIDER_NOVITA,
@@ -112,7 +111,6 @@ interface PiFreeConfig {
 	nvidia_api_key?: string;
 	ollama_api_key?: string;
 	zenmux_api_key?: string;
-	llm7_api_key?: string;
 	deepinfra_api_key?: string;
 	sambanova_api_key?: string;
 	novita_api_key?: string;
@@ -141,7 +139,6 @@ interface PiFreeConfig {
 	ollama_show_paid?: boolean;
 	cline_show_paid?: boolean;
 	zenmux_show_paid?: boolean;
-	llm7_show_paid?: boolean;
 	deepinfra_show_paid?: boolean;
 	sambanova_show_paid?: boolean;
 	novita_show_paid?: boolean;
@@ -210,7 +207,6 @@ const CONFIG_TEMPLATE: PiFreeConfig = {
 	nvidia_api_key: "",
 	ollama_api_key: "",
 	zenmux_api_key: "",
-	llm7_api_key: "",
 	deepinfra_api_key: "",
 	sambanova_api_key: "",
 	novita_api_key: "",
@@ -240,7 +236,6 @@ const CONFIG_TEMPLATE: PiFreeConfig = {
 	ollama_show_paid: false,
 	cline_show_paid: false,
 	zenmux_show_paid: false,
-	llm7_show_paid: false,
 	deepinfra_show_paid: false,
 	sambanova_show_paid: false,
 	novita_show_paid: false,
@@ -505,12 +500,6 @@ export const PROVIDER_META: readonly ProviderMeta[] = [
 		prefix: "ZENMUX",
 		showPaidKey: "zenmux_show_paid",
 		apiKey: { env: "ZENMUX_API_KEY", field: "zenmux_api_key" },
-	},
-	{
-		id: PROVIDER_LLM7,
-		prefix: "LLM7",
-		showPaidKey: "llm7_show_paid",
-		apiKey: { env: "LLM7_API_KEY", field: "llm7_api_key" },
 	},
 	{
 		id: PROVIDER_DEEPINFRA,
@@ -827,10 +816,6 @@ export function isOhMyPiCompat(): boolean {
 
 export function getZenmuxApiKey(): string | undefined {
 	return resolve("ZENMUX_API_KEY", loadConfigFile().zenmux_api_key);
-}
-
-export function getLlm7ApiKey(): string | undefined {
-	return resolve("LLM7_API_KEY", loadConfigFile().llm7_api_key);
 }
 
 /** The configured key of a provider in PROVIDER_META: env var, then file. */

@@ -16,7 +16,6 @@ import { gmiDefinition } from "./gmi/gmi-models.ts";
 import { inferxDefinition } from "./inferx/inferx-models.ts";
 import { infronDefinition } from "./infron/infron-models.ts";
 import { kiloDefinition } from "./kilo/kilo-definition.ts";
-import { llm7Definition } from "./llm7/llm7-models.ts";
 import { mergeDefinition } from "./merge/merge-models.ts";
 import { novitaDefinition } from "./novita/novita-models.ts";
 import { ollamaDefinition } from "./ollama/ollama-models.ts";
@@ -39,7 +38,6 @@ export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
 	ollamaDefinition,
 	clineDefinition,
 	zenmuxDefinition,
-	llm7Definition,
 	deepinfraDefinition,
 	sambanovaDefinition,
 	novitaDefinition,

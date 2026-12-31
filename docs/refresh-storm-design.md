@@ -27,7 +27,7 @@ exactly 2. The storm is absorbed, not suppressed.
 Skipping `setProvider` for identical provider references. It kills the
 abort (step 1) but also skips the snapshot sync and offline refresh
 (steps 2–3), which `/model` rendering depends on — re-publish is
-load-bearing, pinned by the kilo/cline/llm7 reRegister wiring tests.
+load-bearing, pinned by the kilo/cline reRegister wiring tests.
 Do not retry this without a replacement snapshot-sync path.
 
 ## Options if storms grow past the boundary

@@ -2,9 +2,9 @@
 
 > **Audit date: 2026-12-25 (2.11.0).** Regenerated from the [2.11.0 live audit](catalog-audit.md#2026-12-25--2110-live-audit), run against master `3995867` through real Pi 1.10.0. Counts are chat models after pi-free's own filters ("free / published"). Each section says how it was verified: **live turn OK** (a tool-calling turn succeeded on 2026-12-25), **not verified** (the catalog was read but no turn could complete, with the reason), **catalog only** (no key was available; the count comes from the public catalog through pi-free's real fetchers), or **carried over** (not read on 2026-12-25; the section keeps an earlier audit's data and date). Provider catalogs change constantly: treat this as a dated snapshot, not a guarantee. Earlier dated audits are kept in [catalog-audit.md](catalog-audit.md).
 
-> **Visibility:** these lists describe what each provider *offers*, not what `/model` shows. A provider stays hidden until you add its key or log in; only LLM7, whose anonymous tier answers chat, appears with no credentials. See [Model visibility](providers.md#model-visibility).
+> **Visibility:** these lists describe what each provider *offers*, not what `/model` shows. A provider stays hidden until you add its key or log in. See [Model visibility](providers.md#model-visibility).
 
-**Totals:** 93 free-classified models across 13 pi-free providers on 2026-12-25: 4 providers with a live tool turn (OpenCode Free, Cline, Requesty, Infron), 4 not verified (Kilo, Xkiro, ZenMux, LLM7) and 5 catalog only. Four more providers are carried over from November with 16 free models: AMD Token Lab, Agnes AI, OrcaRouter and TokenRouter. Pi's own OpenRouter (11) and OpenCode Go (3) are listed separately. The other registered providers expose no free model or could not be read ([Zero-free providers](#zero-free-providers), [Not covered here](#not-covered-here)).
+**Totals:** 91 free-classified models across 12 pi-free providers on 2026-12-25: 4 providers with a live tool turn (OpenCode Free, Cline, Requesty, Infron), 3 not verified (Kilo, Xkiro, ZenMux) and 5 catalog only. Four more providers are carried over from November with 16 free models: AMD Token Lab, Agnes AI, OrcaRouter and TokenRouter. Pi's own OpenRouter (11) and OpenCode Go (3) are listed separately. The other registered providers expose no free model or could not be read ([Zero-free providers](#zero-free-providers), [Not covered here](#not-covered-here)).
 
 ---
 
@@ -76,17 +76,6 @@ Upstream quotas and availability limits apply.
 ---
 
 ## Entirely-free providers
-
-### LLM7 (`llm7`) — 2 / 3 · no key needed · not verified
-
-pi-free registers LLM7's curated selectors rather than its full gateway catalog. The only provider visible without a key. **Not verified:** on 2026-12-25 the free allowance was already used up (429, retry in an hour); an anonymous tool turn last succeeded on 2026-11-14.
-
-| Model | Conditions |
-| --- | --- |
-| `default` | Anonymous access OK; a free token from dash.llm7.io raises limits |
-| `fast` | Same; turbo-class models have lower rate and token limits for anonymous users |
-
-The paid `pro` selector is hidden from the free view.
 
 ### AMD Token Lab (`amd-tokenlab`) — 7 / 7 · carried over from 2026-11-15
 

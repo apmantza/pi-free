@@ -160,40 +160,50 @@ async function transitions(runtime: ModelRuntime, providerId: string) {
 	await new Promise((r) => setTimeout(r, 50));
 }
 
-it("llm7 keeps exactly its free selectors through every startup transition, in a fresh and a restored session", async () => {
+it("a provider with built-in models shows exactly its free ones through every startup transition, in a fresh and a restored session", async () => {
 	const agentDir = pinHome();
+	vi.stubEnv("OPENGATEWAY_API_KEY", "env-key");
+	const free = "nvidia/nemotron-3.5-super-vl:free";
+	const paid = "z-ai/glm-5.2";
+	const row = (id: string, prompt: string) => ({
+		id,
+		name: id,
+		effective_pricing: { prompt, completion: prompt },
+	});
+	vi.stubGlobal("fetch", async () =>
+		Response.json({ data: [row(free, "0"), row(paid, "0.000001")] }),
+	);
+	const id = "opengateway";
+	const load = () => import("../providers/opengateway/opengateway.ts");
 	await freshModules();
-	const { default: llm7 } = await import("../providers/llm7/llm7.ts");
+	const { default: opengateway } = await load();
 
 	// Session 1: empty store, refreshes persist the free-view subset.
 	let runtime: ModelRuntime | undefined;
 	const first = await sampleWhile(
 		() => runtime,
-		"llm7",
+		id,
 		async () => {
-			runtime = await boot(agentDir, llm7);
-			await transitions(runtime, "llm7");
+			runtime = await boot(agentDir, opengateway);
+			await transitions(runtime, id);
 		},
 	);
 	// Session 2: same store — the offline restore now carries the subset.
 	await freshModules();
-	const { default: llm7Again } = await import("../providers/llm7/llm7.ts");
+	const { default: opengatewayAgain } = await load();
 	let runtime2: ModelRuntime | undefined;
 	const second = await sampleWhile(
 		() => runtime2,
-		"llm7",
+		id,
 		async () => {
-			runtime2 = await boot(agentDir, llm7Again);
-			await transitions(runtime2, "llm7");
+			runtime2 = await boot(agentDir, opengatewayAgain);
+			await transitions(runtime2, id);
 		},
 	);
 
 	// Once visible, never anything but the free selectors: no empty gap
 	// (restored session), no paid flash (either session).
-	expect({ first, second }).toEqual({
-		first: ["default,fast"],
-		second: ["default,fast"],
-	});
+	expect({ first, second }).toEqual({ first: [free], second: [free] });
 });
 
 function cfg(id: string, input: number): ChatModelConfig {

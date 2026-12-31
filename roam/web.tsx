@@ -55,7 +55,7 @@ const SETTINGS_READ = [
 
 const OPENROUTER_READ = ["models", "modelsRefreshedAt", "promptCache"] as const;
 
-/** The built-in kinds' make step, which an optional key may leave empty. */
+/** The built-in kinds' make step. */
 function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
 	if (signIn === "none") {
 		return function Make({ onState }: MakeProps<InputOf<ProviderKind>>) {
@@ -64,7 +64,6 @@ function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
 			return <RowNote>{t("needsBun")}</RowNote>;
 		};
 	}
-	const optional = signIn === "optional-key";
 	return function Make({ onState, blocked }: MakeProps<InputOf<ProviderKind>>) {
 		const { t } = useMessages(messages);
 		const { t: shared } = useMessages(providersMessages);
@@ -74,14 +73,11 @@ function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
 			() =>
 				attempt !== undefined
 					? { kind: "ready", input: { attempt } }
-					: optional
-						? { kind: "ready", input: {} }
-						: { kind: "missing", line: shared("finishSignIn") },
+					: { kind: "missing", line: shared("finishSignIn") },
 			[attempt, shared],
 		);
 		return (
 			<div inert={blocked}>
-				{optional ? <RowNote>{t("keyOptional")}</RowNote> : null}
 				<SignInResume value="started-here">
 					<SignInForm
 						flow={flowOf(Kind)}
@@ -151,9 +147,7 @@ function settingsPart(
 						<SignInForm
 							flow={flowOf(Kind)}
 							Icon={RefreshIcon}
-							label={
-								signIn === "optional-key" ? t("useKey") : shared("signInAgain")
-							}
+							label={shared("signInAgain")}
 							name={name}
 							onDone={(attempt) =>
 								void managing.run((ctx) => manage.signInAgain({ attempt }, ctx))

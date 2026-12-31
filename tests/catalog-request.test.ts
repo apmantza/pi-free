@@ -73,8 +73,7 @@ async function unrecorded(ids: string[]): Promise<string[]> {
 it("records one failure per provider when the key is rejected", async () => {
 	// With a list in the body, only the status says the request failed.
 	answer = () => Response.json({ error: "bad key", data: [] }, { status: 401 });
-	// LLM7 is left out: its keyless model list is built in, not fetched.
-	const ids = [...registered.keys()].filter((id) => id !== "llm7");
+	const ids = [...registered.keys()];
 	expect(ids.length).toBeGreaterThan(20);
 	expect(await unrecorded(ids)).toEqual([]);
 }, 60_000);

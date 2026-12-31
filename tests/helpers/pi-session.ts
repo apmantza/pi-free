@@ -36,6 +36,8 @@ export async function bootPiSession(options: {
 	auth?: object;
 	/** Files to seed under ~/.pi, by name. */
 	files?: Record<string, object>;
+	/** Resume a session last used with this model. */
+	savedModel?: { provider: string; modelId: string };
 }) {
 	mkdirSync(resolve(".smoke-artifacts"), { recursive: true });
 	home = mkdtempSync(resolve(".smoke-artifacts", "pi-session-"));
@@ -71,14 +73,25 @@ export async function bootPiSession(options: {
 		modelsPath: resolve(agentDir, "models.json"),
 		modelsStorePath: resolve(agentDir, "models-store.json"),
 	});
-	({ session } = await createAgentSession({
+	const sessionManager = SessionManager.inMemory(home);
+	if (options.savedModel) {
+		const { provider, modelId } = options.savedModel;
+		sessionManager.appendModelChange(provider, modelId);
+		sessionManager.appendMessage({
+			role: "user",
+			content: "hi",
+			timestamp: Date.now(),
+		});
+	}
+	const created = await createAgentSession({
 		cwd: home,
 		agentDir,
 		resourceLoader: loader,
 		settingsManager,
 		modelRuntime: runtime,
-		sessionManager: SessionManager.inMemory(home),
-	}));
+		sessionManager,
+	});
+	session = created.session;
 	const notices: string[] = [];
 	await session.bindExtensions({
 		uiContext: {
@@ -86,7 +99,12 @@ export async function bootPiSession(options: {
 		} as never,
 	});
 	await settledWrites();
-	return { session, runtime, notices };
+	return {
+		session,
+		runtime,
+		notices,
+		modelFallbackMessage: created.modelFallbackMessage,
+	};
 }
 
 /** Wait out every config write already queued, detached ones included. */

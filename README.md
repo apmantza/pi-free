@@ -14,7 +14,7 @@ Free and paid AI model providers for [Pi](https://pi.dev). Access models from mu
 
 When you install pi-free, it:
 
-1. Registers native providers such as Kilo, Cline, LLM7, FastRouter, Ollama Cloud, StepFun, and more.
+1. Registers native providers such as Kilo, Cline, FastRouter, Ollama Cloud, StepFun, and more.
 2. Serves OpenCode's free tier as `opencode-free` from Pi's built-in OpenCode catalog. Pi's own providers (OpenRouter, OpenCode Go, and the rest) are left to Pi; the one addition is a free view of Pi's own OpenRouter catalog (`/toggle-openrouter`), which hides its paid models and changes nothing else.
 3. Uses Pi's native model and auth stores for all extension providers; Ollama Cloud retains a documented compatibility cache only for auxiliary behavior.
 4. Applies the global free-only filter by default, while preserving provider-specific paid/trial behavior.
@@ -56,7 +56,7 @@ and has its own keys and settings: `~/.pi/free.json` is not read. See
 
 ### Use free models
 
-Every provider except LLM7 needs a login or API key before its models appear in `/model`; LLM7's anonymous tier works with no account. Cline and Kilo support an OAuth login:
+Every provider needs a login or API key before its models appear in `/model`. Cline and Kilo support an OAuth login:
 
 ```text
 /login cline
@@ -137,10 +137,10 @@ Caveats:
 
 | Category | Providers |
 | --- | --- |
-| Free/free-tier | Kilo, Cline, LLM7, AMD Token Lab, Xkiro, TokenRouter, Agnes AI, and eligible models from other catalogs |
+| Free/free-tier | Kilo, Cline, AMD Token Lab, Xkiro, TokenRouter, Agnes AI, and eligible models from other catalogs |
 | Freemium | AnyAPI, Requesty, OrcaRouter, TrustedRouter |
 | Paid/trial | ZenMux, DeepInfra trial, Novita, Routeway, OpenGateway, B.AI, StepFun, GMI Cloud, Venice AI, Infron AI, InferX, Merge, Command Code, FastRouter, SambaNova, Ollama Cloud (SambaNova and Ollama Cloud have no free tier), and paid catalog entries from other providers |
-| Native lifecycle | Kilo, Cline, LLM7, Ollama Cloud, AnyAPI, SambaNova, TokenRouter, ZenMux, DeepInfra, Novita, Routeway, OpenGateway, B.AI, FastRouter, Requesty, StepFun, GMI Cloud, Agnes AI, Venice AI, Infron AI, Merge, Command Code, OrcaRouter, Xkiro, InferX, AMD Token Lab, TrustedRouter |
+| Native lifecycle | Kilo, Cline, Ollama Cloud, AnyAPI, SambaNova, TokenRouter, ZenMux, DeepInfra, Novita, Routeway, OpenGateway, B.AI, FastRouter, Requesty, StepFun, GMI Cloud, Agnes AI, Venice AI, Infron AI, Merge, Command Code, OrcaRouter, Xkiro, InferX, AMD Token Lab, TrustedRouter |
 | Built-in | OpenCode free (`opencode-free`) — captured from Pi's built-in OpenCode catalog and refreshed in place after session start from the public Zen endpoint, so new models appear without waiting for a Pi release. OpenRouter and OpenCode Go are Pi's own providers and are not wrapped; OpenRouter gets a filter-only free view of Pi's catalog (`/toggle-openrouter`) |
 
 Provider availability, authentication, and exact API-key names are maintained in [docs/providers.md](docs/providers.md). pi-free does not publish model counts as guarantees because provider catalogs change — but a dated **free-model snapshot** (per-provider model lists + usage conditions) is maintained in [docs/free_models.md](docs/free_models.md).

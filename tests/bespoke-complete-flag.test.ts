@@ -3,19 +3,20 @@
  *
  * `stored.complete` ("stored.all is the whole catalog, not a restored
  * subset") was written only by the shared factory's own callbacks, so the
- * bespoke providers (cline, kilo, llm7, ollama, zenmux) never
+ * bespoke providers (cline, kilo, ollama, zenmux) never
  * set it and their toggle always under-reported ("restored ... full
- * catalog not yet fetched"). Drives llm7's real refreshModels — its fetch
- * is purely local, no network or credential — and observes the shared
- * `stored` record through the provider handle.
+ * catalog not yet fetched"). Drives Kilo's real refreshModels over a stubbed
+ * HTTP answer and observes the shared `stored` record through the provider
+ * handle.
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import type {
 	ModelsPublication,
 	RefreshModelsContext,
 } from "@earendil-works/pi-ai/compat";
-import { createLlm7Provider } from "../providers/llm7/llm7-provider.ts";
+import { createKiloProvider } from "../providers/kilo/kilo-provider.ts";
 
 /**
  * Minimal production-faithful refresh context: Pi's generation-checked
@@ -33,24 +34,31 @@ function refreshContext(): RefreshModelsContext {
 }
 
 describe("bespoke stored.complete (#609)", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
 	it("marks the catalog complete after a successful fetch", async () => {
-		const { provider, stored } = createLlm7Provider();
+		const catalog = readFileSync(
+			new URL("./fixtures/catalogs/kilo-2026-11-14.json", import.meta.url),
+			"utf8",
+		);
+		vi.stubGlobal("fetch", async () => new Response(catalog));
+		const { provider, stored } = createKiloProvider();
 		await provider.refreshModels?.(refreshContext());
 		expect(stored.all.length).toBeGreaterThan(0);
-		// Pre-fix this is undefined: llm7's callbacks assign stored.all/free
+		// Pre-fix this is undefined: Kilo's callbacks assign stored.all/free
 		// but nothing ever sets the complete flag.
 		expect(stored.complete).toBe(true);
 	});
 
 	it("marks a restored-only catalog incomplete", async () => {
-		const { provider, stored } = createLlm7Provider();
+		const { provider, stored } = createKiloProvider();
 		const restored = [
 			{
-				id: "default",
-				name: "LLM7 Default",
-				provider: "llm7",
+				id: "kilo-auto/free",
+				name: "Kilo Auto Free",
+				provider: "kilo",
 				api: "openai-completions",
-				baseUrl: "https://llm7.io/v1",
+				baseUrl: "https://api.kilo.ai/api/gateway",
 				reasoning: false,
 				input: ["text" as const],
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

@@ -55,11 +55,9 @@ export const messages = piFreePlugin.messages({
 			}`;
 		},
 		reportedAt: (at: number) => `reported at ${formatTime(at, CLOCK)}`,
-		keyOptional: "Works without a key. A key of your own is optional.",
 		needsBun:
 			"Needs no key. OpenCode answers only Bun: install it from https://bun.sh on the machine Pi Roam runs on.",
 		keyFrom: (url: string) => `Get a key at ${url}`,
-		useKey: "Use an API key",
 		showPaid: "Show paid models",
 		showPaidHint:
 			"Off: only the models the provider gives free are listed and can be used.",
@@ -102,12 +100,9 @@ export const messages = piFreePlugin.messages({
 			}`;
 		},
 		reportedAt: (at: number) => `gemeldet um ${formatTime(at, CLOCK)}`,
-		keyOptional:
-			"Funktioniert ohne Schlüssel. Ein eigener Schlüssel ist optional.",
 		needsBun:
 			"Benötigt keinen Schlüssel. OpenCode antwortet nur Bun: Installiere es von https://bun.sh auf dem Rechner, auf dem Pi Roam läuft.",
 		keyFrom: (url: string) => `Schlüssel erhältlich unter ${url}`,
-		useKey: "API-Schlüssel verwenden",
 		showPaid: "Kostenpflichtige Modelle anzeigen",
 		showPaidHint:
 			"Aus: Nur die kostenlosen Modelle des Anbieters werden gelistet und sind nutzbar.",

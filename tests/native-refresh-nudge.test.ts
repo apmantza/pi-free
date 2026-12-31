@@ -541,8 +541,7 @@ describe("round outcome shared across processes (lib/refresh-sync.ts)", () => {
 
 	// Recurrence: with the real providers the ledger itself hid the outage.
 	// These fetchers answer [] for a failed request, which was recorded only
-	// as an empty retain, and LLM7 publishes a static catalog, which was
-	// recorded as a good refresh while the machine was offline.
+	// as an empty retain.
 	it("records failure for a real offline start", async () => {
 		vi.stubGlobal(
 			"fetch",
@@ -570,7 +569,6 @@ describe("round outcome shared across processes (lib/refresh-sync.ts)", () => {
 			await import("../providers/kilo/kilo.ts"),
 			await import("../providers/cline/cline.ts"),
 			await import("../providers/zenmux/zenmux.ts"),
-			await import("../providers/llm7/llm7.ts"),
 			await import("../providers/routeway/routeway.ts"),
 			await import("../providers/novita/novita.ts"),
 			await import("../providers/bai/bai.ts"),
@@ -602,7 +600,7 @@ describe("round outcome shared across processes (lib/refresh-sync.ts)", () => {
 		const unrecorded = getStartupSummary()
 			.cacheNetwork.filter((entry) => entry.networkFailures === 0)
 			.map((entry) => entry.provider);
-		expect(unrecorded).toEqual(["llm7"]);
+		expect(unrecorded).toEqual([]);
 		expect(syncState()).toMatchObject({
 			lastSuccessAt: null,
 			lastFailureAt: expect.any(Number),
@@ -615,7 +613,7 @@ describe("registration forwarding (re-publish contract)", () => {
 		// Pi's registerNativeProvider wrapper does more than setProvider:
 		// it syncs the /model snapshot from live getModels() and runs an
 		// offline refresh. Skipping identical references was investigated
-		// and reverted — re-publish is load-bearing (see the kilo/cline/llm7
+		// and reverted — re-publish is load-bearing (see the kilo/cline
 		// reRegister wiring tests). The abort storm it contributes is
 		// absorbed by the nudge's bounded backoff instead (TLC RefreshB).
 		const { registerNativeProvider } =
