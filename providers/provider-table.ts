@@ -151,6 +151,13 @@ export const PROVIDER_TABLE = {
 		name: "Infron AI",
 		baseUrl: BASE_URL_INFRON,
 		keyUrl: "https://infron.ai",
+		usage: {
+			needsBalance: true,
+			requestsPerDay: 1000,
+			allowance: "shared by the team, which needs at least $5 of balance",
+			resets: "daily",
+			source: "https://infron.ai/docs/models-and-pricing/free-models",
+		},
 	},
 	merge: {
 		providerId: PROVIDER_MERGE,
