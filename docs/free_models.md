@@ -310,12 +310,12 @@ These registered providers exposed **no usable free chat model** on 2026-12-25, 
 | Provider | Free / published | Why nothing is free |
 | --- | --- | --- |
 | GMI Cloud | 0 / 71 | No free row; promotional rows (`is_free`) appear only while a promotion runs |
-| Merge Gateway | 0 / 252 | The one $0 route seen on 2026-11-15 is gone |
+| Merge Gateway | 0 / 252 | The one $0 route seen on 2026-11-15 is gone; for the Free plan see the note below |
 | Venice AI | 0 / 146 | All models priced; inference requires a positive account balance |
 | B.AI | 0 / 77 | All models priced; only a `:free` id would count |
 | Ollama Cloud | 0 / 28 | No free tier (pay-as-you-go) |
-| InferX | 0 / 13 (2026-11-15) | No free tier; the audit key was refused on 2026-12-25 (401) |
-| DeepInfra | 0 / 94 (catalog only) | Chat models are priced; access is via trial credit |
+| InferX | 0 / 13 (2026-11-15) | Paid, free access unconfirmed (note below); the audit key was refused on 2026-12-25 (401) |
+| DeepInfra | 0 / 94 (catalog only) | Chat models are priced; a card or prepayment is needed |
 | Novita | 0 / 40 (catalog only) | Chat models are priced; rows without a published price (including the `nvrouter/*` routers) are not free |
 | SambaNova | 0 / 4 (catalog only) | All models carry per-token prices; no free tier |
 | StepFun | not counted (keyed) | Step Plan is a paid subscription |

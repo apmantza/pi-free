@@ -319,7 +319,7 @@ export const PROVIDER_TABLE = {
 			requestsPerMinute: 10,
 			requestsPerDay: 50,
 			allowance:
-				"on free models, with a cap on prompt size; more after $20 of lifetime spend",
+				"on free models, with a cap on prompt size; needs an established GitHub account linked, or credits; more after $20 of lifetime spend",
 			resets: "daily",
 			resetsAt: "00:00 UTC",
 			// docs.orcarouter.ai/routing/free-models.md has the rules and names this

@@ -219,7 +219,7 @@ OrcaRouter is an OpenAI-compatible gateway with free `-free`-suffixed models:
 export ORCAROUTER_API_KEY="sk-orca-..."
 ```
 
-Or set `orcarouter_api_key`. Toggle with `/toggle-orcarouter`. Free models are the `-free`/`free`-named entries and those priced per request at zero, which pi-free detects explicitly. When a row names its `endpoint_capabilities`, only `chat_completions` models are listed, so TTS and per-request-priced image generators stay out of the free view. Free models allow [10 requests per minute and 50 per day](https://api.orcarouter.ai/api/free-package/public), more after $20 of lifetime spend, reset 00:00 UTC. Below $20 there is also [a cap on prompt size](https://docs.orcarouter.ai/routing/free-models.md), not published as a number, which a long conversation can exceed (read 2026-12-31).
+Or set `orcarouter_api_key`. Toggle with `/toggle-orcarouter`. Free models are the `-free`/`free`-named entries and those priced per request at zero, which pi-free detects explicitly. When a row names its `endpoint_capabilities`, only `chat_completions` models are listed, so TTS and per-request-priced image generators stay out of the free view. Free models allow [10 requests per minute and 50 per day](https://api.orcarouter.ai/api/free-package/public), more after $20 of lifetime spend, reset 00:00 UTC. Below $20 there is also [a cap on prompt size](https://docs.orcarouter.ai/routing/free-models.md), not published as a number, which a long conversation can exceed. The workspace owner also needs a linked GitHub account that has been registered for some time, or enough paid credit; without either, free models answer `429 err_free_access_denied`, which is not the daily limit (read 2026-12-31).
 
 ### InferX
 
