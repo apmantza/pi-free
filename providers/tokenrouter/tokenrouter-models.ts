@@ -16,11 +16,12 @@
  * shared `registerNativeOpenAIProvider()` path (like Cline and B.AI) — the
  * models use the standard `"openai-completions"` api and stream through
  * pi-ai's native implementation via the lazy compat bridge. No custom API
- * type, no custom stream wrappers: request shaping happens in a single
- * `before_provider_request` normalizer, response cleanup in `message_end`.
+ * type: request shaping is the definition's `preparePayload`, response cleanup
+ * its `cleanMessage`.
  *
  * TokenRouter-specific behaviors are thin seams on the standard provider:
- *  - Request normalization (`before_provider_request`): every request gets
+ *  - Request normalization (`preparePayload`, in the provider's stream, so
+ *    compaction and summaries get it too): every request gets
  *    `reasoning_split: true` (clean `reasoning_content` separation; ignored
  *    by upstreams that do not support it), developer-role messages become
  *    system, and top-level `reasoning_effort` values outside the gateway's
@@ -40,7 +41,8 @@
  *    unreachable when #443 dropped its DeepSeek-format compat and was
  *    removed); it is marked reasoning and its effort is clamped like any
  *    other model.
- *  - MiniMax-M3 (`message_end`): sometimes emits DeepSeek-style inline
+ *  - MiniMax-M3 (`cleanMessage`; on Pi run from `message_end`, so not for
+ *    compaction and summary replies): sometimes emits DeepSeek-style inline
  *    `<think> … </think>` reasoning tags in the assistant text; they are
  *    extracted into proper ThinkingContent blocks.
  */
@@ -158,7 +160,7 @@ function extractInlineThinking(
 }
 
 // =============================================================================
-// Request normalization (single before_provider_request seam)
+// Request normalization (the definition's `preparePayload`)
 // Encodes every TokenRouter wire quirk at one boundary so no custom stream
 // wrapper or per-model compat patching is needed:
 //   1. `reasoning_split: true` — always requested for clean reasoning/content

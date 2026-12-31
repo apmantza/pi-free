@@ -105,7 +105,10 @@ export interface ProviderDefinition extends ProviderFacts {
 	protocolBaseUrls?: Partial<Record<Api, string>>;
 	/** Changes a request's body before anything else sees it. */
 	preparePayload?: (payload: unknown, model: Model<Api>) => unknown;
-	/** A finished answer without the provider's own markup; else undefined. */
+	/**
+	 * A finished answer without the provider's own markup; else undefined. On
+	 * Pi it runs from `message_end`, which compaction and summaries do not reach.
+	 */
 	cleanMessage?: (
 		message: AssistantMessage,
 		modelId: string,
