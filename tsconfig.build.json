@@ -12,7 +12,7 @@
 		"rewriteRelativeImportExtensions": true,
 		"noEmitOnError": true
 	},
-	"include": ["index.ts"],
+	"include": ["index.ts", "providers/definitions.ts"],
 	"exclude": [
 		"node_modules",
 		".pi-lens",

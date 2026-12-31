@@ -2,27 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_INFRON } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { safeNotify } from "../../lib/stale-ctx.ts";
-
-/** Parse the real assistant error, not Pi's UI-only exhausted-retry summary. */
-function retryDelay(error: string | undefined): number | undefined {
-	const json = error?.match(/^429[ \t]*:[ \t]*(\{[\s\S]*\})$/)?.[1];
-	if (!json) return;
-	let body: unknown;
-	try {
-		body = JSON.parse(json);
-	} catch {
-		return;
-	}
-	if (typeof body !== "object" || body === null) return;
-	const { code, message } = body as { code?: unknown; message?: unknown };
-	if (code !== "tpm_rate_limit_exceeded" || typeof message !== "string") return;
-	const seconds = message.match(/Please try again after (\d+) seconds?\./)?.[1];
-	if (!seconds) return;
-	const ms = Number(seconds) * 1_000;
-	// Node silently clamps overflowing timers to 1ms, defeating the cooldown.
-	if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 2_147_483_647) return;
-	return ms;
-}
+import { infronRetryDelay } from "./infron-models.ts";
 
 type Decision =
 	| "observed"
@@ -102,7 +82,7 @@ export function registerInfronRateLimitContinuation(pi: ExtensionAPI): void {
 		}
 		if (message.provider !== PROVIDER_INFRON || message.stopReason !== "error")
 			return;
-		const delayMs = retryDelay(message.errorMessage);
+		const delayMs = infronRetryDelay(message.errorMessage);
 		if (delayMs === undefined) {
 			record("unrecognized-error");
 			return;

@@ -195,7 +195,34 @@ export async function fetchInfronModels(
 	return models;
 }
 
+/**
+ * How long Infron says to wait after a token-per-minute limit, from the
+ * assistant message's own error (not Pi's summary of exhausted retries).
+ */
+export function infronRetryDelay(
+	error: string | undefined,
+): number | undefined {
+	const json = error?.match(/^429[ \t]*:[ \t]*(\{[\s\S]*\})$/)?.[1];
+	if (!json) return;
+	let body: unknown;
+	try {
+		body = JSON.parse(json);
+	} catch {
+		return;
+	}
+	if (typeof body !== "object" || body === null) return;
+	const { code, message } = body as { code?: unknown; message?: unknown };
+	if (code !== "tpm_rate_limit_exceeded" || typeof message !== "string") return;
+	const seconds = message.match(/Please try again after (\d+) seconds?\./)?.[1];
+	if (!seconds) return;
+	const ms = Number(seconds) * 1_000;
+	// Node silently clamps overflowing timers to 1ms, defeating the cooldown.
+	if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 2_147_483_647) return;
+	return ms;
+}
+
 export const infronDefinition: ProviderDefinition = {
 	...PROVIDER_TABLE.infron,
 	fetchModels: fetchInfronModels,
+	retryAfterMs: infronRetryDelay,
 };

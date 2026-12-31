@@ -24,7 +24,9 @@ export const kiloDefinition: ProviderDefinition = {
 	},
 	oauth: {
 		name: "Kilo",
-		login: loginKilo,
+		deviceCode: true,
+		// A host may pass options of its own as a second argument.
+		login: (interaction) => loginKilo(interaction),
 		refresh: refreshKiloCredential,
 		toKey: (credential) => credential.access,
 	},

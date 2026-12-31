@@ -19,6 +19,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { Socket } from "node:net";
 import { posix, win32 } from "node:path";
+import { BASE_URL_OPENCODE_FREE } from "../constants.ts";
 import { createLogger } from "./logger.ts";
 
 const _logger = createLogger("opencode-relay");
@@ -84,14 +85,14 @@ export const OPENCODE_RELAY_UNSERVED_PREFIX = "opencode-relay does not serve ";
  * happen with Bun installed, so telling those users to install it sends them
  * the wrong way (PR #656 review).
  */
-export function relayRemedy(failure: string | undefined): string {
+export function relayRemedy(failure: string | undefined, host = "Pi"): string {
 	if (!failure) return "";
 	if (failure.startsWith(OPENCODE_RELAY_UNSERVED_PREFIX)) {
 		return "Use an opencode.ai /inference/v1 base URL, or set PI_FREE_OPENCODE_RELAY=0 to skip the relay.";
 	}
 	return failure.includes("ENOENT")
-		? "Install Bun from https://bun.sh or set PI_FREE_OPENCODE_BUN to its full path, then restart Pi."
-		: "Check that the Bun executable named in the failure can run, then restart Pi.";
+		? `Install Bun from https://bun.sh or set PI_FREE_OPENCODE_BUN to its full path, then restart ${host}.`
+		: `Check that the Bun executable named in the failure can run, then restart ${host}.`;
 }
 
 function parseOpenCodeRelayUrl(url: string): URL | undefined {
@@ -160,6 +161,13 @@ interface RelayStartOptions {
 	childArgs?: string[];
 	/** Idle TTL before the child is stopped. Default 5 minutes. */
 	idleTtlMs?: number;
+	/**
+	 * Other processes send the requests (Pi Roam's session workers), so nothing
+	 * here holds the child through one: the child then says how many it has
+	 * open, and that holds it. A failed start is also tried again at the next
+	 * call, as such a host runs for weeks and Pi does not.
+	 */
+	remoteRequests?: boolean;
 }
 
 type Waiter = { resolve: (port: number) => void; reject: (e: Error) => void };
@@ -172,7 +180,7 @@ const relayUpstream = (): string => {
 let _singleton: Relay | undefined;
 
 export function getOpenCodeRelay(options?: RelayStartOptions): OpenCodeRelay {
-	if (!_singleton) {
+	if (!_singleton || _singleton.startsAgain()) {
 		_singleton = new Relay(options ?? {});
 	}
 	_singleton.touch();
@@ -198,6 +206,80 @@ export function resetOpenCodeRelayForTest(): void {
 	_lastFailure = undefined;
 }
 
+/**
+ * PI_FREE_OPENCODE_RELAY="0" turns the bun TLS relay off (anonymous direct
+ * lane only). Default on: the anonymous free lane rejects non-bun TLS
+ * fingerprints upstream (~2 req/day), and bun restores full service.
+ */
+const relaysAnonymousLane = (): boolean =>
+	process.env.PI_FREE_OPENCODE_RELAY !== "0";
+
+/**
+ * The relay cannot start synchronously (the child reports its port from
+ * stdout), but the stream plumbing already runs inside an async body — so
+ * awaiting the bind here keeps the streaming contract intact. When the relay
+ * is unavailable (missing bun, bind failure) the request falls through to the
+ * direct anonymous lane untouched: the failure is the upstream's own
+ * fingerprint gate, never a new error class we invent. A missing executable
+ * rejects at once, so this window only bounds a slow or hung start, where
+ * waiting beats the direct lane's 429. A start that misses it is retired, so
+ * later turns do not wait again.
+ */
+const relayWindowMs = 10_000;
+
+/** Where a request goes, and why not through the relay if it should. */
+export interface RelayRoute {
+	baseUrl: string;
+	release?: () => void;
+	relayFailure?: string;
+}
+
+export async function openCodeRelayRoute(
+	original: string,
+	options?: RelayStartOptions,
+): Promise<RelayRoute> {
+	if (!relaysAnonymousLane()) {
+		return { baseUrl: original };
+	}
+	// Do not start a child for a URL its allowlist rejects. Surface the skip so
+	// an upstream 429 is not mistaken for an exhausted free quota (#819).
+	if (!isOpenCodeRelayUrl(original)) {
+		return {
+			baseUrl: original,
+			relayFailure: `${OPENCODE_RELAY_UNSERVED_PREFIX}${original}`,
+		};
+	}
+	const relay = getOpenCodeRelay(options);
+	const release = relay.acquire();
+	try {
+		const port = await relay.ready(relayWindowMs);
+		return {
+			baseUrl: getOpenCodeRelayBaseUrl(original, port) ?? original,
+			release,
+		};
+	} catch (error) {
+		release();
+		// Direct lane. A repeat caller's rejection only says "not running".
+		return {
+			baseUrl: original,
+			relayFailure: getOpenCodeRelayFailure() ?? String(error),
+		};
+	}
+}
+
+/**
+ * Start the relay ahead of the first turn, so a cold start does not delay that
+ * turn and a missing Bun is known before its 429. Resolves with why the relay
+ * cannot serve, if anything. The idle TTL bounds a child no turn ever uses.
+ */
+export async function prewarmOpenCodeRelay(): Promise<string | undefined> {
+	const { release, relayFailure } = await openCodeRelayRoute(
+		BASE_URL_OPENCODE_FREE,
+	);
+	release?.();
+	return relayFailure;
+}
+
 class Relay implements OpenCodeRelay {
 	private child: ChildProcess | undefined;
 	private boundPort: number | undefined;
@@ -209,8 +291,12 @@ class Relay implements OpenCodeRelay {
 	private stopped = false;
 	private retiring = false;
 	private activeRequests = 0;
+	private readonly remoteRequests: boolean;
+	/** The requests the child has open, as it last said (`remoteRequests`). */
+	private openInChild = 0;
 
 	constructor(options: RelayStartOptions) {
+		this.remoteRequests = options.remoteRequests ?? false;
 		this.idleTtlMs = options.idleTtlMs ?? 5 * 60_000;
 		this.bunCommand = options.bunCommand ?? resolveBunCommand();
 		this.childArgs = options.childArgs ?? ["-e", OPENCODE_RELAY_SCRIPT];
@@ -240,6 +326,7 @@ class Relay implements OpenCodeRelay {
 					PI_FREE_OPENCODE_RELAY_UPSTREAM: relayUpstream(),
 					// A Bun-compiled host runs as plain Bun instead of its own entry.
 					BUN_BE_BUN: "1",
+					...(this.remoteRequests && { PI_FREE_OPENCODE_RELAY_REPORT: "1" }),
 				},
 				// The child's stdin is a lifetime fence: parent death closes the
 				// pipe even when an exit hook cannot run (e.g. SIGKILL).
@@ -254,6 +341,15 @@ class Relay implements OpenCodeRelay {
 		let stdoutBuf = "";
 		child.stdout?.on("data", (chunk: Buffer) => {
 			stdoutBuf += chunk.toString();
+			if (this.remoteRequests && this.boundPort !== undefined) {
+				const lines = stdoutBuf.split("\n");
+				stdoutBuf = lines.pop() ?? "";
+				const open = lines.filter((line) => line.startsWith("OPEN=")).at(-1);
+				if (open === undefined) return;
+				this.openInChild = Number(open.slice("OPEN=".length));
+				this.armIdleTimer();
+				return;
+			}
 			const match = /PORT=(\d+)/u.exec(stdoutBuf);
 			if (match && this.boundPort === undefined) {
 				this.boundPort = Number(match[1]);
@@ -306,7 +402,7 @@ class Relay implements OpenCodeRelay {
 	private armIdleTimer(): void {
 		if (this.idleTimer) clearTimeout(this.idleTimer);
 		this.idleTimer = undefined;
-		if (this.stopped || this.activeRequests > 0) return;
+		if (this.stopped || this.activeRequests + this.openInChild > 0) return;
 		if (this.retiring) {
 			this.stop();
 			return;
@@ -321,6 +417,11 @@ class Relay implements OpenCodeRelay {
 
 	port(): number | undefined {
 		return this.boundPort;
+	}
+
+	/** Whether the next caller gets a new child instead of this failed one. */
+	startsAgain(): boolean {
+		return this.remoteRequests && this.stopped;
 	}
 
 	ready(timeoutMs: number): Promise<number> {
@@ -380,7 +481,8 @@ class Relay implements OpenCodeRelay {
 		this.settleWaiter(undefined, new Error("opencode-relay stopped"));
 		const child = this.child;
 		this.child = undefined;
-		if (child && child.exitCode === null) {
+		// One that could not start has no pid, and on Windows its kill() throws.
+		if (child?.pid !== undefined && child.exitCode === null) {
 			child.kill();
 		}
 	}
@@ -390,17 +492,29 @@ class Relay implements OpenCodeRelay {
  * The relay child script, run as `bun -e <script>`. Prints `PORT=<n>` on
  * stdout so the parent knows the ephemeral loopback port. Only paths matching
  * ALLOW are forwarded (fail-closed gate); the response body is streamed
- * verbatim so SSE chunks pass through without buffering.
+ * verbatim so SSE chunks pass through without buffering. With
+ * PI_FREE_OPENCODE_RELAY_REPORT it also prints `OPEN=<n>`, the requests it has
+ * open, when one arrives and, looked at each second, when that changes: Bun
+ * counts one until its answer or its client's connection ended.
  */
 export const OPENCODE_RELAY_SCRIPT = `
 const UP = (process.env.PI_FREE_OPENCODE_RELAY_UPSTREAM || "https://opencode.ai").replace(/\\/+$/, "");
 const ALLOW = /^\\/(zen|inference)\\/v1(\\/|$)/;
+let told = 0;
+let looking;
+const report = () => {
+  const open = server.pendingRequests;
+  if (open !== told) console.log("OPEN=" + (told = open));
+  if (open === 0) looking = clearInterval(looking);
+  else looking ??= setInterval(report, 1000);
+};
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   // The default 10 s closes a slow model's silent response. pi owns deadlines.
   idleTimeout: 0,
   async fetch(req) {
+    if (process.env.PI_FREE_OPENCODE_RELAY_REPORT) report();
     const u = new URL(req.url);
     if (!ALLOW.test(u.pathname)) {
       return new Response(undefined, { status: 404 });

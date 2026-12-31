@@ -9,7 +9,7 @@
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import { expect, it } from "vitest";
 import { filterNativeModels } from "../lib/native-provider.ts";
-import { isOpenRouterFreeModel } from "../lib/openrouter-free-view.ts";
+import { isOpenRouterFreeModel } from "../lib/free-models.ts";
 
 const UNUSABLE = [
 	"scaledown/toolcall:free",

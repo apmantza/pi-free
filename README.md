@@ -42,6 +42,16 @@ Press `Ctrl+L` to open the model picker. The global free-only setting is enabled
 
 `opencode-free` models also need [Bun](https://bun.sh): without it, OpenCode answers with `429 FreeUsageLimitError` even when your quota is fine. pi-free finds Bun on `PATH` or in its default install locations. If yours is elsewhere, set `PI_FREE_OPENCODE_BUN` to its full path. Other providers do not need Bun. As a last resort, a Bun-compiled Pi tries its own runtime.
 
+### On Pi Roam
+
+```bash
+pi-roam plugin install npm:pi-free
+```
+
+Then add a provider as you add Pi Roam's own. It needs Pi Roam 1.12 or later,
+and has its own keys and settings: `~/.pi/free.json` is not read. See
+[roam/README.md](roam/README.md).
+
 ## Quick Start
 
 ### Use free models

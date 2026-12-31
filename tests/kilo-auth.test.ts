@@ -40,6 +40,7 @@ import {
 	loginKilo,
 	refreshKiloCredential,
 } from "../providers/kilo/kilo-auth.ts";
+import { kiloDefinition } from "../providers/kilo/kilo-definition.ts";
 
 const authCtx = {
 	env: async () => undefined,
@@ -148,8 +149,15 @@ describe("oauth.toAuth / refresh", () => {
 });
 
 describe("oauth device-flow login", () => {
+	// As Kilo answers: `code` is the secret that fetches the account token, and
+	// the code a person compares is only in the URL.
+	const POLL_TOKEN = "pt0Lkq2VxR9mB7cYw4ZsE1uHn6JfT8aGdQ5iXo3KvMr";
+	const VERIFY = "https://app.kilo.ai/device-auth";
+	const WITH_CODE = `${VERIFY}?code=BJE7-RZ8C`;
+
 	function stubFetch(
 		pollResponses: Array<{ status: string; token?: string }>,
+		verificationUrl = WITH_CODE,
 	): void {
 		let polls = 0;
 		vi.stubGlobal(
@@ -162,8 +170,8 @@ describe("oauth device-flow login", () => {
 						ok: true,
 						status: 200,
 						json: async () => ({
-							code: "DEV-CODE",
-							verificationUrl: "https://kilo.ai/verify",
+							code: POLL_TOKEN,
+							verificationUrl,
 							expiresIn: 600,
 						}),
 					};
@@ -199,8 +207,53 @@ describe("oauth device-flow login", () => {
 		// Pi was told the auth url + device code so it can render them.
 		expect(events.some((e) => e.type === "auth_url")).toBe(true);
 		expect(events.some((e) => e.type === "device_code")).toBe(true);
-		expect(mockOpenBrowser).toHaveBeenCalledWith("https://kilo.ai/verify");
+		expect(mockOpenBrowser).toHaveBeenCalledWith(WITH_CODE);
 	});
+
+	const shown = async (login: typeof loginKilo): Promise<unknown[]> => {
+		const events: Array<{ type: string }> = [];
+		await login({ prompt: vi.fn(), notify: (event) => events.push(event) });
+		expect(fetch).toHaveBeenLastCalledWith(
+			expect.stringMatching(new RegExp(`/${POLL_TOKEN}$`)),
+			expect.anything(),
+		);
+		// The poll token was shown as the code to enter.
+		expect(JSON.stringify(events)).not.toContain(POLL_TOKEN);
+		return events.filter(({ type }) => type !== "progress");
+	};
+	const deviceCode = {
+		type: "device_code",
+		userCode: "BJE7-RZ8C",
+		verificationUri: WITH_CODE,
+	};
+
+	it("shows the URL's code, never the poll token", async () => {
+		stubFetch([{ status: "approved", token: "kilo-token" }]);
+		expect(await shown(loginKilo)).toEqual([
+			{
+				type: "auth_url",
+				url: WITH_CODE,
+				instructions: "Enter code: BJE7-RZ8C",
+			},
+			deviceCode,
+		]);
+	});
+
+	// Pi Roam draws a step for each event, so its page offered the link twice.
+	it("shows the link once to a host that opens no browser itself", async () => {
+		stubFetch([{ status: "approved", token: "kilo-token" }]);
+		expect(await shown(kiloDefinition.oauth!.login)).toEqual([deviceCode]);
+	});
+
+	it.each([VERIFY, `${VERIFY}?code=`])(
+		"shows only the link when it has no code: %s",
+		async (url) => {
+			for (const login of [loginKilo, kiloDefinition.oauth!.login]) {
+				stubFetch([{ status: "approved", token: "kilo-token" }], url);
+				expect(await shown(login)).toEqual([{ type: "auth_url", url }]);
+			}
+		},
+	);
 
 	it("rejects when the user denies authorization", async () => {
 		stubFetch([{ status: "denied" }]);

@@ -20,6 +20,7 @@ import { llm7Definition } from "./llm7/llm7-models.ts";
 import { mergeDefinition } from "./merge/merge-models.ts";
 import { novitaDefinition } from "./novita/novita-models.ts";
 import { ollamaDefinition } from "./ollama/ollama-models.ts";
+import { opencodeFreeDefinition } from "./opencode-free/opencode-free-models.ts";
 import { opengatewayDefinition } from "./opengateway/opengateway-models.ts";
 import { orcarouterDefinition } from "./orcarouter/orcarouter-models.ts";
 import { requestyDefinition } from "./requesty/requesty-models.ts";
@@ -34,6 +35,7 @@ import { zenmuxDefinition } from "./zenmux/zenmux-models.ts";
 
 export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
 	kiloDefinition,
+	opencodeFreeDefinition,
 	ollamaDefinition,
 	clineDefinition,
 	zenmuxDefinition,

@@ -1,7 +1,7 @@
 {
 	"name": "pi-free",
 	"version": "2.11.0",
-	"description": "AI model providers for Pi with free model filtering and dynamic model fetching",
+	"description": "AI model providers for Pi and Pi Roam with free model filtering and dynamic model fetching",
 	"keywords": [
 		"cline",
 		"free-models",
@@ -12,6 +12,7 @@
 		"paid-models",
 		"pi-extension",
 		"pi-package",
+		"pi-roam-plugin",
 		"zenmux"
 	],
 	"homepage": "https://github.com/apmantza/pi-free#readme",
@@ -26,6 +27,8 @@
 	},
 	"files": [
 		"dist/**/*",
+		"roam/*.{ts,tsx,json,md}",
+		"!roam/tsconfig.json",
 		"README.md",
 		"LICENSE",
 		"CHANGELOG.md",
@@ -58,6 +61,7 @@
 		"test:ui": "vitest --ui",
 		"drive": "tsx scripts/drive-pi-ai.ts",
 		"smoke:auto-fallback": "tsx scripts/smoke-auto-fallback.ts",
+		"test:roam": "node scripts/test-roam.mjs",
 		"test:run": "vitest run",
 		"bench:startup": "tsx scripts/bench-startup.ts",
 		"mutation:diff": "tsx scripts/stryker-diff.ts --base origin/master --max-files 6",
@@ -87,10 +91,14 @@
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "^1.1.0",
 		"@earendil-works/pi-coding-agent": ">=0.86.0",
+		"@earendil-works/pi-roam": "^1.12.0",
 		"@earendil-works/pi-tui": ">=0.81.0"
 	},
 	"peerDependenciesMeta": {
 		"@earendil-works/pi-coding-agent": {
+			"optional": true
+		},
+		"@earendil-works/pi-roam": {
 			"optional": true
 		},
 		"@earendil-works/pi-tui": {
@@ -112,6 +120,11 @@
 	},
 	"engines": {
 		"node": ">=20.0.0"
+	},
+	"chord": {
+		"plugins": [
+			"roam"
+		]
 	},
 	"pi": {
 		"extensions": [

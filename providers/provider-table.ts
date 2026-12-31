@@ -23,6 +23,7 @@ import {
 	BASE_URL_MERGE,
 	BASE_URL_NOVITA,
 	BASE_URL_OLLAMA,
+	BASE_URL_OPENCODE_FREE,
 	BASE_URL_OPENGATEWAY,
 	BASE_URL_ORCAROUTER,
 	BASE_URL_REQUESTY,
@@ -50,6 +51,7 @@ import {
 	PROVIDER_MERGE,
 	PROVIDER_NOVITA,
 	PROVIDER_OLLAMA,
+	PROVIDER_OPENCODE_FREE,
 	PROVIDER_OPENGATEWAY,
 	PROVIDER_ORCAROUTER,
 	PROVIDER_REQUESTY,
@@ -72,6 +74,12 @@ export const PROVIDER_TABLE = {
 		baseUrl: BASE_URL_KILO,
 		signIn: "account",
 		tosUrl: URL_KILO_TOS,
+	},
+	"opencode-free": {
+		providerId: PROVIDER_OPENCODE_FREE,
+		name: "OpenCode Zen (free)",
+		baseUrl: BASE_URL_OPENCODE_FREE,
+		signIn: "none",
 	},
 	ollama: {
 		providerId: PROVIDER_OLLAMA,
@@ -143,6 +151,13 @@ export const PROVIDER_TABLE = {
 		name: "Infron AI",
 		baseUrl: BASE_URL_INFRON,
 		keyUrl: "https://infron.ai",
+		usage: {
+			needsBalance: true,
+			requestsPerDay: 1000,
+			allowance: "shared by the team, which needs at least $5 of balance",
+			resets: "daily",
+			source: "https://infron.ai/docs/models-and-pricing/free-models",
+		},
 	},
 	merge: {
 		providerId: PROVIDER_MERGE,

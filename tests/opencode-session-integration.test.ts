@@ -7,12 +7,14 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import type { Model, Api } from "@earendil-works/pi-ai/compat";
 import {
-	createOpenCodeHeaders,
-	createOpenCodeStreamSimple,
-	createOpenCodeSessionTracker,
 	getOpenCodeModelBaseUrl,
 	resolveOpenCodeModelApi,
-} from "../providers/opencode-session.js";
+} from "../providers/opencode-free/opencode-free-models.ts";
+import {
+	createOpenCodeHeaders,
+	createOpenCodeSessionTracker,
+} from "../providers/opencode-free/opencode-stream.ts";
+import { createOpenCodeStreamSimple } from "../providers/opencode-session.ts";
 
 /**
  * Find a file path that can be used as a require() resolution base and

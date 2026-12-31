@@ -19,7 +19,9 @@ const DEVICE_AUTH_ENDPOINT = `${KILO_API_BASE}/api/device-auth/codes`;
 // =============================================================================
 
 interface DeviceAuthResponse {
+	/** Fetches the account token once approved: a secret, never shown. */
 	code: string;
+	/** Its `code` parameter is the one the person sees. */
 	verificationUrl: string;
 	expiresIn: number;
 }
@@ -110,16 +112,23 @@ export async function loginKilo(
 		interaction.signal,
 	).catch(asCancellation(interaction.signal));
 
-	interaction.notify({
-		type: "auth_url",
-		url: verificationUrl,
-		instructions: `Enter code: ${code}`,
-	});
-	interaction.notify({
-		type: "device_code",
-		userCode: code,
-		verificationUri: verificationUrl,
-	});
+	const userCode =
+		URL.canParse(verificationUrl) &&
+		new URL(verificationUrl).searchParams.get("code");
+	// Pi opens the browser for `auth_url`, then draws `device_code` over it. A
+	// host without `openBrowser` (Pi Roam) shows both, so it gets one.
+	if (openBrowser || !userCode)
+		interaction.notify({
+			type: "auth_url",
+			url: verificationUrl,
+			...(userCode && { instructions: `Enter code: ${userCode}` }),
+		});
+	if (userCode)
+		interaction.notify({
+			type: "device_code",
+			userCode,
+			verificationUri: verificationUrl,
+		});
 	openBrowser?.(verificationUrl);
 	interaction.notify({
 		type: "progress",

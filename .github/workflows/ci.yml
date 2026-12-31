@@ -244,6 +244,38 @@ jobs:
       - name: Smoke auto-fallback status surface
         run: npm run smoke:auto-fallback
 
+  pi-roam:
+    name: Pi Roam plugin
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # zizmor: artipacked - CI never pushes; no credential needed
+        with:
+          persist-credentials: false
+
+      # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          # Pi Roam's oldest Node; the rest of pi-free needs less.
+          node-version: "26.15.1"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # Outside the checkout (see scripts/test-roam.mjs), at the peer floor.
+      - name: Install Pi Roam
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/roam" --ignore-scripts
+          --no-audit --no-fund @earendil-works/pi-roam@1.12.0
+
+      - name: Check the plugin in a real Pi Roam server
+        run: |
+          npm run build
+          npm run test:roam -- "$RUNNER_TEMP/roam"
+
   windows-opencode-relay:
     name: Windows OpenCode Bun relay smoke
     if: github.event_name != 'push'

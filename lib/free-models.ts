@@ -3,8 +3,10 @@
  *
  * Host-neutral: a pure function of the catalog, with no pi-free config, so
  * both front ends share it (the Pi extension through `lib/registry.ts`, the Pi
- * Roam plugin through `roam/catalogs.ts`).
+ * Roam plugin through `roam/built.ts`).
  */
+
+import { isForCoding } from "./not-for-coding.ts";
 
 /** What a catalog says about a model's price. */
 export interface PricedModel {
@@ -106,4 +108,27 @@ export function isFreeModel(
 	allModels?: readonly PricedModel[],
 ): boolean {
 	return classifyModel(model, allModels).verdict === "free";
+}
+
+/**
+ * Free on OpenRouter = zero prompt AND completion price AND published as
+ * free (`:free` id, or "free" in the name, e.g. `openrouter/free`).
+ * Zero cost alone is not enough: OpenRouter lists routers
+ * (`openrouter/auto`, `openrouter/fusion`, …) at $0 that bill the model
+ * they route to. Judged per model, never against the list it sits in, so a
+ * free-only list cannot be re-judged into a different answer (the Route B
+ * trap of `isFreeModel`). A free model that cannot drive a coding agent is
+ * left out too.
+ */
+export function isOpenRouterFreeModel(model: {
+	id: string;
+	name: string;
+	cost: { input: number; output: number };
+}): boolean {
+	return (
+		model.cost.input === 0 &&
+		model.cost.output === 0 &&
+		(model.id.endsWith(":free") || model.name.toLowerCase().includes("free")) &&
+		isForCoding(model.id)
+	);
 }
