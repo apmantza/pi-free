@@ -1,10 +1,13 @@
 /** The model provider kinds, one per entry of `ROAM_PROVIDERS`. */
 
 import {
+	arr,
 	editor,
 	method,
+	nul,
 	obj,
 	oneOf,
+	str,
 	type Static,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
@@ -18,6 +21,7 @@ import {
 import { messages } from "./messages.ts";
 import { piFreePlugin } from "./plugin.ts";
 import { ROAM_PROVIDERS } from "./providers.ts";
+import { Figure, Left } from "./usage.ts";
 
 /** Which of its models a provider offers: `free` only, or `all`. */
 export const CatalogView = oneOf("free", "all");
@@ -28,8 +32,12 @@ function providerKind(id: string) {
 		implements: ModelProvider,
 		version: 1,
 		make: { atLeast: editor, for: "people" },
-		state: { view: CatalogView },
-		methods: { setView: method(obj({ view: CatalogView })) },
+		state: { view: CatalogView, left: Left },
+		methods: {
+			setView: method(obj({ view: CatalogView })),
+			/** What an answer to the request with `ticket` said is left. */
+			report: method(obj({ ticket: str(), figures: arr(Figure) }), nul()),
+		},
 		ticks: {
 			configure: {
 				label: providersMessages.message("tickConfigure"),
@@ -37,7 +45,14 @@ function providerKind(id: string) {
 			},
 			look: {
 				label: messages.message("tickLook"),
-				gives: ["view"],
+				gives: ["view", "left"],
+				atLeast: viewer,
+			},
+			// As the agents' `use`, which an implementing kind cannot extend.
+			reportLeft: {
+				label: messages.message("tickReport"),
+				for: "agents",
+				gives: ["report"],
 				atLeast: viewer,
 			},
 		},

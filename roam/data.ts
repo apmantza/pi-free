@@ -6,7 +6,8 @@
  * Built as Pi Roam's Radius provider is, on what Pi Roam gives every kind: a
  * thing value to keep it in (gone with its thing), the stored catalog's shape
  * and check, the model rows, the refresh timer, and `authorizeStored`, which
- * reads a credential and refreshes an expired account.
+ * reads a credential and refreshes an expired account. What is left of its
+ * free use is not kept (`usage.ts`).
  */
 
 import {
@@ -37,6 +38,7 @@ import {
 	str,
 	ThingId,
 	unknown,
+	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import {
 	ModelsRefreshedAt,
@@ -70,6 +72,14 @@ import { messages } from "./messages.ts";
 import { OpenCodeRelay } from "./opencode.ts";
 import { piFreePlugin } from "./plugin.ts";
 import { withoutKey } from "./secret.ts";
+import {
+	Figure,
+	Left,
+	LONGEST_USE_MS,
+	REPORT_THING,
+	REPORT_TICKET,
+	usefulMs,
+} from "./usage.ts";
 
 /** Pi Roam's own times for a live catalog: a fresh one's age, and a retry. */
 const REFRESH_MS = 4 * 60 * 60 * 1000;
@@ -142,6 +152,7 @@ export const ProviderData = piFreePlugin.local("provider-data", {
 	params: { thing: ThingId, provider: str() },
 	members: {
 		view: CatalogView,
+		left: Left,
 		rows: ModelRows,
 		refreshedAt: ModelsRefreshedAt,
 		method: SignInMethod,
@@ -150,6 +161,8 @@ export const ProviderData = piFreePlugin.local("provider-data", {
 		signedIn: method(SignedIn, nul()),
 		setView: method(obj({ view: CatalogView }), nul()),
 		refresh: method(obj({}), nul()),
+		/** Keeps what an answer said is left, if `ticket` is still good. */
+		report: method(obj({ ticket: str(), figures: arr(Figure) }), nul()),
 		/** What a request sends; an expired account is refreshed first. */
 		authorize: method(obj({}), RequestAuth),
 		/** Changes the credential's state while `token` is selected. */
@@ -239,148 +252,192 @@ export async function listModels(
 }
 
 export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
-	host.serve(ProviderData, ({ thing, provider: id }, object) => {
-		const made = PROVIDERS.find(
-			({ definition }) => definition.providerId === id,
-		);
-		if (made === undefined) throw invalid("args", `pi-free: no provider ${id}`);
-		const { definition, StoredValue } = made;
-		const pi = piProvider(definition);
-		const stored = StoredValue.at(object, thing as IdOf<ProviderKind>);
-		const secrets = object.get(Secrets, {});
-		const relay =
-			definition.client === "opencode"
-				? object.get(OpenCodeRelay, {})
-				: undefined;
-		const runtime = object.registry(ServerRuntime);
-		const schedule = new CheckSchedule();
-		const offered = object.derive([stored.value], ([{ listing, view }]) =>
-			listing.catalog.models.filter(
-				(model) => view === "all" || listing.free.includes(model.id),
-			),
-		);
+	host.serve(
+		ProviderData,
+		({ thing, provider: id }, object) => {
+			const made = PROVIDERS.find(
+				({ definition }) => definition.providerId === id,
+			);
+			if (made === undefined)
+				throw invalid("args", `pi-free: no provider ${id}`);
+			const { definition, StoredValue } = made;
+			const pi = piProvider(definition);
+			const stored = StoredValue.at(object, thing as IdOf<ProviderKind>);
+			const secrets = object.get(Secrets, {});
+			const relay =
+				definition.client === "opencode"
+					? object.get(OpenCodeRelay, {})
+					: undefined;
+			const runtime = object.registry(ServerRuntime);
+			const schedule = new CheckSchedule();
+			const offered = object.derive([stored.value], ([{ listing, view }]) =>
+				listing.catalog.models.filter(
+					(model) => view === "all" || listing.free.includes(model.id),
+				),
+			);
 
-		const row = (): CredentialRow => {
-			const { host: server } = runtime.value;
-			return {
-				secrets,
-				host: server,
-				step: async (decide, context) => {
-					let answer!: ReturnType<typeof decide>["answer"];
-					const change = (now: StoredData): StoredData => {
-						const decided = decide(
-							now.token === "" ? undefined : { thing, ...now },
-						);
-						answer = decided.answer;
-						const changed = decided.change ?? {};
-						if (changed.method !== undefined) now.method = changed.method;
-						if (changed.holder !== undefined) now.holder = changed.holder;
-						if (changed.failedAt !== undefined) now.failedAt = changed.failedAt;
-						return now;
-					};
-					// A value is written from server code's own root.
-					await server.root((ctx) => stored.update(change, ctx), context);
-					return answer;
-				},
-				settleLater: (token, change) =>
-					server.root(
-						async (ctx) =>
-							(await ctx.get(ProviderData, { thing, provider: id })).settle(
-								{ token, change },
-								ctx,
-							),
-						BACKGROUND_CONTEXT,
-					),
-				// No account of ours has models of its own to cut from.
-				models: async () => [],
+			// What is left, and whose it is (`usage.ts`).
+			let ticket: { readonly token: string; readonly id: string } | undefined;
+			const reported = object.writable<{
+				readonly token: string;
+				readonly left: Left;
+			} | null>(null);
+			const stale = new CheckSchedule();
+			object.onLive((live) =>
+				stale.run(async () => {
+					stale.dueAt(Number.POSITIVE_INFINITY);
+					reported.set(null);
+				}, live),
+			);
+			const reportTo = (token: string): Record<string, string> => {
+				if (ticket?.token !== token) ticket = { token, id: uuidv7() };
+				return { [REPORT_THING]: thing, [REPORT_TICKET]: ticket.id };
 			};
-		};
-		// `authorizeStored` asks for one at a time per credential.
-		let tail: Promise<unknown> = Promise.resolve();
-		const authorize = (ctx: Ctx<PiRoamPrincipal>): Promise<RequestAuth> => {
-			const run = tail.then(async () => {
-				const now = stored.value.value;
-				if (relay !== undefined) {
-					const { baseUrl } = definition;
-					const env = await relay.route({ baseUrl }, ctx);
-					return { auth: { apiKey: definition.anonymousKey ?? "" }, env };
-				}
-				return now.token === ""
-					? { auth: { apiKey: definition.anonymousKey ?? "" } }
-					: authorizeStored({ thing, ...now }, pi, row(), ctx);
-			});
-			tail = run.catch(() => undefined);
-			return run;
-		};
-		const refresh = async (
-			ctx: Ctx<PiRoamPrincipal>,
-			signal: Context = ctx,
-		): Promise<void> => {
-			const { token } = stored.value.value;
-			const { auth } = await authorize(ctx);
-			const listing = await listModels(definition, auth.apiKey ?? "", signal);
-			await stored.update((now) => {
-				// Signed in again meanwhile: that key's own listing stays.
-				if (now.token === token) now.listing = listing;
-				return now;
-			}, ctx);
-			schedule.dueIn(REFRESH_MS);
-		};
 
-		object.onLive((live) => {
-			schedule.dueAt(stored.value.value.listing.catalog.checkedAt + REFRESH_MS);
-			return schedule.run(async (ctx) => {
-				try {
-					await refresh(live, ctx);
-				} catch (error) {
-					ctx.abortSignal?.throwIfAborted();
-					schedule.dueIn(RETRY_MS);
-					reportError(
-						`pi-free: ${definition.name}'s models were not refreshed`,
-						error,
+			const row = (): CredentialRow => {
+				const { host: server } = runtime.value;
+				return {
+					secrets,
+					host: server,
+					step: async (decide, context) => {
+						let answer!: ReturnType<typeof decide>["answer"];
+						const change = (now: StoredData): StoredData => {
+							const decided = decide(
+								now.token === "" ? undefined : { thing, ...now },
+							);
+							answer = decided.answer;
+							const changed = decided.change ?? {};
+							if (changed.method !== undefined) now.method = changed.method;
+							if (changed.holder !== undefined) now.holder = changed.holder;
+							if (changed.failedAt !== undefined)
+								now.failedAt = changed.failedAt;
+							return now;
+						};
+						// A value is written from server code's own root.
+						await server.root((ctx) => stored.update(change, ctx), context);
+						return answer;
+					},
+					settleLater: (token, change) =>
+						server.root(
+							async (ctx) =>
+								(await ctx.get(ProviderData, { thing, provider: id })).settle(
+									{ token, change },
+									ctx,
+								),
+							BACKGROUND_CONTEXT,
+						),
+					// No account of ours has models of its own to cut from.
+					models: async () => [],
+				};
+			};
+			// `authorizeStored` asks for one at a time per credential.
+			let tail: Promise<unknown> = Promise.resolve();
+			const authorize = (ctx: Ctx<PiRoamPrincipal>): Promise<RequestAuth> => {
+				const run = tail.then(async () => {
+					const now = stored.value.value;
+					if (relay !== undefined) {
+						const { baseUrl } = definition;
+						const env = await relay.route({ baseUrl }, ctx);
+						return {
+							auth: { apiKey: definition.anonymousKey ?? "" },
+							env: { ...env, ...reportTo(now.token) },
+						};
+					}
+					const answer: RequestAuth =
+						now.token === ""
+							? { auth: { apiKey: definition.anonymousKey ?? "" } }
+							: await authorizeStored({ thing, ...now }, pi, row(), ctx);
+					return { ...answer, env: { ...answer.env, ...reportTo(now.token) } };
+				});
+				tail = run.catch(() => undefined);
+				return run;
+			};
+			const refresh = async (
+				ctx: Ctx<PiRoamPrincipal>,
+				signal: Context = ctx,
+			): Promise<void> => {
+				const { token } = stored.value.value;
+				const { auth } = await authorize(ctx);
+				const listing = await listModels(definition, auth.apiKey ?? "", signal);
+				await stored.update((now) => {
+					// Signed in again meanwhile: that key's own listing stays.
+					if (now.token === token) now.listing = listing;
+					return now;
+				}, ctx);
+				schedule.dueIn(REFRESH_MS);
+			};
+
+			object.onLive((live) => {
+				schedule.dueAt(
+					stored.value.value.listing.catalog.checkedAt + REFRESH_MS,
+				);
+				return schedule.run(async (ctx) => {
+					try {
+						await refresh(live, ctx);
+					} catch (error) {
+						ctx.abortSignal?.throwIfAborted();
+						schedule.dueIn(RETRY_MS);
+						reportError(
+							`pi-free: ${definition.name}'s models were not refreshed`,
+							error,
+							ctx,
+						);
+					}
+				}, live);
+			});
+
+			return {
+				view: object.derive([stored.value], ([{ view }]) => view),
+				left: object.derive([stored.value, reported], ([now, last]) =>
+					last?.token === now.token ? last.left : null,
+				),
+				method: object.derive([stored.value], ([now]) => now.method),
+				status: object.derive([stored.value], ([{ failedAt }]) =>
+					failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
+				),
+				rows: modelRows(
+					object,
+					object.derive([offered], ([models]) =>
+						models.map((model) => modelInfo(model as unknown as Model<Api>)),
+					),
+				),
+				refreshedAt: object.derive(
+					[stored.value],
+					([{ listing }]): ModelsRefreshedAt => ({
+						kind: "refreshed",
+						at: epochOf(listing.catalog.checkedAt),
+					}),
+				),
+				signedIn: async (signedIn, ctx) => {
+					await stored.update(
+						(now) => ({ ...now, ...FRESH, ...signedIn }),
 						ctx,
 					);
-				}
-			}, live);
-		});
-
-		return {
-			view: object.derive([stored.value], ([{ view }]) => view),
-			method: object.derive([stored.value], ([now]) => now.method),
-			status: object.derive([stored.value], ([{ failedAt }]) =>
-				failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
-			),
-			rows: modelRows(
-				object,
-				object.derive([offered], ([models]) =>
-					models.map((model) => modelInfo(model as unknown as Model<Api>)),
-				),
-			),
-			refreshedAt: object.derive(
-				[stored.value],
-				([{ listing }]): ModelsRefreshedAt => ({
-					kind: "refreshed",
-					at: epochOf(listing.catalog.checkedAt),
-				}),
-			),
-			signedIn: async (signedIn, ctx) => {
-				await stored.update((now) => ({ ...now, ...FRESH, ...signedIn }), ctx);
-				schedule.dueIn(REFRESH_MS);
-				// The credential it replaces is forgotten.
-				await secrets.keepOnly({ thing, tokens: [signedIn.token] }, ctx);
-				return null;
-			},
-			setView: async ({ view }, ctx) =>
-				stored.update((now) => ({ ...now, view }), ctx),
-			refresh: async (_args, ctx) => {
-				await refresh(ctx);
-				return null;
-			},
-			authorize: (_args, ctx) => authorize(ctx),
-			settle: ({ token, change }, ctx) =>
-				settleStored(row(), token, change, ctx),
-			definition: async ({ model }) =>
-				offered.value.find((each) => each.id === model) ?? null,
-		};
-	});
+					schedule.dueIn(REFRESH_MS);
+					// The credential it replaces is forgotten.
+					await secrets.keepOnly({ thing, tokens: [signedIn.token] }, ctx);
+					return null;
+				},
+				setView: async ({ view }, ctx) =>
+					stored.update((now) => ({ ...now, view }), ctx),
+				refresh: async (_args, ctx) => {
+					await refresh(ctx);
+					return null;
+				},
+				report: async ({ ticket: id, figures }) => {
+					if (ticket?.id !== id) return null;
+					const at = epochOf(Date.now());
+					reported.set({ token: ticket.token, left: { figures, at } });
+					stale.dueIn(usefulMs(figures));
+					return null;
+				},
+				authorize: (_args, ctx) => authorize(ctx),
+				settle: ({ token, change }, ctx) =>
+					settleStored(row(), token, change, ctx),
+				definition: async ({ model }) =>
+					offered.value.find((each) => each.id === model) ?? null,
+			};
+		},
+		{ linger: LONGEST_USE_MS },
+	);
 }

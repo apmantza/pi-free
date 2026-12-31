@@ -4,7 +4,8 @@ import { piFreePlugin } from "./plugin.ts";
 
 export const messages = piFreePlugin.messages({
 	en: {
-		tickLook: "See which models are shown",
+		tickLook: "See which models are shown and what is left",
+		tickReport: "Report what is left",
 		keyOptional: "Works without a key. A key of your own is optional.",
 		needsBun:
 			"Needs no key. OpenCode answers only Bun: install it from https://bun.sh on the machine Pi Roam runs on.",
@@ -24,7 +25,8 @@ export const messages = piFreePlugin.messages({
 			`${name} did not list its models: ${reason}`,
 	},
 	de: {
-		tickLook: "Sehen, welche Modelle angezeigt werden",
+		tickLook: "Sehen, welche Modelle angezeigt werden und was übrig ist",
+		tickReport: "Melden, was übrig ist",
 		keyOptional:
 			"Funktioniert ohne Schlüssel. Ein eigener Schlüssel ist optional.",
 		needsBun:

@@ -4,7 +4,12 @@
  */
 
 import { setTimeout } from "node:timers/promises";
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	defineFacet,
+	reportError,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import {
 	anthropicMessagesApi,
 	type AssistantMessageEventStream,
@@ -20,12 +25,25 @@ import {
 	type ProviderStreams,
 	type StreamOptions,
 } from "@earendil-works/pi-roam/v1/worker";
-import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	type HeldThing,
+	thingHarness,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { type Definition, definitionOf, definitionStreams } from "./built.ts";
-import { OpenRouterFree, PROVIDER_KINDS } from "./contract.ts";
+import {
+	type Definition,
+	definitionOf,
+	definitionStreams,
+	reportedFigures,
+} from "./built.ts";
+import {
+	OpenRouterFree,
+	PROVIDER_KINDS,
+	type ProviderKind,
+} from "./contract.ts";
 import { openCodeRequests } from "./opencode.ts";
 import { withoutKey } from "./secret.ts";
+import { REPORT_THING, REPORT_TICKET } from "./usage.ts";
 
 /** The provider's requests: its headers, protocols, payload and clean-up. */
 function requests(definition: Definition): ProviderStreams {
@@ -110,6 +128,59 @@ function answered(
 	return target;
 }
 
+type Held = HeldThing<ProviderKind>;
+type Response = Parameters<NonNullable<StreamOptions["onResponse"]>>[0];
+
+/** Whether a report failed already: one is logged per worker. */
+let reportFailed = false;
+
+/**
+ * Sends what `response` says is left to the provider the request was
+ * authorized for (`usage.ts`). The answer does not wait for it.
+ */
+function report(
+	held: readonly Held[],
+	{ headers }: Response,
+	env: StreamOptions["env"] = {},
+): void {
+	const figures = reportedFigures(headers);
+	const to = held.find(({ thing }) => thing === env[REPORT_THING]);
+	const ticket = env[REPORT_TICKET];
+	if (figures.length === 0 || to === undefined || ticket === undefined) return;
+	void withTicks(to.ref, "reportLeft")
+		?.report({ ticket, figures }, BACKGROUND_CONTEXT)
+		.catch((error: unknown) => {
+			if (reportFailed) return;
+			reportFailed = true;
+			reportError(
+				"pi-free: what is left of a provider's free use was not reported",
+				error,
+				BACKGROUND_CONTEXT,
+			);
+		});
+}
+
+/** `streams`, each answer's headers read for what is left. */
+function reporting(
+	held: () => readonly Held[],
+	streams: ProviderStreams,
+): ProviderStreams {
+	const heard = <T extends StreamOptions>(options: T | undefined) =>
+		({
+			...options,
+			onResponse: (response, model) => {
+				report(held(), response, options?.env);
+				return options?.onResponse?.(response, model);
+			},
+		}) as T;
+	return {
+		stream: (model, context, options) =>
+			streams.stream(model, context, heard(options)),
+		streamSimple: (model, context, options) =>
+			streams.streamSimple(model, context, heard(options)),
+	};
+}
+
 /** Pi Roam's OpenRouter requests; its own errors name the key unredacted. */
 async function openRouter(): Promise<Provider> {
 	const provider = (await loadProvider("openrouter"))!;
@@ -117,7 +188,13 @@ async function openRouter(): Promise<Provider> {
 }
 
 export default defineFacet((_host, self) => {
-	for (const { Kind } of PROVIDER_KINDS) thingHarness(self, Kind);
+	/** The session's providers by kind: where a report goes. */
+	const held = new Map<string, readonly Held[]>();
+	for (const { Kind } of PROVIDER_KINDS)
+		thingHarness(self, Kind, (things) => {
+			held.set(Kind.name, things);
+			return {};
+		});
 	thingHarness(self, OpenRouterFree);
 	self.contribute(ModelProviderCode, [
 		{
@@ -132,7 +209,10 @@ export default defineFacet((_host, self) => {
 					name,
 					auth: { apiKey: envApiKeyAuth(`${name} API key`, []) },
 					models: [],
-					api: requests(definitionOf(id)),
+					api: reporting(
+						() => held.get(Kind.name) ?? [],
+						requests(definitionOf(id)),
+					),
 				}),
 		})),
 	]);
