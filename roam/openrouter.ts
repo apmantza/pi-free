@@ -221,8 +221,8 @@ export function serveOpenRouterFree(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				ctx,
 			);
-			if (answer?.kind !== OpenRouter.name || !answer.ticks.includes("read"))
-				throw noAccess();
+			// Whoever has an answer at all may read: that is its lowest right.
+			if (answer?.kind !== OpenRouter.name) throw noAccess();
 			await Source.start(thing, { provider }, ctx);
 		},
 	});

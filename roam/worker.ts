@@ -50,10 +50,7 @@ function requests(definition: Definition): ProviderStreams {
 /** The longest wait a refusal may ask for; the limits are per minute. */
 const LONGEST_WAIT_MS = 2 * 60 * 1000;
 
-type AnswerRules = Pick<
-	Definition,
-	"anonymousKey" | "cleanMessage" | "retryAfterMs"
->;
+type AnswerRules = Pick<Definition, "cleanMessage" | "retryAfterMs">;
 
 /** `streams` with their answers as the conversation may keep them. */
 const answering = (
@@ -80,7 +77,7 @@ const answering = (
  * nothing public shows a person that a provider waits.
  */
 function answered(
-	{ anonymousKey, cleanMessage, retryAfterMs }: AnswerRules,
+	{ cleanMessage, retryAfterMs }: AnswerRules,
 	model: string,
 	options: StreamOptions | undefined,
 	source: AssistantMessageEventStream,
@@ -102,10 +99,7 @@ function answered(
 					error: {
 						...event.error,
 						...(errorMessage !== undefined && {
-							errorMessage:
-								apiKey === anonymousKey
-									? errorMessage
-									: withoutKey(errorMessage, apiKey),
+							errorMessage: withoutKey(errorMessage, apiKey),
 						}),
 					},
 				});

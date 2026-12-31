@@ -229,7 +229,7 @@ export async function listModels(
 		return { catalog: { models: usable, checkedAt: Date.now() }, free };
 	} catch (error) {
 		const said = error instanceof Error ? error.message : String(error);
-		const reason = used === anonymousKey ? said : withoutKey(said, used);
+		const reason = withoutKey(said, used);
 		throw new PluginError(
 			piFreePlugin.id("list-failed"),
 			`pi-free: ${reason}`,

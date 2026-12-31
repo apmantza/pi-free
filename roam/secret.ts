@@ -16,8 +16,6 @@ export function withoutKey(text: string, key: string): string {
 		return "The provider refused the request. Its answer is not shown: it could repeat the key.";
 	// Cline's token is sent as `workos:<token>`; an error may name either.
 	const bare = sent.slice(sent.indexOf(":") + 1);
-	let clean = text;
-	for (const form of [key, sent, bare])
-		if (form.length >= SHORTEST) clean = clean.replaceAll(form, "[redacted]");
-	return clean;
+	const clean = text.replaceAll(sent, "[redacted]");
+	return bare.length < SHORTEST ? clean : clean.replaceAll(bare, "[redacted]");
 }
