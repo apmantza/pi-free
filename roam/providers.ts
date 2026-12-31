@@ -12,8 +12,11 @@ export interface RoamProvider {
 	/** pi-free's provider id, also the kind's name; never renamed. */
 	readonly providerId: string;
 	readonly name: string;
-	/** What it needs: a key (absent), a key or none, or a key or an account. */
-	readonly signIn?: "key" | "optional-key" | "account";
+	/**
+	 * What it needs: a key (absent), a key or none, a key or an account, or
+	 * nothing (`none`).
+	 */
+	readonly signIn?: "key" | "optional-key" | "account" | "none";
 	/** Where a person gets a key. */
 	readonly keyUrl?: string;
 }

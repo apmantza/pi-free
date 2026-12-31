@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchOpenCodeCatalog } from "../providers/opencode-session.ts";
+import { fetchOpenCodeCatalog } from "../providers/opencode-free/opencode-free-models.ts";
 
 const fetchIds = async (baseUrl: string) =>
 	(await fetchOpenCodeCatalog(baseUrl)).map((row) => row.id);

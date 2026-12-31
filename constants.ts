@@ -41,6 +41,7 @@ export const PROVIDER_OPENCODE = "opencode";
 // lib/built-in-toggle.ts). Pi's native `opencode-go` provider is not
 // overridden.
 export const PROVIDER_OPENCODE_FREE = "opencode-free";
+export const BASE_URL_OPENCODE_FREE = "https://opencode.ai/inference/v1";
 // Pi's built-in OpenRouter provider. pi-free only ever registers a
 // filter-only free-view overlay over it (lib/openrouter-free-view.ts).
 export const PROVIDER_OPENROUTER = "openrouter";

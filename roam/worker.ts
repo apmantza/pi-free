@@ -11,21 +11,30 @@ import {
 	createAssistantMessageEventStream,
 	createProvider,
 	envApiKeyAuth,
+	googleGenerativeAIApi,
+	normalizeContext,
 	openAICompletionsApi,
+	openAIResponsesApi,
 	type ProviderStreams,
 } from "@earendil-works/pi-roam/v1/worker";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { type Definition, definitionOf, definitionStreams } from "./built.ts";
 import { PROVIDER_KINDS } from "./contract.ts";
+import { openCodeRequests } from "./opencode.ts";
 
 /** The provider's requests: its headers, protocols, payload and clean-up. */
 function requests(definition: Definition): ProviderStreams {
-	const { headers = { "User-Agent": "pi-free-providers" } } = definition;
-	const streams = definitionStreams(definition, {
+	const protocols = {
 		"openai-completions": openAICompletionsApi(),
 		"anthropic-messages": anthropicMessagesApi(),
-	});
+		"openai-responses": openAIResponsesApi(),
+		"google-generative-ai": googleGenerativeAIApi(),
+	};
+	if (definition.client === "opencode")
+		return openCodeRequests(protocols, normalizeContext);
+	const { headers = { "User-Agent": "pi-free-providers" } } = definition;
+	const streams = definitionStreams(definition, protocols);
 	return {
 		stream: (model, context, options) =>
 			answered(definition, model.id, options?.signal, () =>

@@ -13,10 +13,10 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	getOpenCodeRelay,
 	getOpenCodeRelayFailure,
+	prewarmOpenCodeRelay,
 	resetOpenCodeRelayForTest,
 } from "../lib/opencode-relay.ts";
 import { setupOpenCodeReadiness } from "../lib/opencode-readiness.ts";
-import { prewarmOpenCodeRelay } from "../providers/opencode-session.ts";
 
 const hasBun = spawnSync("bun", ["--version"]).status === 0;
 mkdirSync(".smoke-artifacts", { recursive: true });

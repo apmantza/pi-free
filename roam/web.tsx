@@ -41,6 +41,13 @@ const SETTINGS_READ = [
 
 /** The built-in kinds' make step, which an optional key may leave empty. */
 function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
+	if (signIn === "none") {
+		return function Make({ onState }: MakeProps<InputOf<ProviderKind>>) {
+			const { t } = useMessages(messages);
+			useMakeState(onState, () => ({ kind: "ready", input: {} }), []);
+			return <RowNote>{t("needsBun")}</RowNote>;
+		};
+	}
 	const optional = signIn === "optional-key";
 	return function Make({ onState, blocked }: MakeProps<InputOf<ProviderKind>>) {
 		const { t } = useMessages(messages);
@@ -77,6 +84,8 @@ function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
 }
 
 function settingsPart({ name, signIn }: RoamProvider, Kind: ProviderKind) {
+	// Its paid models need a key it never takes.
+	const keyless = signIn === "none";
 	return function Settings({
 		thing,
 		held,
@@ -105,18 +114,20 @@ function settingsPart({ name, signIn }: RoamProvider, Kind: ProviderKind) {
 									}
 						}
 					/>
-					<SwitchRow
-						checked={view === "all"}
-						description={t("showPaidHint")}
-						disabled={configure === undefined || configuring.pending}
-						label={t("showPaid")}
-						onChange={(paid) =>
-							void configuring.run(async (ctx) =>
-								configure?.setView({ view: paid ? "all" : "free" }, ctx),
-							)
-						}
-					/>
-					{manage === undefined ? null : (
+					{keyless ? null : (
+						<SwitchRow
+							checked={view === "all"}
+							description={t("showPaidHint")}
+							disabled={configure === undefined || configuring.pending}
+							label={t("showPaid")}
+							onChange={(paid) =>
+								void configuring.run(async (ctx) =>
+									configure?.setView({ view: paid ? "all" : "free" }, ctx),
+								)
+							}
+						/>
+					)}
+					{keyless || manage === undefined ? null : (
 						<SignInForm
 							flow={flowOf(Kind)}
 							Icon={RefreshIcon}

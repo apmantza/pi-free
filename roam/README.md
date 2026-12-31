@@ -1,10 +1,14 @@
 # pi-free
 
-Free AI model providers for Pi Roam. LLM7 works without an account. The others
-need an API key or, for Kilo and Cline, a sign-in; most give both for free.
+Free AI model providers for Pi Roam. LLM7 and OpenCode Zen work without an
+account. The others need an API key or, for Kilo and Cline, a sign-in; most give both for free.
 
 Each provider lists only its free models until you turn on **Show paid models**
 in its settings. Keys and sign-ins are kept in Pi Roam's secrets.
+
+OpenCode Zen's free models also need [Bun](https://bun.sh) on the machine Pi
+Roam runs on. pi-free finds it on `PATH` or where its installer puts it; for
+another place, set `PI_FREE_OPENCODE_BUN` to its full path and restart Pi Roam.
 
 Install it with `pi-roam plugin install npm:pi-free`, then add a provider as
 you add Pi Roam's own.

@@ -72,8 +72,23 @@ const mergeModel = (model: string, price: number) => ({
 	},
 });
 
+/** A row of OpenCode's catalog; its prices are per million tokens. */
+const zen = (id: string, price: number, type = "chat") => ({
+	id,
+	type,
+	cost: { text: { input: { price }, output: { price } } },
+});
+
 /** Catalogs by host; `GENERIC` for the rest. */
 const CATALOGS: Record<string, unknown> = {
+	"opencode.ai": {
+		data: [
+			zen("big-pickle", 0),
+			zen("claude-next-free", 0),
+			zen("gpt-5.4", 2),
+			zen("jev-free", 0, "decision"),
+		],
+	},
 	"api-gateway.merge.dev": {
 		data: [mergeModel("nvidia/nemotron", 0), mergeModel("openai/gpt-5", 1)],
 	},

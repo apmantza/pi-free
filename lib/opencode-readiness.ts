@@ -9,9 +9,12 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_OPENCODE, PROVIDER_OPENCODE_FREE } from "../constants.ts";
-import { prewarmOpenCodeRelay } from "../providers/opencode-session.ts";
 import { createLogger } from "./logger.ts";
-import { relayRemedy, retireOpenCodeRelay } from "./opencode-relay.ts";
+import {
+	prewarmOpenCodeRelay,
+	relayRemedy,
+	retireOpenCodeRelay,
+} from "./opencode-relay.ts";
 import { isFreeModel } from "./registry.ts";
 import { wrapSessionStartHandler } from "./session-start-metrics.ts";
 import { safeNotify } from "./stale-ctx.ts";

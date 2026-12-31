@@ -19,6 +19,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { Socket } from "node:net";
 import { posix, win32 } from "node:path";
+import { BASE_URL_OPENCODE_FREE } from "../constants.ts";
 import { createLogger } from "./logger.ts";
 
 const _logger = createLogger("opencode-relay");
@@ -84,14 +85,14 @@ export const OPENCODE_RELAY_UNSERVED_PREFIX = "opencode-relay does not serve ";
  * happen with Bun installed, so telling those users to install it sends them
  * the wrong way (PR #656 review).
  */
-export function relayRemedy(failure: string | undefined): string {
+export function relayRemedy(failure: string | undefined, host = "Pi"): string {
 	if (!failure) return "";
 	if (failure.startsWith(OPENCODE_RELAY_UNSERVED_PREFIX)) {
 		return "Use an opencode.ai /inference/v1 base URL, or set PI_FREE_OPENCODE_RELAY=0 to skip the relay.";
 	}
 	return failure.includes("ENOENT")
-		? "Install Bun from https://bun.sh or set PI_FREE_OPENCODE_BUN to its full path, then restart Pi."
-		: "Check that the Bun executable named in the failure can run, then restart Pi.";
+		? `Install Bun from https://bun.sh or set PI_FREE_OPENCODE_BUN to its full path, then restart ${host}.`
+		: `Check that the Bun executable named in the failure can run, then restart ${host}.`;
 }
 
 function parseOpenCodeRelayUrl(url: string): URL | undefined {
@@ -196,6 +197,80 @@ export function resetOpenCodeRelayForTest(): void {
 	_singleton?.stop();
 	_singleton = undefined;
 	_lastFailure = undefined;
+}
+
+/**
+ * PI_FREE_OPENCODE_RELAY="0" turns the bun TLS relay off (anonymous direct
+ * lane only). Default on: the anonymous free lane rejects non-bun TLS
+ * fingerprints upstream (~2 req/day), and bun restores full service.
+ */
+const relaysAnonymousLane = (): boolean =>
+	process.env.PI_FREE_OPENCODE_RELAY !== "0";
+
+/**
+ * The relay cannot start synchronously (the child reports its port from
+ * stdout), but the stream plumbing already runs inside an async body — so
+ * awaiting the bind here keeps the streaming contract intact. When the relay
+ * is unavailable (missing bun, bind failure) the request falls through to the
+ * direct anonymous lane untouched: the failure is the upstream's own
+ * fingerprint gate, never a new error class we invent. A missing executable
+ * rejects at once, so this window only bounds a slow or hung start, where
+ * waiting beats the direct lane's 429. A start that misses it is retired, so
+ * later turns do not wait again.
+ */
+const relayWindowMs = 10_000;
+
+/** Where a request goes, and why not through the relay if it should. */
+export interface RelayRoute {
+	baseUrl: string;
+	release?: () => void;
+	relayFailure?: string;
+}
+
+export async function openCodeRelayRoute(
+	original: string,
+	options?: RelayStartOptions,
+): Promise<RelayRoute> {
+	if (!relaysAnonymousLane()) {
+		return { baseUrl: original };
+	}
+	// Do not start a child for a URL its allowlist rejects. Surface the skip so
+	// an upstream 429 is not mistaken for an exhausted free quota (#819).
+	if (!isOpenCodeRelayUrl(original)) {
+		return {
+			baseUrl: original,
+			relayFailure: `${OPENCODE_RELAY_UNSERVED_PREFIX}${original}`,
+		};
+	}
+	const relay = getOpenCodeRelay(options);
+	const release = relay.acquire();
+	try {
+		const port = await relay.ready(relayWindowMs);
+		return {
+			baseUrl: getOpenCodeRelayBaseUrl(original, port) ?? original,
+			release,
+		};
+	} catch (error) {
+		release();
+		// Direct lane. A repeat caller's rejection only says "not running".
+		return {
+			baseUrl: original,
+			relayFailure: getOpenCodeRelayFailure() ?? String(error),
+		};
+	}
+}
+
+/**
+ * Start the relay ahead of the first turn, so a cold start does not delay that
+ * turn and a missing Bun is known before its 429. Resolves with why the relay
+ * cannot serve, if anything. The idle TTL bounds a child no turn ever uses.
+ */
+export async function prewarmOpenCodeRelay(): Promise<string | undefined> {
+	const { release, relayFailure } = await openCodeRelayRoute(
+		BASE_URL_OPENCODE_FREE,
+	);
+	release?.();
+	return relayFailure;
 }
 
 class Relay implements OpenCodeRelay {

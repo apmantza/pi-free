@@ -26,19 +26,6 @@ export const GLOB_TOOL_NAME = "glob";
  */
 const OPENCODE_FREE_GATE_TOOLS = [GLOB_TOOL_NAME, "grep", "find"] as const;
 
-/**
- * Every name the free-tier gate requires in `tools[]`. Requests built outside
- * an agent turn (compaction and branch summaries) carry no tools at all, so the
- * OpenCode stream declares these itself with tool choice "none".
- */
-export const OPENCODE_FREE_REQUIRED_TOOLS = [
-	"bash",
-	"edit",
-	"glob",
-	"grep",
-	"read",
-] as const;
-
 /** The arguments of Pi's `find`, which checks them again on each call. */
 const GLOB_PARAMETERS = {
 	type: "object",

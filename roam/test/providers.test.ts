@@ -353,6 +353,7 @@ async function turn(
 describe("every provider", () => {
 	for (const { provider } of PROVIDER_KINDS) {
 		const { providerId: id } = provider;
+		if (id === "opencode-free") continue; // no key; its own tests below
 		it(`${id} lists its models and answers in a session's worker`, async () => {
 			const thing = await make(id, GOOD_KEY);
 			const free = await modelsOf(id, thing);
@@ -486,6 +487,73 @@ describe("Infron's token-per-minute limit", () => {
 		});
 		await delay(4500);
 		assert.equal(stub.chats.length, 1);
+	});
+});
+
+describe("OpenCode's free lane", () => {
+	/** The relay child that forwarded each request; undefined: none did. */
+	const relays = () => stub.chats.map(({ headers }) => headers["x-relay"]);
+
+	before(() => {
+		process.env.PI_FREE_OPENCODE_BUN = fileURLToPath(
+			new URL("./bun.mjs", import.meta.url),
+		);
+	});
+
+	it("lists what is free of what it can serve, as pi-ai describes it", async () => {
+		const thing = await make("opencode-free");
+		assert.deepEqual(await modelsOf("opencode-free", thing), [
+			"big-pickle",
+			"claude-next-free",
+		]);
+		const known = (await definition("opencode-free", thing, "big-pickle")) as {
+			name: string;
+		};
+		assert.equal(known.name, "Big Pickle");
+	});
+
+	// OpenCode answers anything else with 429 FreeUsageLimitError: another
+	// client's headers, an account's key, or a missing tool name.
+	it("gets requests as its own client sends them, over one relay", async () => {
+		const thing = await make("opencode-free");
+		await turn(thing, "big-pickle");
+		await turn(await make("opencode-free"), "claude-next-free");
+		const [chat, anthropic] = stub.chats;
+		assert.equal(
+			chat!.url,
+			"https://opencode.ai/inference/v1/chat/completions",
+		);
+		assert.equal(anthropic!.url, "https://opencode.ai/inference/v1/messages");
+		for (const { key, headers, body } of stub.chats) {
+			assert.equal(key, "public");
+			assert.match(String(headers["user-agent"]), /^opencode\/latest\//);
+			assert.equal(headers["x-opencode-client"], "cli");
+			assert.match(String(headers["x-opencode-session"]), /^ses_/);
+			assert.match(JSON.stringify(body), /<env>Working directory: \.<\/env>/);
+			const tools = (
+				body.tools as { name?: string; function?: { name: string } }[]
+			).map((tool) => tool.name ?? tool.function!.name);
+			for (const name of ["bash", "edit", "glob", "grep", "read"])
+				assert.equal(tools.filter((tool) => tool === name).length, 1, name);
+			assert.ok(tools.includes("write"), "Pi Roam's own tools stay");
+		}
+		assert.match(String(relays()[0]), /^\d+$/);
+		assert.equal(new Set(relays()).size, 1);
+	});
+
+	// Without this the 429 reads as a used-up quota (#654).
+	it("says that Bun is missing when that is why it is refused", async () => {
+		const thing = await make("opencode-free");
+		await turn(thing, "big-pickle");
+		process.env.PI_FREE_OPENCODE_BUN = "/nowhere/bun";
+		process.kill(Number(relays()[0]));
+		await delay(500);
+		stub.refusals = Array.from({ length: 4 }, () => ({
+			code: "FreeUsageLimitError",
+			message: "FreeUsageLimitError: Free usage limit reached.",
+		}));
+		await turn(thing, "big-pickle", "then restart Pi Roam.");
+		assert.equal(relays()[1], undefined);
 	});
 });
 

@@ -114,9 +114,14 @@ describe("PROVIDER_META", () => {
 				PROVIDER_DEFINITIONS.map(({ providerId: id, name }) => ({ id, name })),
 			),
 		).toEqual(
-			facts(
-				keyed.map(({ id }) => ({ id, name: registered.get(id)?.name ?? "" })),
-			),
+			facts([
+				...keyed.map(({ id }) => ({
+					id,
+					name: registered.get(id)?.name ?? "",
+				})),
+				// No key of its own; Pi's side captures the models Pi knows.
+				{ id: "opencode-free", name: "OpenCode Zen (free)" },
+			]),
 		);
 	});
 

@@ -3,5 +3,5 @@
 	"name": "pi-free.providers",
 	"version": "2.11.0",
 	"title": "pi-free",
-	"description": "Free models from 27 AI providers. LLM7 works without an account; the others need a free API key or sign-in. Paid models stay hidden until you turn them on."
+	"description": "Free models from 28 AI providers. LLM7 and OpenCode Zen work without an account; the others need a free API key or sign-in. Paid models stay hidden until you turn them on."
 }

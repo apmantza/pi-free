@@ -6,6 +6,8 @@ export const messages = piFreePlugin.messages({
 	en: {
 		tickLook: "See which models are shown",
 		keyOptional: "Works without a key. A key of your own is optional.",
+		needsBun:
+			"Needs no key. OpenCode answers only Bun: install it from https://bun.sh on the machine Pi Roam runs on.",
 		keyFrom: (url: string) => `Get a key at ${url}`,
 		useKey: "Use an API key",
 		showPaid: "Show paid models",
@@ -19,6 +21,8 @@ export const messages = piFreePlugin.messages({
 		tickLook: "Sehen, welche Modelle angezeigt werden",
 		keyOptional:
 			"Funktioniert ohne Schlüssel. Ein eigener Schlüssel ist optional.",
+		needsBun:
+			"Benötigt keinen Schlüssel. OpenCode antwortet nur Bun: Installiere es von https://bun.sh auf dem Rechner, auf dem Pi Roam läuft.",
 		keyFrom: (url: string) => `Schlüssel erhältlich unter ${url}`,
 		useKey: "API-Schlüssel verwenden",
 		showPaid: "Kostenpflichtige Modelle anzeigen",

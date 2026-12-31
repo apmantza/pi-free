@@ -49,15 +49,17 @@ import {
 } from "./startup-timing.ts";
 import { createToggleState } from "./toggle-state.ts";
 import {
+	fetchOpenCodeModels,
+	getOpenCodeModelBaseUrl,
 	OPENCODE_DYNAMIC_API,
-	applyOpenCodeProtocolDefaults,
+} from "../providers/opencode-free/opencode-free-models.ts";
+import {
 	createOpenCodeHeaders,
 	createOpenCodeSessionTracker,
+} from "../providers/opencode-free/opencode-stream.ts";
+import {
 	createOpenCodeStreamSimple,
-	fetchOpenCodeCatalog,
-	getOpenCodeModelBaseUrl,
 	ensureOpenCodeApiProviderRegistered,
-	resolveOpenCodeModelApi,
 } from "../providers/opencode-session.ts";
 import {
 	loadSyncCacheEntry,
@@ -210,7 +212,21 @@ function fetchSharedCatalog(
 ): Promise<ProviderModelConfig[]> {
 	const inFlight = pendingCatalogFetches.get(config.id);
 	if (inFlight) return inFlight;
-	const tracked = fetchRefreshedOpenCodeModels(config, fallbackModels)
+	const tracked = fetchOpenCodeModels(fallbackModels.filter(isChatModelConfig))
+		// The client identity Pi's own models get from `modelToProviderConfig`.
+		.then((models) =>
+			models.map((model) =>
+				model.headers
+					? model
+					: {
+							...model,
+							headers: createOpenCodeHeaders(getOpenCodeSession()) as Record<
+								string,
+								string
+							>,
+						},
+			),
+		)
 		.catch((error: unknown) => {
 			recordNetworkFetch(config.id, undefined, false);
 			throw error;
@@ -902,61 +918,6 @@ function createProviderState(
 	);
 
 	return state;
-}
-
-function createDiscoveredOpenCodeModel(
-	id: string,
-	config: BuiltInToggleConfig,
-): ProviderModelConfig {
-	const api = resolveOpenCodeModelApi(id, config.id);
-	// Placeholder cost, replaced by the published one when there is one.
-	const free = id.toLowerCase().includes("free");
-	return {
-		id,
-		name: id,
-		api,
-		baseUrl: getOpenCodeModelBaseUrl(api, config.baseUrl),
-		reasoning: true,
-		input: ["text"],
-		cost: {
-			input: free ? 0 : 1,
-			output: free ? 0 : 1,
-			cacheRead: 0,
-			cacheWrite: 0,
-		},
-		contextWindow: 200_000,
-		maxTokens: 32_000,
-		headers: createOpenCodeHeaders(getOpenCodeSession()) as Record<
-			string,
-			string
-		>,
-	};
-}
-
-async function fetchRefreshedOpenCodeModels(
-	config: BuiltInToggleConfig,
-	fallbackModels: ProviderModelConfig[],
-	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
-	const rows = await fetchOpenCodeCatalog(config.baseUrl, signal);
-	const knownById = new Map(fallbackModels.map((model) => [model.id, model]));
-	return applyOpenCodeProtocolDefaults(
-		rows.map(({ id, cost }) => {
-			const model =
-				knownById.get(id) ?? createDiscoveredOpenCodeModel(id, config);
-			// Known models too: an earlier discovery may have cached a placeholder.
-			if (!cost) return model;
-			return {
-				...model,
-				cost: { ...model.cost, ...cost },
-				// A published price outranks "free" in the name.
-				_freeKnown: true,
-				_isFree: cost.input === 0 && cost.output === 0,
-			};
-		}),
-		config.id,
-		config.baseUrl,
-	);
 }
 
 /**

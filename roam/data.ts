@@ -46,6 +46,7 @@ import {
 import {
 	createProvider,
 	envApiKeyAuth,
+	loadProvider,
 	type Provider,
 	ServerRuntime,
 } from "@earendil-works/pi-roam/v1/server";
@@ -66,6 +67,7 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { type Definition, definitionOf, fetchRoamModels } from "./built.ts";
 import { CatalogView, PROVIDER_KINDS, type ProviderKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { relayEnv } from "./opencode.ts";
 import { piFreePlugin } from "./plugin.ts";
 
 /** Pi Roam's own times for a live catalog: a fresh one's age, and a retry. */
@@ -214,6 +216,7 @@ export async function listModels(
 		const { models, free } = await fetchRoamModels(
 			definition,
 			used,
+			(await loadProvider(definition.knownModelsFrom ?? ""))?.getModels() ?? [],
 			ctx.abortSignal,
 		);
 		// The worker sends the provider's headers; Cline's change with time.
@@ -291,6 +294,10 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 		const authorize = (ctx: Ctx<PiRoamPrincipal>): Promise<RequestAuth> => {
 			const run = tail.then(async () => {
 				const now = stored.value.value;
+				if (definition.client === "opencode") {
+					const env = await relayEnv(definition.baseUrl);
+					return { auth: { apiKey: definition.anonymousKey ?? "" }, env };
+				}
 				return now.token === ""
 					? { auth: { apiKey: definition.anonymousKey ?? "" } }
 					: authorizeStored({ thing, ...now }, pi, row(), ctx);

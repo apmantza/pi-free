@@ -44,9 +44,10 @@ export interface ProviderFacts {
 	baseUrl: string;
 	/**
 	 * What a chat request needs. `key` (the default): the person's API key.
-	 * `optional-key`: works without one. `account`: a key or `oauth`.
+	 * `optional-key`: works without one. `account`: a key or `oauth`. `none`:
+	 * no key is ever used.
 	 */
-	signIn?: "key" | "optional-key" | "account";
+	signIn?: "key" | "optional-key" | "account" | "none";
 	/** Where a person gets a key. */
 	keyUrl?: string;
 	tosUrl?: string;
@@ -78,9 +79,13 @@ export interface ProviderDefinition extends ProviderFacts {
 		apiKey: string,
 		signal?: AbortSignal,
 		fetchFn?: typeof fetch,
+		/** The models of `knownModelsFrom`. */
+		known?: readonly ChatModelConfig[],
 	) => Promise<ChatModelConfig[]>;
 	/** Listed until the first fetch. */
 	initialModels?: ChatModelConfig[] | undefined;
+	/** The pi-ai provider that knows more about these models than the catalog. */
+	knownModelsFrom?: string;
 	/** `fetchModels` needs no key. */
 	publicCatalog?: true;
 	/** `fetchModels` answers from code, without a request. */
@@ -107,6 +112,11 @@ export interface ProviderDefinition extends ProviderFacts {
 	) => AssistantMessage | undefined;
 	/** How long a failed answer says to wait before asking again, if it does. */
 	retryAfterMs?: (errorMessage: string | undefined) => number | undefined;
+	/**
+	 * The client requests must come from, down to its network stack: OpenCode's
+	 * CLI (`providers/opencode-free/`, `lib/opencode-relay.ts`).
+	 */
+	client?: "opencode";
 	/** Brings models stored by an earlier version up to date. */
 	upgradeStored?: (models: Model<Api>[]) => Model<Api>[];
 }
@@ -149,7 +159,7 @@ export function toModel(
 	// here; `type` is absent or "chat", which pi-ai reads alike.
 	return withGatewayCompat({
 		...model,
-		api: apiForModel?.(model.id) ?? "openai-completions",
+		api: apiForModel?.(model.id) ?? model.api ?? "openai-completions",
 		provider: providerId,
 		baseUrl: model.baseUrl ?? baseUrl,
 		...(headers && { headers }),

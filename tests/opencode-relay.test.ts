@@ -37,10 +37,8 @@ import {
 	type Model,
 } from "@earendil-works/pi-ai/compat";
 import { classifyErrorMessage } from "../lib/auto-fallback/classifier.ts";
-import {
-	createOpenCodeSessionTracker,
-	createOpenCodeStreamSimple,
-} from "../providers/opencode-session.ts";
+import { createOpenCodeSessionTracker } from "../providers/opencode-free/opencode-stream.ts";
+import { createOpenCodeStreamSimple } from "../providers/opencode-session.ts";
 import { join } from "node:path";
 import http from "node:http";
 import type { AddressInfo } from "node:net";

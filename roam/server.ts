@@ -129,20 +129,22 @@ export default defineFacet((host, self) => {
 
 	self.contribute(
 		CredentialFlows,
-		PROVIDERS.map(({ definition, Kind }) => {
-			const { name, oauth } = definition;
-			const label = (text: string) =>
-				providersMessages.message("providerText", text);
-			return piAiFlow(
-				flowOf(Kind),
-				{
-					apiKey: label(`${name} API key`),
-					...(oauth && { oauth: label(`${oauth.name} account`) }),
-					...(oauth?.deviceCode && { deviceCode: true }),
-				},
-				async () => piProvider(definition),
-			);
-		}),
+		PROVIDERS.filter(({ definition }) => definition.signIn !== "none").map(
+			({ definition, Kind }) => {
+				const { name, oauth } = definition;
+				const label = (text: string) =>
+					providersMessages.message("providerText", text);
+				return piAiFlow(
+					flowOf(Kind),
+					{
+						apiKey: label(`${name} API key`),
+						...(oauth && { oauth: label(`${oauth.name} account`) }),
+						...(oauth?.deviceCode && { deviceCode: true }),
+					},
+					async () => piProvider(definition),
+				);
+			},
+		),
 	);
 	self.contribute(
 		ModelDefinitions,

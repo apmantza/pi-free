@@ -87,6 +87,7 @@ describe("host-neutral layers", () => {
 				"providers/definitions.ts",
 				"lib/provider-streams.ts",
 				"lib/free-models.ts",
+				"providers/opencode-free/opencode-stream.ts",
 			]),
 		).toEqual([]);
 	});
