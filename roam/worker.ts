@@ -25,6 +25,7 @@ import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { type Definition, definitionOf, definitionStreams } from "./built.ts";
 import { OpenRouterFree, PROVIDER_KINDS } from "./contract.ts";
 import { openCodeRequests } from "./opencode.ts";
+import { dailyLimit } from "./providers.ts";
 import { type Held, reporting } from "./report.ts";
 import { withoutKey } from "./secret.ts";
 
@@ -131,19 +132,22 @@ export default defineFacet((_host, self) => {
 			kind: OpenRouterFree.name,
 			load: openRouter,
 		},
-		...PROVIDER_KINDS.map(({ provider: { providerId: id, name }, Kind }) => ({
-			kind: Kind.name,
-			load: async () =>
-				createProvider({
-					id,
-					name,
-					auth: { apiKey: envApiKeyAuth(`${name} API key`, []) },
-					models: [],
-					api: reporting(
-						() => held.get(Kind.name) ?? [],
-						requests(definitionOf(id)),
-					),
-				}),
-		})),
+		...PROVIDER_KINDS.map(
+			({ provider: { providerId: id, name, usage }, Kind }) => ({
+				kind: Kind.name,
+				load: async () =>
+					createProvider({
+						id,
+						name,
+						auth: { apiKey: envApiKeyAuth(`${name} API key`, []) },
+						models: [],
+						api: reporting(
+							() => held.get(Kind.name) ?? [],
+							dailyLimit(usage) !== undefined,
+							requests(definitionOf(id)),
+						),
+					}),
+			}),
+		),
 	]);
 });

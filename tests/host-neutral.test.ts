@@ -144,6 +144,7 @@ describe("host-neutral layers", () => {
 			violations([
 				"providers/definitions.ts",
 				"lib/quota-headers.ts",
+				"lib/daily-use.ts",
 				"lib/provider-streams.ts",
 				"lib/free-models.ts",
 				"providers/opencode-free/opencode-stream.ts",

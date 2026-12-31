@@ -1,0 +1,98 @@
+{
+	"method": "api_key",
+	"failedAt": 0,
+	"holder": "",
+	"token": "secret-reference",
+	"listing": {
+		"catalog": {
+			"models": [
+				{
+					"id": "deepseek/deepseek-v4-flash",
+					"name": "deepseek-v4-flash",
+					"reasoning": true,
+					"thinkingLevelMap": {
+						"off": "none"
+					},
+					"input": ["text"],
+					"cost": {
+						"input": 1,
+						"output": 1,
+						"cacheRead": 0,
+						"cacheWrite": 0
+					},
+					"contextWindow": 100000,
+					"maxTokens": 4096,
+					"_pricingKnown": true,
+					"compat": {
+						"supportsStore": false,
+						"supportsDeveloperRole": false,
+						"supportsReasoningEffort": true,
+						"requiresReasoningContentOnAssistantMessages": true,
+						"thinkingFormat": "deepseek"
+					},
+					"_orcarouterMetadataVersion": 1,
+					"api": "openai-completions",
+					"provider": "orcarouter",
+					"baseUrl": "https://api.orcarouter.ai/v1"
+				},
+				{
+					"id": "minimax/minimax-m3:free",
+					"name": "minimax-m3:free",
+					"reasoning": true,
+					"thinkingLevelMap": {
+						"off": "none"
+					},
+					"input": ["text"],
+					"cost": {
+						"input": 0,
+						"output": 0,
+						"cacheRead": 0,
+						"cacheWrite": 0
+					},
+					"contextWindow": 100000,
+					"maxTokens": 4096,
+					"_pricingKnown": true,
+					"compat": {
+						"supportsDeveloperRole": false
+					},
+					"_freeKnown": true,
+					"_isFree": true,
+					"_orcarouterMetadataVersion": 1,
+					"api": "openai-completions",
+					"provider": "orcarouter",
+					"baseUrl": "https://api.orcarouter.ai/v1"
+				},
+				{
+					"id": "openai/gpt-oss-120b-free",
+					"name": "gpt-oss-120b-free",
+					"reasoning": true,
+					"thinkingLevelMap": {
+						"off": "none"
+					},
+					"input": ["text"],
+					"cost": {
+						"input": 0,
+						"output": 0,
+						"cacheRead": 0,
+						"cacheWrite": 0
+					},
+					"contextWindow": 100000,
+					"maxTokens": 4096,
+					"_pricingKnown": true,
+					"compat": {
+						"supportsDeveloperRole": false
+					},
+					"_freeKnown": true,
+					"_isFree": true,
+					"_orcarouterMetadataVersion": 1,
+					"api": "openai-completions",
+					"provider": "orcarouter",
+					"baseUrl": "https://api.orcarouter.ai/v1"
+				}
+			],
+			"checkedAt": 1798723515842
+		},
+		"free": ["minimax/minimax-m3:free", "openai/gpt-oss-120b-free"]
+	},
+	"view": "free"
+}

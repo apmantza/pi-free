@@ -53,6 +53,7 @@ const kindOf = (id: string) =>
 
 const LEFT = '[data-pi-free="left"]';
 const LIMITS = '[data-pi-free="limits"]';
+const USED = '[data-pi-free="used"]';
 const COMPOSER = '[data-pi-free="composer-left"]';
 const text = (selector: string) =>
 	`(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "")`;
@@ -99,10 +100,26 @@ describe("what is left, on the page", { skip: BROWSER_SKIP }, () => {
 			const ref = await hold(ctx, id, thing);
 			const { env } = await ref.authorize!({}, ctx);
 			const ticket = env!.PI_FREE_USAGE_TICKET!;
-			await ref.report!({ ticket, figures }, ctx);
+			await ref.report!({ ticket, model: "m", figures }, ctx);
 		});
-	/** Has the session use `thing`. */
-	const choose = (id: string, thing: ThingId) =>
+	/** Reports `times` answers of the free model at `index`; gives its id. */
+	const answered = (id: string, thing: ThingId, times: number, index = 0) =>
+		as(agent(), async (ctx) => {
+			const ref = await hold(ctx, id, thing);
+			const { env } = await ref.authorize!({}, ctx);
+			const ticket = env!.PI_FREE_USAGE_TICKET!;
+			const models = await until(
+				ref.models!,
+				({ rows }) => rows.length > index,
+				within("its models", ctx),
+			);
+			const model = models.rows[index]!.model as string;
+			for (let sent = 0; sent < times; sent += 1)
+				await ref.report!({ ticket, model }, ctx);
+			return model;
+		});
+	/** Has the session use `thing`, with its first model or `wanted`. */
+	const choose = (id: string, thing: ThingId, wanted?: string) =>
 		as(page.as, async (ctx) => {
 			const kinds = await page.server.host.registry(ModelDefinitions, ctx);
 			assert.ok(kinds.value.has(kindOf(id).name));
@@ -134,7 +151,7 @@ describe("what is left, on the page", { skip: BROWSER_SKIP }, () => {
 			))!;
 			const model = {
 				provider: thing as ProviderId,
-				model: models.rows[0]!.model as ModelId,
+				model: (wanted ?? models.rows[0]!.model) as ModelId,
 				thinking: "off",
 			} as const;
 			await withTicks(agentRef, "configure")!.setModel(
@@ -278,5 +295,49 @@ describe("what is left, on the page", { skip: BROWSER_SKIP }, () => {
 			(await hold(ctx, "agnes", agnes)).signInAgain!(input, ctx),
 		);
 		await gone(COMPOSER);
+	});
+
+	it("is pi-free's own count where the provider reports nothing", async () => {
+		const thing = await make("merge", "Merge");
+		await settings(thing);
+		const { browser } = page;
+		await shows(LIMITS, "15 requests a day");
+		assert.equal(await browser.evaluate(text(USED)), "", "nothing counted");
+		const model = await answered("merge", thing, 12);
+		await shows(USED, "about 12 of 15 free requests used today");
+		await shows(USED, "counted by pi-free");
+		assert.equal(await meter(USED), "warning");
+		await shots("counted");
+		await choose("merge", thing, model);
+		await chat();
+		await shows(COMPOSER, "about 12 of 15 free requests used today");
+		await shots("composer-counted");
+		// Its own figure is the better one.
+		await report("merge", thing, month(9));
+		await shows(COMPOSER, "$9.00 of $10.00 left this month");
+		assert.doesNotMatch(await browser.evaluate(text(COMPOSER)), /about/);
+	});
+
+	// "Of 1,000" would promise 800 requests a non-paying account has not.
+	it("counts against the lower limit, over 24 hours, for Requesty", async () => {
+		const thing = await make("requesty", "Requesty");
+		await answered("requesty", thing, 1);
+		await settings(thing);
+		await shows(
+			USED,
+			"about 1 of at least 200 free requests used in the last 24 hours",
+		);
+	});
+
+	// Another model's count says nothing about the one being used.
+	it("is the conversation's model's where each has its own limit", async () => {
+		const thing = await make("fastrouter", "FastRouter");
+		const one = await answered("fastrouter", thing, 1, 0);
+		const two = await answered("fastrouter", thing, 3, 1);
+		await settings(thing);
+		await shows(USED, `about 3 of 10 free requests used today (${two})`);
+		await choose("fastrouter", thing, one);
+		await chat();
+		await shows(COMPOSER, `about 1 of 10 free requests used today (${one})`);
 	});
 });

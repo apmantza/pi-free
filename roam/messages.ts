@@ -2,8 +2,8 @@
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import { piFreePlugin } from "./plugin.ts";
-import type { RoamProvider } from "./providers.ts";
-import type { Figure } from "./usage.ts";
+import type { DailyLimit, RoamProvider } from "./providers.ts";
+import type { Figure, Used } from "./usage.ts";
 
 type Usage = NonNullable<RoamProvider["usage"]>;
 
@@ -54,6 +54,12 @@ export const messages = piFreePlugin.messages({
 				window === null ? "" : window === "day" ? " today" : " this month"
 			}`;
 		},
+		usedLabel: "Used",
+		used: ({ limit, atLeast, utcDay }: DailyLimit, { used, model }: Used[0]) =>
+			`about ${formatNumber(used)} of ${atLeast ? "at least " : ""}${formatNumber(limit)} free requests used ${
+				utcDay ? "today" : "in the last 24 hours"
+			}${model === "" ? "" : ` (${model})`}`,
+		usedHint: "counted by pi-free; use of the key elsewhere is not included",
 		reportedAt: (at: number) => `reported at ${formatTime(at, CLOCK)}`,
 		needsBun:
 			"Needs no key. OpenCode answers only Bun: install it from https://bun.sh on the machine Pi Roam runs on.",
@@ -99,6 +105,15 @@ export const messages = piFreePlugin.messages({
 				unit === "requests" ? " Anfragen" : ""
 			}`;
 		},
+		usedLabel: "Verbraucht",
+		used: ({ limit, atLeast, utcDay }: DailyLimit, { used, model }: Used[0]) =>
+			`${utcDay ? "heute" : "in den letzten 24 Stunden"} etwa ${formatNumber(used)} von ${
+				atLeast ? "mindestens " : ""
+			}${formatNumber(limit)} kostenlosen Anfragen verbraucht${
+				model === "" ? "" : ` (${model})`
+			}`,
+		usedHint:
+			"von pi-free gezählt; anderswo mit dem Schlüssel gesendete Anfragen fehlen",
 		reportedAt: (at: number) => `gemeldet um ${formatTime(at, CLOCK)}`,
 		needsBun:
 			"Benötigt keinen Schlüssel. OpenCode antwortet nur Bun: Installiere es von https://bun.sh auf dem Rechner, auf dem Pi Roam läuft.",

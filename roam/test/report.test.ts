@@ -19,25 +19,36 @@ const RESPONSE = {
 	status: 200,
 	headers: { "x-ratelimit-limit": "60", "x-ratelimit-remaining": "3" },
 };
+type Bare = { status: number; headers: Record<string, string> };
+const BARE: Bare = { status: 429, headers: {} };
+const MODEL = { id: "model" };
 const env = { [REPORT_THING]: "thing", [REPORT_TICKET]: "ticket" };
 
 /** Has a request answered while the server refuses reports. */
-async function answer(onResponse?: Respond): Promise<void> {
-	const report = () => Promise.reject(new Error("refused"));
+async function answer(
+	onResponse?: Respond,
+	{ counted = false, response = RESPONSE as typeof RESPONSE | Bare } = {},
+): Promise<unknown[]> {
+	const sent: unknown[] = [];
+	const report = (args: unknown) => {
+		sent.push(args);
+		return Promise.reject(new Error("refused"));
+	};
 	const ref = { granted: new Set(["reportLeft"]), report };
 	const held = [{ thing: "thing", ref }] as unknown as readonly Held[];
 	let told: unknown;
 	const stream = (model: never, _context: never, options?: StreamOptions) => {
-		told = options!.onResponse!(RESPONSE, model);
+		told = options!.onResponse!(response, model);
 	};
 	const streams = { stream, streamSimple: stream } as unknown;
-	reporting(() => held, streams as ProviderStreams).streamSimple(
-		"model" as never,
-		"context" as never,
-		{ env, ...(onResponse && { onResponse }) },
-	);
+	const reported = reporting(() => held, counted, streams as ProviderStreams);
+	reported.streamSimple(MODEL as never, "context" as never, {
+		env,
+		...(onResponse && { onResponse }),
+	});
 	await told;
 	await settled();
+	return sent;
 }
 
 afterEach(() => mock.restoreAll());
@@ -57,6 +68,16 @@ it("leaves the request's own listener in place", async () => {
 	await answer(heard);
 	assert.deepEqual(
 		heard.mock.calls.map((call) => call.arguments),
-		[[RESPONSE, "model"]],
+		[[RESPONSE, MODEL]],
 	);
+});
+
+// A report that says nothing would be a call to the server per answer.
+it("reports an answer without figures only where requests are counted", async () => {
+	mock.method(console, "error", () => undefined);
+	const response = BARE;
+	assert.deepEqual(await answer(undefined, { response }), []);
+	assert.deepEqual(await answer(undefined, { response, counted: true }), [
+		{ ticket: "ticket", model: "model" },
+	]);
 });

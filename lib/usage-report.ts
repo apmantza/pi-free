@@ -349,8 +349,8 @@ function dailyEstimates(requests: UsageRequest[], now: number): string[] {
 		const when = daily.utcDay
 			? "today (starts over at 00:00 UTC)"
 			: "in the last 24 hours (when its day starts over is not published)";
-		for (const [name, count] of [...used].sort((a, b) => b[1] - a[1]))
-			lines.push(`  ${name}: about ${count} of ${limit} used ${when}`);
+		for (const [name, sent] of [...used].sort((a, b) => b[1] - a[1]))
+			lines.push(`  ${name}: about ${sent} of ${limit} used ${when}`);
 	}
 	return lines;
 }

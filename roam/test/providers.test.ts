@@ -63,6 +63,7 @@ import { OpenRouter, OpenRouterFree, PROVIDER_KINDS } from "../contract.ts";
 import { definitionOf } from "../built.ts";
 import type { ProviderKind } from "../contract.ts";
 import { PROVIDERS, startOf } from "../data.ts";
+import type { Figure } from "../usage.ts";
 import {
 	ANSWER,
 	GOOD_KEY,
@@ -72,6 +73,16 @@ import {
 	stub,
 } from "./stub.ts";
 
+/** What was stored of an OrcaRouter provider before there was a count. */
+const STORED: ReturnType<typeof startOf> = JSON.parse(
+	readFileSync(
+		new URL(
+			"../../tests/fixtures/roam-stored-provider-2026-12-31.json",
+			import.meta.url,
+		),
+		"utf8",
+	),
+);
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 /**
  * A copy of what is published, which a test edits and applies. Pi Roam finds
@@ -1002,7 +1013,7 @@ describe("what is left of a provider's free use", () => {
 		});
 	const report = (thing: ThingId, ticket: string, remaining: number) =>
 		holding("agnes", thing, agent(), (ref, ctx) =>
-			ref.report!({ ticket, figures: [month(remaining)] }, ctx),
+			ref.report!({ ticket, model: "m", figures: [month(remaining)] }, ctx),
 		);
 	/** What a page of `by` reads, once `ready`. */
 	const left = (
@@ -1151,7 +1162,7 @@ describe("what is left of a provider's free use", () => {
 		for (const figures of [[], [month(1), month(2), month(3)]]) {
 			await assert.rejects(
 				holding("agnes", thing, agent(), (ref, ctx) =>
-					ref.report!({ ticket, figures }, ctx),
+					ref.report!({ ticket, model: "m", figures }, ctx),
 				),
 				/figures/,
 			);
@@ -1166,6 +1177,196 @@ describe("what is left of a provider's free use", () => {
 			assert.notEqual(ref.left, undefined);
 		});
 		await assert.rejects(left("agnes", thing, undefined, outsider));
+	});
+});
+
+describe("the count of a provider's free requests", () => {
+	const HOUR = 60 * 60 * 1000;
+	const agent = () => ({ kind: "worker", session }) as const;
+	const authorized = (id: string, thing: ThingId) =>
+		holding(id, thing, agent(), async (ref, ctx) => {
+			const { env } = await ref.authorize!({}, ctx);
+			return env!.PI_FREE_USAGE_TICKET!;
+		});
+	/** Reports one answer of `model`, as a session's worker does. */
+	const report = async (
+		id: string,
+		thing: ThingId,
+		model: string,
+		more: { ticket?: string; figures?: Figure[] } = {},
+	) => {
+		const ticket = more.ticket ?? (await authorized(id, thing));
+		await holding(id, thing, agent(), (ref, ctx) =>
+			ref.report!({ ticket, model, ...more }, ctx),
+		);
+	};
+	type Counts = { model: string; used: number }[];
+	const used = (
+		id: string,
+		thing: ThingId,
+		ready: (value: Counts) => boolean = () => true,
+	) =>
+		holding(id, thing, reader, (ref, ctx) =>
+			until(ref.used!, ready, within("the count", ctx)),
+		);
+	/** The count of a limit all models share. */
+	const all = (count: number): Counts => [{ model: "", used: count }];
+	const FREE = "minimax/minimax-m3:free";
+
+	// Left out, a refused one could promise a request the provider will not give.
+	it("has each answer to a free model, refused and repeated ones too", async () => {
+		const thing = await make("orcarouter", GOOD_KEY);
+		assert.deepEqual(await used("orcarouter", thing), []);
+		stub.refusals = [{ code: "rate_limited", message: "Too many requests." }];
+		await turn(thing, FREE);
+		assert.equal(stub.chats.length, 2, "Pi Roam tried again");
+		const two = (now: Counts) => now[0]?.used === 2;
+		assert.deepEqual(await used("orcarouter", thing, two), all(2));
+		await holding("orcarouter", thing, owner, (ref, ctx) =>
+			ref.setView!({ view: "all" }, ctx),
+		);
+		await turn(thing, "deepseek/deepseek-v4-flash");
+		await delay(500);
+		assert.deepEqual(await used("orcarouter", thing), all(2), "a paid model");
+	});
+
+	it("has every answer when sessions report at once, and outlives a restart", async () => {
+		const thing = await make("orcarouter", GOOD_KEY);
+		const ticket = await authorized("orcarouter", thing);
+		await Promise.all(
+			Array.from({ length: 10 }, () =>
+				report("orcarouter", thing, FREE, { ticket }),
+			),
+		);
+		assert.deepEqual(await used("orcarouter", thing), all(10));
+		t = await t.restart(context);
+		assert.deepEqual(await used("orcarouter", thing), all(10));
+		await report("orcarouter", thing, FREE);
+		assert.deepEqual(await used("orcarouter", thing), all(11));
+	});
+
+	// Another account's requests would be set against this one's limit.
+	it("starts over with another key", async () => {
+		const thing = await make("orcarouter", GOOD_KEY);
+		const ticket = await authorized("orcarouter", thing);
+		await report("orcarouter", thing, FREE, { ticket });
+		const attempt = await signedIn("orcarouter", NEXT_KEY);
+		await holding("orcarouter", thing, owner, (ref, ctx) =>
+			ref.signInAgain!({ attempt }, ctx),
+		);
+		assert.deepEqual(await used("orcarouter", thing), []);
+		await report("orcarouter", thing, FREE);
+		// An answer to the old key that ends only now.
+		await report("orcarouter", thing, FREE, { ticket });
+		assert.deepEqual(await used("orcarouter", thing), all(1));
+	});
+
+	/** Runs `fn` with a clock that it can set. */
+	const clocked = async (fn: (to: (time: number) => void) => Promise<void>) => {
+		const now = Date.now.bind(Date);
+		let passed = 0;
+		const clock = mock.method(Date, "now", () => now() + passed);
+		try {
+			await fn((time) => {
+				passed = time - now();
+			});
+		} finally {
+			clock.mock.restore();
+		}
+	};
+	const midnight = () => (Math.floor(Date.now() / (24 * HOUR)) + 1) * 24 * HOUR;
+
+	it("starts over at 00:00 UTC, on an open page too", () =>
+		clocked(async (to) => {
+			const thing = await make("orcarouter", GOOD_KEY);
+			const ticket = await authorized("orcarouter", thing);
+			const reset = midnight();
+			to(reset - 4000);
+			await report("orcarouter", thing, FREE, { ticket });
+			assert.deepEqual(await used("orcarouter", thing), all(1));
+			await used("orcarouter", thing, (now) => now.length === 0);
+			assert.ok(Date.now() >= reset, "not before");
+			await report("orcarouter", thing, FREE, { ticket });
+			assert.deepEqual(await used("orcarouter", thing), all(1));
+		}));
+
+	// Shown as of today, it would promise a new day that may not have begun.
+	it("goes back 24 hours, to the full hour, where the reset is not published", () =>
+		clocked(async (to) => {
+			const thing = await make("requesty", GOOD_KEY);
+			const [model] = await modelsOf("requesty", thing);
+			const reset = midnight();
+			to(reset - HOUR / 2);
+			await report("requesty", thing, model!);
+			to(reset + HOUR / 2);
+			await report("requesty", thing, model!);
+			assert.deepEqual(await used("requesty", thing), all(2));
+			// The first one's hour is over for a day at `reset` + 24 hours.
+			to(reset + 24 * HOUR - 4000);
+			t = await t.restart(context);
+			assert.deepEqual(await used("requesty", thing), all(2));
+			const one = (now: Counts) => now[0]?.used === 1;
+			assert.deepEqual(await used("requesty", thing, one), all(1));
+			assert.ok(Date.now() >= reset + 24 * HOUR, "not before");
+		}));
+
+	it("is one per model where each has its own limit", async () => {
+		const thing = await make("fastrouter", GOOD_KEY);
+		const [one, two] = await modelsOf("fastrouter", thing);
+		for (const model of [one!, two!, two!])
+			await report("fastrouter", thing, model);
+		assert.deepEqual(await used("fastrouter", thing), [
+			{ model: two, used: 2 },
+			{ model: one, used: 1 },
+		]);
+	});
+
+	// A model of a made-up name would be kept, and shown, for a day.
+	it("has none without a known daily limit, nor of an unlisted model", async () => {
+		const kilo = await make("kilo", GOOD_KEY);
+		await report("kilo", kilo, (await modelsOf("kilo", kilo))[0]!);
+		assert.deepEqual(await used("kilo", kilo), []);
+		const orca = await make("orcarouter", GOOD_KEY);
+		await report("orcarouter", orca, "made/up");
+		assert.deepEqual(await used("orcarouter", orca), []);
+	});
+
+	it("gives way to what the provider said, and counts on meanwhile", async () => {
+		const thing = await make("orcarouter", GOOD_KEY);
+		await report("orcarouter", thing, FREE);
+		const figures: Figure[] = [
+			{ remaining: 9, limit: 50, unit: "requests", window: "day" },
+		];
+		await report("orcarouter", thing, FREE, { figures });
+		assert.deepEqual(await used("orcarouter", thing), []);
+		// A restart forgets the provider's figure (`usage.ts`).
+		t = await t.restart(context);
+		assert.deepEqual(await used("orcarouter", thing), all(2));
+	});
+
+	// Stored before there was a count: refused, the provider would be lost.
+	it("starts for a provider stored before it", async () => {
+		const thing = await make("orcarouter", GOOD_KEY);
+		const { StoredValue } = PROVIDERS.find(
+			(each) => each.definition.providerId === "orcarouter",
+		)!;
+		const credential = { type: "api_key", key: NEXT_KEY };
+		const value = new TextEncoder().encode(JSON.stringify(credential));
+		await asServer(async (ctx) => {
+			const secrets = await ctx.get(Secrets, {});
+			const token = await secrets.put({ thing, value }, ctx);
+			await StoredValue.start(
+				thing as Parameters<typeof StoredValue.start>[0],
+				{ ...STORED, token },
+				ctx,
+			);
+		});
+		t = await t.restart(context);
+		assert.equal(await keyOf("orcarouter", thing), NEXT_KEY);
+		assert.deepEqual(await modelsOf("orcarouter", thing), STORED.listing.free);
+		assert.deepEqual(await used("orcarouter", thing), []);
+		await report("orcarouter", thing, FREE);
+		assert.deepEqual(await used("orcarouter", thing), all(1));
 	});
 });
 

@@ -1,4 +1,7 @@
-/** Sends what an answer's headers say is left to its provider (`usage.ts`). */
+/**
+ * Tells a provider of each answer to its requests: what the headers say is left
+ * (`usage.ts`), and that there was one, where requests are counted (`count.ts`).
+ */
 
 import {
 	BACKGROUND_CONTEXT,
@@ -21,48 +24,53 @@ type Response = Parameters<NonNullable<StreamOptions["onResponse"]>>[0];
 let reportFailed = false;
 
 /**
- * Sends what `response` says is left to the provider the request was
- * authorized for (`usage.ts`). The answer does not wait for it.
+ * Sends an answer of `model` to the provider the request was authorized for.
+ * The answer does not wait for it.
  */
 function report(
 	held: readonly Held[],
+	counted: boolean,
+	model: string,
 	{ headers }: Response,
 	env: StreamOptions["env"] = {},
 ): void {
 	const figures = reportedFigures(headers);
 	const to = held.find(({ thing }) => thing === env[REPORT_THING]);
 	const ticket = env[REPORT_TICKET];
-	if (figures.length === 0 || to === undefined || ticket === undefined) return;
+	if (to === undefined || ticket === undefined) return;
+	if (figures.length === 0 && !counted) return;
+	const told = figures.length === 0 ? {} : { figures };
 	void withTicks(to.ref, "reportLeft")
-		?.report({ ticket, figures }, BACKGROUND_CONTEXT)
+		?.report({ ticket, model, ...told }, BACKGROUND_CONTEXT)
 		.catch((error: unknown) => {
 			if (reportFailed) return;
 			reportFailed = true;
 			reportError(
-				"pi-free: what is left of a provider's free use was not reported",
+				"pi-free: an answer was not reported to its provider",
 				error,
 				BACKGROUND_CONTEXT,
 			);
 		});
 }
 
-/** `streams`, each answer's headers read for what is left. */
+/** `streams`, each answer reported; `counted`: also one that says nothing. */
 export function reporting(
 	held: () => readonly Held[],
+	counted: boolean,
 	streams: ProviderStreams,
 ): ProviderStreams {
-	const heard = <T extends StreamOptions>(options: T | undefined) =>
+	const heard = <T extends StreamOptions>(id: string, options: T | undefined) =>
 		({
 			...options,
 			onResponse: (response, model) => {
-				report(held(), response, options?.env);
+				report(held(), counted, id, response, options?.env);
 				return options?.onResponse?.(response, model);
 			},
 		}) as T;
 	return {
 		stream: (model, context, options) =>
-			streams.stream(model, context, heard(options)),
+			streams.stream(model, context, heard(model.id, options)),
 		streamSimple: (model, context, options) =>
-			streams.streamSimple(model, context, heard(options)),
+			streams.streamSimple(model, context, heard(model.id, options)),
 	};
 }
