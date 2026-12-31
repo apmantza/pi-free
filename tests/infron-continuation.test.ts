@@ -1,6 +1,12 @@
 // #646: UI retry summaries are not assistant errors. Drive real HTTP failures,
 // Pi retries, settlement and active-run cancellation; only HTTP is replaced.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import {
 	createAgentSession,
@@ -23,6 +29,12 @@ function tpmError(seconds: number) {
 		code: "tpm_rate_limit_exceeded",
 	};
 }
+/**
+ * How long a wait may take in real time. Some include building a Pi session,
+ * which took over 200 ms on a busy machine (#702). It only has to stay far
+ * below the 24-hour cooldown the cancellation tests cut short.
+ */
+const REAL_TIME_LIMIT = 4000;
 type Failure = { status: number; body: unknown };
 let home: string;
 let session: Awaited<ReturnType<typeof createAgentSession>>["session"];
@@ -55,6 +67,16 @@ beforeEach(async () => {
 	writeFileSync(
 		resolve(agentDir, "auth.json"),
 		JSON.stringify({ infron: { type: "api_key", key: "fixture" } }),
+	);
+	// A recent fetch keeps pi-free's session-start refresh off; the setup below
+	// fetches the catalog itself, which would cancel that refresh into a retry.
+	writeFileSync(
+		resolve(home, ".pi/free-refresh-sync.json"),
+		JSON.stringify({
+			version: 1,
+			lastSuccessAt: Date.now(),
+			lastFailureAt: null,
+		}),
 	);
 	failures = [20, 17, 12, 3].map((seconds) => ({
 		status: 429,
@@ -186,7 +208,7 @@ beforeEach(async () => {
 			expect(
 				runtime.getModel("infron", "deepseek/deepseek-v4-flash:free"),
 			).toBeDefined(),
-		{ timeout: 4000 },
+		{ timeout: REAL_TIME_LIMIT },
 	);
 	const model = runtime.getModel("infron", "deepseek/deepseek-v4-flash:free");
 	expect(model).toBeDefined();
@@ -196,10 +218,16 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	await owner?.dispose();
+	const refreshPending = existsSync(
+		resolve(home, ".pi/free-refresh-sync.lock"),
+	);
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	await removeHome(home);
+	// Recurrence (#702): pi-free's own refresh was still waiting to retry on a
+	// real 5 s timer. It ran after the last test and logged while vitest closed.
+	expect(refreshPending, "a catalog refresh outlives the test").toBe(false);
 });
 
 /**
@@ -215,7 +243,7 @@ async function startAtWait(seconds = 3) {
 				notices.some((message) => message.includes(`${seconds} seconds`)),
 				JSON.stringify(session.messages.at(-1)),
 			).toBe(true),
-		{ timeout: 1000 },
+		{ timeout: REAL_TIME_LIMIT },
 	);
 	return { run };
 }
@@ -354,7 +382,7 @@ it.each(["Escape", "session replacement", "model change"])(
 					expect(stopped).toBe(true);
 					expect(finished).toBe(true);
 				},
-				{ timeout: 200 },
+				{ timeout: REAL_TIME_LIMIT },
 			);
 			expect(requests).toHaveLength(4);
 		} finally {
@@ -400,7 +428,7 @@ it("holds the cooldown when the host notification callback throws", async () => 
 	breakCooldownNotice = true;
 	const run = session.prompt("finish the task");
 	await vi.waitFor(() => expect(requests.length).toBeGreaterThanOrEqual(4), {
-		timeout: 1000,
+		timeout: REAL_TIME_LIMIT,
 	});
 	let finished = false;
 	void run.then(() => {
@@ -432,7 +460,9 @@ it("cancels when a host notification callback submits input before timer setup c
 	});
 	try {
 		await input;
-		await vi.waitFor(() => expect(finished).toBe(true), { timeout: 200 });
+		await vi.waitFor(() => expect(finished).toBe(true), {
+			timeout: REAL_TIME_LIMIT,
+		});
 		expect(requests).toHaveLength(4);
 	} finally {
 		await vi.runAllTimersAsync();
@@ -452,7 +482,9 @@ it("cancels automatic continuation on new input without erasing user intent", as
 		finished = true;
 	});
 	try {
-		await vi.waitFor(() => expect(finished).toBe(true), { timeout: 200 });
+		await vi.waitFor(() => expect(finished).toBe(true), {
+			timeout: REAL_TIME_LIMIT,
+		});
 		await input;
 		expect(requests).toHaveLength(4);
 		const preserved =
