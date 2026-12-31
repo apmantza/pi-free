@@ -31,6 +31,8 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
+	str,
 	union,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
@@ -53,14 +55,31 @@ export const Figures = arr(Figure, { min: 1, max: 2 });
 export const Left = union([obj({ figures: Figures, at: EpochMs }), nul()]);
 export type Left = Static<typeof Left>;
 
+/**
+ * pi-free's own count of free requests against the known daily limit
+ * (`count.ts`), the highest first; empty: none, or the provider's own figure
+ * for a day or longer (`isLasting`) still counts. Model "": the limit is for all models together.
+ */
+export const Used = arr(obj({ model: str(), used: num() }));
+export type Used = Static<typeof Used>;
+
+/** What a session's worker reports of an answer, each part if it has one. */
+export const Report = obj({
+	ticket: str(),
+	model: str(),
+	figures: opt(Figures),
+});
+
 /** The longest a figure counts, and so the object it lives in without a holder. */
 export const LONGEST_USE_MS = 60 * 60 * 1000;
 
+/** Whether `figures` are for a day or longer, or a balance; else a minute's. */
+export const isLasting = (figures: readonly Figure[]): boolean =>
+	!figures.some(({ limit, window }) => limit !== null && window === null);
+
 /** How long `figures` count after their answer. */
 export const usefulMs = (figures: readonly Figure[]): number =>
-	figures.some(({ limit, window }) => limit !== null && window === null)
-		? 60 * 1000
-		: LONGEST_USE_MS;
+	isLasting(figures) ? LONGEST_USE_MS : 60 * 1000;
 
 /**
  * The request environment entries that carry a report's address. Pi Roam gives

@@ -7,7 +7,7 @@
  * thing value to keep it in (gone with its thing), the stored catalog's shape
  * and check, the model rows, the refresh timer, and `authorizeStored`, which
  * reads a credential and refreshes an expired account. What is left of its
- * free use is not kept (`usage.ts`).
+ * free use is not kept (`usage.ts`); the count of its requests is (`count.ts`).
  */
 
 import {
@@ -68,16 +68,20 @@ import {
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { type Definition, definitionOf, fetchRoamModels } from "./built.ts";
 import { CatalogView, PROVIDER_KINDS, type ProviderKind } from "./contract.ts";
+import { counted, NO_COUNT, nextSpan, StoredCount, usedOf } from "./count.ts";
 import { messages } from "./messages.ts";
 import { OpenCodeRelay } from "./opencode.ts";
 import { piFreePlugin } from "./plugin.ts";
+import { type DailyLimit, dailyLimit } from "./providers.ts";
 import { withoutKey } from "./secret.ts";
 import {
-	Figures,
+	isLasting,
 	Left,
 	LONGEST_USE_MS,
+	Report,
 	REPORT_THING,
 	REPORT_TICKET,
+	Used,
 	usefulMs,
 } from "./usage.ts";
 
@@ -135,6 +139,11 @@ function storedProvider({ provider, Kind }: (typeof PROVIDER_KINDS)[number]) {
 				},
 			},
 		),
+		CountValue: piFreePlugin.thingValue(Kind, `${provider.providerId}-count`, {
+			version: 1,
+			schema: StoredCount,
+			empty: NO_COUNT,
+		}),
 	};
 }
 
@@ -153,6 +162,7 @@ export const ProviderData = piFreePlugin.local("provider-data", {
 	members: {
 		view: CatalogView,
 		left: Left,
+		used: Used,
 		rows: ModelRows,
 		refreshedAt: ModelsRefreshedAt,
 		method: SignInMethod,
@@ -161,8 +171,8 @@ export const ProviderData = piFreePlugin.local("provider-data", {
 		signedIn: method(SignedIn, nul()),
 		setView: method(obj({ view: CatalogView }), nul()),
 		refresh: method(obj({}), nul()),
-		/** Keeps what an answer said is left, if `ticket` is still good. */
-		report: method(obj({ ticket: str(), figures: Figures }), nul()),
+		/** Counts an answer and keeps what it said, if `ticket` is still good. */
+		report: method(Report, nul()),
 		/** What a request sends; an expired account is refreshed first. */
 		authorize: method(obj({}), RequestAuth),
 		/** Changes the credential's state while `token` is selected. */
@@ -260,7 +270,7 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 			);
 			if (made === undefined)
 				throw invalid("args", `pi-free: no provider ${id}`);
-			const { definition, StoredValue } = made;
+			const { definition, StoredValue, CountValue } = made;
 			const pi = piProvider(definition);
 			const stored = StoredValue.at(object, thing as IdOf<ProviderKind>);
 			const secrets = object.get(Secrets, {});
@@ -289,6 +299,26 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 					reported.set(null);
 				}, live),
 			);
+			const left = object.derive([stored.value, reported], ([now, last]) =>
+				last?.token === now.token ? last.left : null,
+			);
+
+			// The count of its free requests (`count.ts`), and the time it is for.
+			const daily = dailyLimit(definition.usage);
+			const count = CountValue.at(object, thing as IdOf<ProviderKind>);
+			const countedAt = object.writable(Date.now());
+			const aging = new CheckSchedule();
+			const age = (limit: DailyLimit) => {
+				const now = Date.now();
+				countedAt.set(now);
+				aging.dueAt(nextSpan(limit, now));
+			};
+			if (daily !== undefined)
+				object.onLive((live) => {
+					age(daily);
+					return aging.run(async () => age(daily), live);
+				});
+
 			const reportTo = (token: string): Record<string, string> => {
 				if (ticket?.token !== token) ticket = { token, id: uuidv7() };
 				return { [REPORT_THING]: thing, [REPORT_TICKET]: ticket.id };
@@ -394,8 +424,15 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 
 			return {
 				view: object.derive([stored.value], ([{ view }]) => view),
-				left: object.derive([stored.value, reported], ([now, last]) =>
-					last?.token === now.token ? last.left : null,
+				left,
+				used: object.derive(
+					[stored.value, left, count.value, countedAt],
+					([{ token }, said, own, now]) =>
+						daily === undefined ||
+						own.token !== token ||
+						(said !== null && isLasting(said.figures))
+							? []
+							: usedOf(own.counts, daily, now),
 				),
 				method: object.derive([stored.value], ([now]) => now.method),
 				status: object.derive([stored.value], ([{ failedAt }]) =>
@@ -430,11 +467,32 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 					await refresh(ctx);
 					return null;
 				},
-				report: async ({ ticket: used, figures }) => {
+				report: async ({ ticket: used, model, figures }, ctx) => {
 					if (ticket?.id !== used) return null;
+					const { token } = ticket;
 					const at = epochOf(Date.now());
-					reported.set({ token: ticket.token, left: { figures, at } });
-					stale.dueIn(usefulMs(figures));
+					if (figures !== undefined) {
+						reported.set({ token, left: { figures, at } });
+						stale.dueIn(usefulMs(figures));
+					}
+					if (
+						daily !== undefined &&
+						stored.value.value.listing.free.includes(model)
+					) {
+						await count.update(
+							(now) => ({
+								token,
+								counts: counted(
+									now.token === token ? now.counts : [],
+									model,
+									daily,
+									at,
+								),
+							}),
+							ctx,
+						);
+						age(daily);
+					}
 					return null;
 				},
 				authorize: (_args, ctx) => authorize(ctx),

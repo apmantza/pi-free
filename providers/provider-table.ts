@@ -125,6 +125,7 @@ export const PROVIDER_TABLE = {
 			needsBalance: true,
 			requestsPerMinute: 60,
 			requestsPerDay: 12_000,
+			perModel: true,
 			allowance:
 				"with a linked payment method and purchased credits; 20M tokens a day across all models",
 			source: "https://docs.sambanova.ai/docs/en/models/rate-limits",
@@ -159,6 +160,7 @@ export const PROVIDER_TABLE = {
 			requestsPerDay: 1000,
 			allowance: "shared by the team, which needs at least $5 of balance",
 			resets: "daily",
+			resetsAt: "00:00 UTC",
 			source: "https://infron.ai/docs/models-and-pricing/free-models",
 			checked: "2026-12-31",
 		},
@@ -173,6 +175,7 @@ export const PROVIDER_TABLE = {
 			allowance:
 				"per organization, on listed models only, paid from a signup credit of unpublished size",
 			resets: "daily",
+			resetsAt: "00:00 UTC",
 			// The credit and the model list: merge-gateway/cost/pricing.md.
 			source: "https://docs.merge.dev/merge-gateway/rate-limits",
 			checked: "2026-12-31",
@@ -188,6 +191,7 @@ export const PROVIDER_TABLE = {
 			requestsPerDay: 1000,
 			allowance: "per account, which needs $1 of credits",
 			resets: "daily",
+			resetsAt: "00:00 UTC",
 			source: "https://commandcode.ai/docs/resources/pricing-limits",
 			checked: "2026-12-31",
 		},
@@ -199,9 +203,11 @@ export const PROVIDER_TABLE = {
 		usage: {
 			needsBalance: true,
 			requestsPerDay: 10,
+			perModel: true,
 			allowance:
 				"for each free model and organization, which needs more than $1 of paid credit",
 			resets: "daily",
+			resetsAt: "00:00 UTC",
 			source: "https://docs.fastrouter.ai/explore-features/free-model-router",
 			checked: "2026-12-31",
 		},
@@ -255,6 +261,7 @@ export const PROVIDER_TABLE = {
 			// 20 a minute: getting-started/faq.md.
 			allowance: "its pages say both 5 and 20 requests a minute",
 			resets: "daily",
+			resetsAt: "00:00 UTC",
 			source: "https://docs.routeway.ai/getting-started/rate-limits",
 			checked: "2026-12-31",
 		},
@@ -314,6 +321,7 @@ export const PROVIDER_TABLE = {
 			allowance:
 				"on free models, with a cap on prompt size; needs an established GitHub account linked, or credits; more after $20 of lifetime spend",
 			resets: "daily",
+			resetsAt: "00:00 UTC",
 			// docs.orcarouter.ai/routing/free-models.md has the rules and names this
 			// for the figures.
 			source: "https://api.orcarouter.ai/api/free-package/public",

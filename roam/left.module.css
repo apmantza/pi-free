@@ -8,6 +8,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* Words that wrap would squeeze it, but not the track inside it. */
+.meter {
+	flex-shrink: 0;
+}
+
 .track {
 	display: block;
 	inline-size: var(--semantic-dimension-size-x-large);

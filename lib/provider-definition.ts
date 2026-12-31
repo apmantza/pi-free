@@ -32,9 +32,13 @@ export interface UsageRules {
 	 */
 	requestsPerMinute?: number | readonly [number, number];
 	requestsPerDay?: number | readonly [number, number];
+	/** `requestsPerDay` is for each model, not for all together. */
+	perModel?: true;
 	/** What the free use is counted against, and when it starts over. */
 	allowance?: string;
 	resets?: "daily" | "monthly";
+	/** When a day starts over, where that is published. */
+	resetsAt?: "00:00 UTC";
 	/** Where this was read, and the day (YYYY-MM-DD) if one is recorded. */
 	source: string;
 	checked?: string;

@@ -20,7 +20,10 @@ import {
 	piDir,
 } from "./helpers/pi-session.ts";
 
-afterEach(disposePiSession);
+afterEach(() => {
+	vi.useRealTimers();
+	return disposePiSession();
+});
 
 const HOUR = 60 * 60 * 1000;
 const FREE = "openrouter/free";
@@ -404,4 +407,98 @@ it("adds the quota a provider reported itself", async () => {
 	expect((await report(booted)).text).toContain(
 		"Left, as reported by the provider\nopenrouter: 40/50 (80%)",
 	);
+});
+
+/** Midday, so that the last 24 hours reach into the day before. */
+const NOON = Date.parse("2026-12-31T12:00:00Z");
+
+/** Boots at `now` with these free models listed (and a paid `costly`). */
+async function bootWith(free: Record<string, string[]>, now = NOON) {
+	vi.useFakeTimers({ toFake: ["Date"], now });
+	const booted = await boot();
+	const { getProviderRegistry } = await import("../lib/registry.ts");
+	for (const [provider, ids] of Object.entries(free)) {
+		const { stored } = getProviderRegistry().get(provider)!;
+		const model = (id: string) => ({ id }) as (typeof stored.free)[number];
+		stored.free = ids.map(model);
+		stored.all = [...ids, "costly"].map(model);
+	}
+	return booted;
+}
+const estimates = async (booted: Awaited<ReturnType<typeof boot>>) => {
+	const [, rest] = (await report(booted)).text.split("daily limit\n");
+	return rest?.split("\n\n")[0]!.split("\n");
+};
+
+it("sets free requests since the reset against the daily limit", async () => {
+	const booted = await bootWith({ orcarouter: ["a:free", "b:free"] });
+	const orca = (model: string, hoursAgo: number, error?: string) =>
+		reply({ provider: "orcarouter", model, hoursAgo, ...(error && { error }) });
+	savedSession("--a--", [
+		orca("a:free", 1),
+		// A refusal is a request too; each retry is saved on its own.
+		orca("a:free", 2, "429 Too Many Requests"),
+		orca("a:free", 2, "429 Too Many Requests"),
+		orca("costly", 3),
+		orca("a:free", 12), // 00:00 UTC
+		orca("a:free", 12.01), // the day before
+	]);
+	// A second session at the same time.
+	savedSession("--b--", [orca("b:free", 1)]);
+	expect(await estimates(booted)).toEqual([
+		"  orcarouter: about 5 of 50 used today (starts over at 00:00 UTC)",
+	]);
+});
+
+it("counts the last 24 hours where the reset is not published", async () => {
+	const booted = await bootWith({ requesty: ["r"] });
+	savedSession(
+		"--a--",
+		[1, 23, 25].map((hoursAgo) =>
+			reply({ provider: "requesty", model: "r", hoursAgo }),
+		),
+	);
+	// 200 or 1000 a day: only the lower one is certain.
+	expect(await estimates(booted)).toEqual([
+		"  requesty: about 2 of at least 200 used in the last 24 hours (when its day starts over is not published)",
+	]);
+});
+
+it("counts each model where each has its own limit", async () => {
+	const booted = await bootWith({ fastrouter: ["f1", "f2"] });
+	savedSession(
+		"--a--",
+		["f1", "f2", "f2"].map((model) => reply({ provider: "fastrouter", model })),
+	);
+	expect(await estimates(booted)).toEqual([
+		"  fastrouter f2: about 2 of 10 used today (starts over at 00:00 UTC)",
+		"  fastrouter f1: about 1 of 10 used today (starts over at 00:00 UTC)",
+	]);
+});
+
+it("shows no estimate without a known limit or a free request", async () => {
+	const booted = await bootWith({ kilo: ["k"], xkiro: ["x"], sambanova: [] });
+	savedSession("--a--", [
+		reply({ provider: "kilo", model: "k" }),
+		reply({ provider: "xkiro", model: "x" }),
+		reply({ provider: "sambanova", model: "costly" }),
+	]);
+	expect(await estimates(booted)).toBeUndefined();
+});
+
+// Counted per file, each fork would take its parent's requests off the day.
+it("estimates with a request in a forked session once", async () => {
+	const booted = await bootWith({ orcarouter: ["a:free"] });
+	const orca = (hoursAgo: number) =>
+		reply({ provider: "orcarouter", model: "a:free", hoursAgo });
+	const parent = savedSession("--a--", [orca(2)]);
+	const fork = SessionManager.forkFrom(
+		parent.getSessionFile()!,
+		piDir(),
+		folder("--b--"),
+	);
+	fork.appendMessage(orca(1));
+	expect(await estimates(booted)).toEqual([
+		"  orcarouter: about 2 of 50 used today (starts over at 00:00 UTC)",
+	]);
 });

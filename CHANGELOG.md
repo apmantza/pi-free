@@ -10,7 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **pi-free works on Pi Roam** — `pi-roam plugin install npm:pi-free` adds pi-free's 27 providers to Pi Roam 1.12 or later, with keys and sign-ins in Pi Roam's own secrets. Each lists its free models until you turn on "Show paid models". A token-per-minute limit of Infron's of up to two minutes is waited out there too, and OpenCode's free tier goes through the same Bun relay. "OpenRouter (free models)" shows the free models of an OpenRouter provider you already have in Pi Roam, with its key. Auto-fallback and the `/free-*` commands stay Pi-only.
+- **`/free-usage` estimates how much of a daily limit is used** — "orcarouter: about 12 of 50 used today", for the providers that publish a daily limit of requests: OrcaRouter, Routeway, FastRouter, CommandCode, Infron and Requesty. Merge and SambaNova publish one too, but show nothing: Merge's catalog does not mark its Free plan's models, and SambaNova has no free ones. It counts your free requests from the session files, since 00:00 UTC where the provider says so and over the last 24 hours otherwise.
 - **Pi Roam shows what is left of a provider's free use** — a small meter under the chat box for the provider in use, and in the provider's settings beside its known limits. It appears once the provider reports a figure with an answer and turns to a warning at 25 % and to red at 10 %. Venice's balance has no limit, so it is an amount without a meter.
+- **Pi Roam estimates how much of a daily limit is used** — "about 12 of 50 free requests used today", in the same two places, for the same providers as `/free-usage`, unless the provider itself reports a figure for a day or longer. The count belongs to the key, outlives a restart and starts over at the provider's reset. It does not include use of the key elsewhere.
 
 ### Fixed
 

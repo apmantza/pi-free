@@ -49,7 +49,7 @@ export default defineFacet((host, self) => {
 	serveProviderData(host);
 	serveOpenRouterFree(host);
 
-	for (const { definition, Kind, StoredValue } of PROVIDERS) {
+	for (const { definition, Kind, StoredValue, CountValue } of PROVIDERS) {
 		const { providerId: id, name } = definition;
 		const flow = flowOf(Kind);
 		const PromptCacheValue = piFreePlugin.thingValue(
@@ -91,7 +91,7 @@ export default defineFacet((host, self) => {
 		};
 
 		thingServer(host, Kind, {
-			values: [PromptCacheValue, StoredValue],
+			values: [PromptCacheValue, StoredValue, CountValue],
 			implement: ({ thing, caller, self: object }) => {
 				const data = object.get(ProviderData, { thing, provider: id });
 				const promptCache = PromptCacheValue.at(object, thing);
@@ -113,6 +113,7 @@ export default defineFacet((host, self) => {
 						setPromptCache(promptCache, change, ctx),
 					view: () => data.view,
 					left: () => data.left,
+					used: () => data.used,
 					report: (args, ctx) => data.report(args, ctx),
 					setView: async (args, ctx) => {
 						await data.setView(args, ctx);

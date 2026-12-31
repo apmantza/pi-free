@@ -48,6 +48,7 @@ import type { RoamProvider } from "./providers.ts";
 const SETTINGS_READ = [
 	"view",
 	"left",
+	"used",
 	"models",
 	"modelsRefreshedAt",
 	"promptCache",
@@ -112,7 +113,8 @@ function settingsPart(
 		const manage = readOnly ? undefined : held.can.manage;
 		const configuring = useAction(held.can.configure);
 		const managing = useAction(held.can.manage);
-		const { view, left, models, modelsRefreshedAt, promptCache } = held.data;
+		const { view, left, used, models, modelsRefreshedAt, promptCache } =
+			held.data;
 		return (
 			<>
 				<RowList>
@@ -129,7 +131,7 @@ function settingsPart(
 									}
 						}
 					/>
-					<UsageRows left={left} usage={usage} />
+					<UsageRows left={left} usage={usage} used={used} />
 					{keyless ? null : (
 						<SwitchRow
 							checked={view === "all"}
