@@ -277,11 +277,11 @@ const server = createServer(async (request, response) => {
 	}
 	if (path === "/api/device-auth/codes")
 		return json(response, {
-			code: "ABCD-1234",
-			verificationUrl: "https://kilo.example/device",
+			code: "poll-token",
+			verificationUrl: "https://kilo.example/device?code=ABCD-1234",
 			expiresIn: 60,
 		});
-	if (path === "/api/device-auth/codes/ABCD-1234")
+	if (path === "/api/device-auth/codes/poll-token")
 		return json(response, { status: "approved", token: "kilo-account" });
 	if (path.endsWith("/auth/authorize"))
 		return json(response, {

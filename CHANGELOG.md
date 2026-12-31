@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Kilo's sign-in shows the right code** — it showed the long secret pi-free polls with instead of the short code on Kilo's page. Without a short code, only the link is shown.
 - **GMI Cloud models get GMI's own limits** — models.dev lists GMI Cloud as `gmicloud`, so pi-free missed it and could take another host's context window, output limit or image support for the same model. Models that entry does not list are still looked up across all providers.
 
 ### Changed

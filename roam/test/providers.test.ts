@@ -932,10 +932,14 @@ describe("OpenCode's free lane", () => {
 });
 
 describe("signing in with an account", () => {
+	type Notice = { type: string; userCode?: string; url?: string };
+	/** A notice the page draws as a step. */
+	const isPage = ({ type }: Notice) =>
+		type === "auth_url" || type === "device_code";
 	/** Signs in as a person's page does; `during` acts on what it is shown. */
 	async function signIn(
 		id: string,
-		during: (url: string) => Promise<unknown> = async () => undefined,
+		during: (notices: readonly Notice[]) => Promise<unknown>,
 	): Promise<AttemptId> {
 		return asServer(async (ctx) => {
 			const signIns = await ctx.get(CredentialSignIns, {
@@ -947,13 +951,10 @@ describe("signing in with an account", () => {
 			);
 			const working = await until(
 				signIns.attempt,
-				(now) =>
-					now?.attempt === attempt &&
-					now.notices.some(({ type }) => type === "auth_url"),
+				(now) => now?.attempt === attempt && now.notices.some(isPage),
 				within("the sign-in page", ctx),
 			);
-			const notice = working!.notices.find(({ type }) => type === "auth_url");
-			await during((notice as { url: string }).url);
+			await during(working!.notices.filter(isPage));
 			const ended = await until(
 				signIns.attempt,
 				(now) => now?.attempt === attempt && now.status !== "working",
@@ -965,12 +966,21 @@ describe("signing in with an account", () => {
 	}
 
 	it("works with Kilo's device code", async () => {
-		const thing = await makeFrom("kilo", await signIn("kilo"));
+		const attempt = await signIn("kilo", async (notices) => {
+			// One step each on the page; `poll-token` is Kilo's secret.
+			assert.deepEqual(
+				notices.map((each) => each.type === "device_code" && each.userCode),
+				["ABCD-1234"],
+			);
+		});
+		const thing = await makeFrom("kilo", attempt);
 		assert.equal(await keyOf("kilo", thing), "kilo-account");
 	});
 
 	it("works with Cline's page, which answers on this machine", async () => {
-		const attempt = await signIn("cline", (url) => fetch(`${url}?code=abc`));
+		const attempt = await signIn("cline", ([page]) =>
+			fetch(`${page!.url}?code=abc`),
+		);
 		const thing = await makeFrom("cline", attempt);
 		assert.equal(await keyOf("cline", thing), "workos:cline-abc");
 	});
