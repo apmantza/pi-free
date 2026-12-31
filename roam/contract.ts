@@ -1,7 +1,6 @@
 /** The model provider kinds, one per entry of `ROAM_PROVIDERS`. */
 
 import {
-	arr,
 	editor,
 	method,
 	nul,
@@ -21,7 +20,7 @@ import {
 import { messages } from "./messages.ts";
 import { piFreePlugin } from "./plugin.ts";
 import { ROAM_PROVIDERS } from "./providers.ts";
-import { Figure, Left } from "./usage.ts";
+import { Figures, Left } from "./usage.ts";
 
 /** Which of its models a provider offers: `free` only, or `all`. */
 export const CatalogView = oneOf("free", "all");
@@ -36,7 +35,7 @@ function providerKind(id: string) {
 		methods: {
 			setView: method(obj({ view: CatalogView })),
 			/** What an answer to the request with `ticket` said is left. */
-			report: method(obj({ ticket: str(), figures: arr(Figure) }), nul()),
+			report: method(obj({ ticket: str(), figures: Figures }), nul()),
 		},
 		ticks: {
 			configure: {

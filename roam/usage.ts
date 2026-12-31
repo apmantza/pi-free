@@ -46,8 +46,11 @@ export const Figure = obj({
 });
 export type Figure = Static<typeof Figure>;
 
+/** What `reportedFigures` finds: one window, or a balance in one or two units. */
+export const Figures = arr(Figure, { min: 1, max: 2 });
+
 /** The figures last reported and when; `null`: none that still counts. */
-export const Left = union([obj({ figures: arr(Figure), at: EpochMs }), nul()]);
+export const Left = union([obj({ figures: Figures, at: EpochMs }), nul()]);
 export type Left = Static<typeof Left>;
 
 /** The longest a figure counts, and so the object it lives in without a holder. */
