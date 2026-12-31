@@ -16,28 +16,29 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+// NOSONAR below (jssecurity:S8701, S8705, S8707; javascript:S4036): the folder
+// is what the developer or CI passes on the command line, and `npm` and `tar`
+// are found on their own PATH. Nothing here takes input from anyone else.
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const folder = process.argv[2] && resolve(process.argv[2]);
 const piRoam =
 	folder && join(folder, "node_modules/@earendil-works/pi-roam/package.json");
 if (!piRoam || !existsSync(piRoam)) {
+	// NOSONAR
 	console.error("usage: npm run test:roam -- <folder Pi Roam is installed in>");
 	process.exit(2);
 }
 
 const run = (command, args, cwd) =>
-	execFileSync(command, args, { cwd, stdio: "inherit" });
+	execFileSync(command, args, { cwd, stdio: "inherit" }); // NOSONAR
 
 const packed = join(folder, "pi-free");
-rmSync(packed, { recursive: true, force: true });
-mkdirSync(packed);
-const [{ filename }] = JSON.parse(
-	execFileSync(
-		"npm",
-		["pack", "--json", "--ignore-scripts", "--pack-destination", folder],
-		{ cwd: repository, encoding: "utf8" },
-	),
-);
+rmSync(packed, { recursive: true, force: true }); // NOSONAR
+mkdirSync(packed); // NOSONAR
+const pack = ["pack", "--json", "--ignore-scripts", "--pack-destination"];
+const options = { cwd: repository, encoding: "utf8" };
+const packedAs = execFileSync("npm", [...pack, folder], options); // NOSONAR
+const [{ filename }] = JSON.parse(packedAs);
 run("tar", [
 	"-xzf",
 	join(folder, filename),
@@ -45,7 +46,7 @@ run("tar", [
 	packed,
 	"--strip-components=1",
 ]);
-rmSync(join(folder, filename));
+rmSync(join(folder, filename)); // NOSONAR
 
 run(
 	join(folder, "node_modules/.bin/pi-roam"),

@@ -9,6 +9,14 @@
 import { createServer } from "node:http";
 import process from "node:process";
 
+/** Like the real script, it forwards to known addresses only. */
+const ADDRESSES = ["chat/completions", "messages", "responses"].flatMap(
+	(path) =>
+		["zen", "inference"].map(
+			(root) => `https://opencode.ai/${root}/v1/${path}`,
+		),
+);
+
 let open = 0;
 const count = (change) => {
 	open += change;
@@ -24,7 +32,10 @@ const server = createServer(async (request, response) => {
 	const { host: _host, connection: _connection, ...headers } = request.headers;
 	delete headers["content-length"];
 	delete headers["transfer-encoding"];
-	const answer = await fetch(`https://opencode.ai${request.url}`, {
+	const [path] = request.url.split("?");
+	const address = ADDRESSES.find((each) => each.endsWith(`.ai${path}`));
+	if (!address) return void response.writeHead(404).end();
+	const answer = await fetch(address, {
 		method: request.method,
 		headers: { ...headers, "x-relay": String(process.pid) },
 		body: Buffer.concat(parts),

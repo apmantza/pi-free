@@ -315,7 +315,15 @@ it("lists free models of pi-free's own providers by name, busiest first", async 
 		});
 	});
 	const booted = await bootPiSession({ config: { free_only: false } });
-	await booted.runtime.refresh({ allowNetwork: true, providers: ["routeway"] });
+	// Pi's own offline refresh after a registration cancels this one if it lands
+	// later, and the catalog then stays empty (seen on Windows CI).
+	await vi.waitFor(async () => {
+		await booted.runtime.refresh({
+			allowNetwork: true,
+			providers: ["routeway"],
+		});
+		expect(booted.runtime.getModel("routeway", "costly")).toBeDefined();
+	}, 10_000);
 	savedSession("--a--", [
 		reply({}),
 		reply({ provider: "routeway", model: "costly" }),

@@ -259,11 +259,11 @@ jobs:
       # v7.1.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          # Pi Roam needs Node 26; the rest of pi-free does not.
-          node-version: "26"
+          # Pi Roam's oldest Node; the rest of pi-free needs less.
+          node-version: "26.15.1"
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       # Outside the checkout (see scripts/test-roam.mjs), at the peer floor.
       - name: Install Pi Roam
