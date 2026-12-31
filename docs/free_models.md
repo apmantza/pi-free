@@ -322,8 +322,8 @@ These registered providers exposed **no usable free chat model** on 2026-12-25, 
 
 **Notes of 2026-12-31**, from the providers' own pages unless they say otherwise:
 
-- **InferX** — "No free tier" was too strong. The site shows four models at $0 (DeepSeek V4 Flash Preview, Qwen3.6 35B A3B, Qwen3.6 27B, gemma-4-31B-it-fp8); a new key saw no models on 2026-12-31, so free access is unconfirmed.
-- **Merge Gateway** — has a Free plan: 15 requests per UTC day and organization, on the models Merge lists for it, paid from a signup credit whose size is not published. The catalog prices those models, so pi-free lists them as paid.
+- **InferX** — paid, free access unconfirmed. The site shows four models at $0 (DeepSeek V4 Flash Preview, Qwen3.6 35B A3B, Qwen3.6 27B, gemma-4-31B-it-fp8); a new key saw no models on 2026-12-31. Should those four appear, pi-free would list them as paid too, because the catalog carries no prices.
+- **Merge Gateway** — has a Free plan: 15 requests per UTC day and organization, on the models Merge lists for it, paid from a signup credit whose size the docs do not state. The catalog prices those models, so pi-free lists them as paid.
 - **DeepInfra** — no official page offers trial credit now; a card or prepayment is needed.
 - **Novita** — new users get a voucher whose size is not published; no chat model is free.
 - **StepFun** — new free trials are closed.

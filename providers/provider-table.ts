@@ -123,9 +123,10 @@ export const PROVIDER_TABLE = {
 		tosUrl: "https://sambanova.ai/terms",
 		usage: {
 			needsBalance: true,
-			// Older figures, from sambanova.ts; the check was of the balance.
-			requestsPerMinute: [10, 480],
-			requestsPerDay: [200, 9600],
+			requestsPerMinute: 60,
+			requestsPerDay: 12_000,
+			allowance:
+				"with a linked payment method and purchased credits; 20M tokens a day across all models",
 			source: "https://docs.sambanova.ai/docs/en/models/rate-limits",
 			checked: "2026-12-31",
 		},
@@ -142,7 +143,11 @@ export const PROVIDER_TABLE = {
 		name: "Venice AI",
 		baseUrl: BASE_URL_VENICE,
 		keyUrl: "https://venice.ai/settings/api",
-		usage: { needsBalance: true, source: "docs/free_models.md" },
+		usage: {
+			needsBalance: true,
+			source: "https://docs.venice.ai/pricing.md",
+			checked: "2026-12-31",
+		},
 	},
 	infron: {
 		providerId: PROVIDER_INFRON,
@@ -155,6 +160,7 @@ export const PROVIDER_TABLE = {
 			allowance: "shared by the team, which needs at least $5 of balance",
 			resets: "daily",
 			source: "https://infron.ai/docs/models-and-pricing/free-models",
+			checked: "2026-12-31",
 		},
 	},
 	merge: {
@@ -167,6 +173,7 @@ export const PROVIDER_TABLE = {
 			allowance:
 				"per organization, on listed models only, paid from a signup credit of unpublished size",
 			resets: "daily",
+			// The credit and the model list: merge-gateway/cost/pricing.md.
 			source: "https://docs.merge.dev/merge-gateway/rate-limits",
 			checked: "2026-12-31",
 		},
@@ -229,6 +236,14 @@ export const PROVIDER_TABLE = {
 		name: "Agnes AI",
 		baseUrl: BASE_URL_AGNES,
 		keyUrl: "https://agnes-ai.com",
+		usage: {
+			requestsPerMinute: 20,
+			// The latter: docs/tokenplan.md.
+			allowance:
+				"for free users; another of its pages says the limit changes with capacity",
+			source: "https://wiki.agnes-ai.com/en/docs/code.md",
+			checked: "2026-12-31",
+		},
 	},
 	routeway: {
 		providerId: PROVIDER_ROUTEWAY,
@@ -237,6 +252,7 @@ export const PROVIDER_TABLE = {
 		tosUrl: "https://routeway.ai/terms",
 		usage: {
 			requestsPerDay: 200,
+			// 20 a minute: getting-started/faq.md.
 			allowance: "its pages say both 5 and 20 requests a minute",
 			resets: "daily",
 			source: "https://docs.routeway.ai/getting-started/rate-limits",
@@ -270,8 +286,9 @@ export const PROVIDER_TABLE = {
 		tosUrl: "https://anyapi.ai/terms-of-service",
 		suppressTosWhenKey: true,
 		usage: {
+			// https://docs.anyapi.ai/get-started/quick-start.md
 			requestsPerMinute: 100,
-			allowance: "100K tokens a day",
+			allowance: "100K anyTokens a day, AnyAPI's own billing unit",
 			resets: "daily",
 			source: "https://anyapi.ai/terms-of-service",
 			checked: "2026-12-31",
@@ -294,9 +311,12 @@ export const PROVIDER_TABLE = {
 		usage: {
 			requestsPerMinute: 10,
 			requestsPerDay: 50,
-			allowance: "on free models; more after $20 of lifetime spend",
+			allowance:
+				"on free models, with a cap on prompt size; more after $20 of lifetime spend",
 			resets: "daily",
-			source: "https://docs.orcarouter.ai/routing/free-models.md",
+			// docs.orcarouter.ai/routing/free-models.md has the rules and names this
+			// for the figures.
+			source: "https://api.orcarouter.ai/api/free-package/public",
 			checked: "2026-12-31",
 		},
 	},

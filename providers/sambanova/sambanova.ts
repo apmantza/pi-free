@@ -5,13 +5,9 @@
  * OpenAI-compatible API. Known for running Llama 3.3 70B faster than
  * competitors.
  *
- * Free tier (no credit card, no payment method):
- *   - Production models: 20-480 RPM, 400-9600 RPD
- *   - Preview models: 10-150 RPM, 200-3000 RPD
- *   - Forever free, no token pricing
- *
- * Developer tier (add payment method):
- *   - Higher rate limits, same models
+ * No free tier: every account needs a linked payment method and purchased
+ * credits, and is limited per model and to 20M tokens per day
+ * (https://docs.sambanova.ai/docs/en/models/rate-limits, 2026-12-31).
  *
  * Endpoint:
  *   Chat: https://api.sambanova.ai/v1/chat/completions
