@@ -9,7 +9,6 @@ import type {
 	Model,
 	Provider,
 	ProviderAuth,
-	ProviderStreams,
 	RefreshModelsContext,
 } from "@earendil-works/pi-ai/compat";
 import type {
@@ -17,6 +16,12 @@ import type {
 	ExtensionContext,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
+import {
+	toModel,
+	withGatewayCompat,
+	type ProviderDefinition,
+} from "./provider-definition.ts";
+import { definitionStreams, type Protocols } from "./provider-streams.ts";
 import type { ChatModelConfig } from "./types.ts";
 import {
 	applyHidden,
@@ -48,7 +53,10 @@ import {
 	wrapSessionStartHandler,
 } from "./session-start-metrics.ts";
 import { notifyProbeSummary, type ProviderProbe } from "./provider-probe.ts";
-import { lazyOpenAICompletionsApi } from "./lazy-compat.ts";
+import {
+	lazyAnthropicMessagesApi,
+	lazyOpenAICompletionsApi,
+} from "./lazy-compat.ts";
 import { enhanceWithCI, type StoredModels } from "../provider-helper.ts";
 import {
 	getStartupSummary,
@@ -130,43 +138,27 @@ export function createNativeApiKeyAuth(
 	return { apiKey };
 }
 
-export interface NativeOpenAIProviderOptions {
-	providerId: string;
-	name: string;
-	baseUrl: string;
+/** A provider definition, and what only Pi and Oh My Pi need beside it. */
+export interface NativeOpenAIProviderOptions extends ProviderDefinition {
 	/** Default: an API-key login reading the key named in PROVIDER_META. */
 	auth?: ProviderAuth;
 	/** Default: the key named in PROVIDER_META. */
 	getApiKey?: () => string | undefined;
-	initialModels?: ProviderModelConfig[] | undefined;
-	fetchModels: (
-		apiKey: string,
-		signal?: AbortSignal,
-	) => Promise<ProviderModelConfig[]>;
-	tosUrl?: string;
-	suppressTosWhenKey?: boolean;
-	/**
-	 * Optional stream override. Defaults to the shared lazy pi-ai bridge;
-	 * providers with scoped streaming needs (e.g. a retry wrapper) pass their
-	 * own thin wrapper built on that bridge. The compat entry point is still
-	 * only ever loaded lazily through `lib/lazy-compat.ts`.
-	 */
-	streams?: ProviderStreams;
-	/**
-	 * Optional per-model wire-protocol override. Defaults to
-	 * "openai-completions" for every model. Gateways serving some models over
-	 * a different transport (e.g. CommandCode's claude-* models speak
-	 * Anthropic Messages) return the right Api here; pair with a `streams`
-	 * override whose implementations dispatch on `model.api` so the wire
-	 * transport matches what each model was published with.
-	 */
-	apiForModel?: (modelId: string) => Api;
+	/** The provider's own free-only setting (`kilo_free_only`). */
+	forceFree?: () => boolean;
 }
+
+/** Both load pi-ai on their first request (`lib/lazy-compat.ts`). */
+const PROTOCOLS: Protocols = {
+	"openai-completions": lazyOpenAICompletionsApi(),
+	"anthropic-messages": lazyAnthropicMessagesApi(),
+};
 
 export interface NativeOpenAIProviderHandle {
 	provider: Provider<"openai-completions">;
 	stored: StoredModels;
-	ingest: (all: ProviderModelConfig[], free: ProviderModelConfig[]) => void;
+	/** Publish a catalog; its free models are classified unless given. */
+	ingest: (all: ChatModelConfig[], free?: ChatModelConfig[]) => void;
 	/**
 	 * Settles once the provider first holds a catalog (seeded, restored from
 	 * Pi's store, or fetched). Pi restores asynchronously after
@@ -191,12 +183,16 @@ function nativeCredentialResolution(
 	credential: Credential | undefined,
 	getApiKey: () => string | undefined,
 	envVarName: string | undefined,
+	oauth: ProviderDefinition["oauth"],
 ): { token: string | undefined; source: NativeKeySource | undefined } {
 	if (credential?.type === "api_key" && credential.key !== undefined) {
 		return {
 			token: credential.key,
 			source: credential.key ? "stored" : undefined,
 		};
+	}
+	if (credential?.type === "oauth" && oauth) {
+		return { token: oauth.toKey(credential), source: "stored" };
 	}
 	const token = getApiKey();
 	if (!token) return { token, source: undefined };
@@ -216,51 +212,6 @@ function annotateErrorKeySource(error: unknown, source: string): void {
 	) {
 		Object.assign(error, { keySource: source });
 	}
-}
-
-/**
- * Stamp gateway-safe compat on a native model.
- *
- * pi-ai defaults unknown providers to OpenAI's `developer` system-role
- * convention for reasoning models, but the aggregating gateways pi-free
- * registers forward it verbatim to upstreams that reject it — TokenRouter
- * answers with a wrapped `422 openai_error / bad_response_status_code` and
- * ZenMux with `400: developer is not one of ['system'...]` (both reproduced
- * live against Qwen-family models). `system` is universally accepted, so
- * every OpenAI-compatible model pi-free publishes opts out of the developer
- * role. Existing compat overrides are preserved.
- */
-export function withGatewayCompat<
-	T extends { compat?: ChatModelConfig["compat"] },
->(model: T): T {
-	return {
-		...model,
-		compat: { ...model.compat, supportsDeveloperRole: false },
-	};
-}
-
-function toNativeOpenAIModel(
-	model: ProviderModelConfig,
-	providerId: string,
-	baseUrl: string,
-	apiForModel?: (modelId: string) => Api,
-): Model<Api> {
-	// SAFETY: the historical Model<"openai-completions"> nominal claim widens
-	// to Model<Api>: when apiForModel overrides the transport (e.g.
-	// anthropic-messages for CommandCode's claude-* models) the runtime object
-	// carries the right Api and the provider's streams override must dispatch
-	// on model.api. Call sites filing results into openai-completions-typed
-	// stores cast deliberately - pi-ai reads the runtime api field, never the
-	// compile-time type parameter.
-	const api = apiForModel?.(model.id) ?? "openai-completions";
-	// SAFETY: widening cast — pi-ai reads the runtime api field set above,
-	// never this function's compile-time return parameter.
-	return withGatewayCompat({
-		...model,
-		api,
-		provider: providerId,
-		baseUrl,
-	} as unknown as Model<Api>);
 }
 
 /**
@@ -319,7 +270,7 @@ export function createNativeOpenAIProvider(
 	input: NativeOpenAIProviderOptions,
 ): NativeOpenAIProviderHandle {
 	const options = withKeyDefaults(input);
-	const streams = options.streams ?? lazyOpenAICompletionsApi();
+	const streams = definitionStreams(options, PROTOCOLS);
 	const stored: StoredModels = { free: [], all: [] };
 	let markCatalog!: () => void;
 	const firstCatalog = new Promise<void>((resolve) => {
@@ -327,6 +278,20 @@ export function createNativeOpenAIProvider(
 	});
 	const noteCatalog = () => {
 		if (stored.all.length > 0 || stored.free.length > 0) markCatalog();
+	};
+
+	const prepare = (models: ChatModelConfig[]) =>
+		enhanceWithCI(models, options.providerId).map((model) =>
+			toModel(model, options),
+		);
+
+	/** Models stored by an earlier version get today's headers and shape. */
+	const upgradeStored = (models: Model<Api>[]) => {
+		const upgraded = options.upgradeStored?.(models) ?? models;
+		const { headers } = options;
+		return headers
+			? upgraded.map((model) => ({ ...model, headers }))
+			: upgraded;
 	};
 
 	function classifyFree(
@@ -337,44 +302,18 @@ export function createNativeOpenAIProvider(
 		);
 	}
 
-	function ingest(
-		all: ProviderModelConfig[],
-		free: ProviderModelConfig[],
-	): void {
-		stored.all = enhanceWithCI(all, options.providerId).map((model) =>
-			toNativeOpenAIModel(
-				model,
-				options.providerId,
-				options.baseUrl,
-				options.apiForModel,
-			),
-		);
-		stored.free = enhanceWithCI(free, options.providerId).map((model) =>
-			toNativeOpenAIModel(
-				model,
-				options.providerId,
-				options.baseUrl,
-				options.apiForModel,
-			),
-		);
+	function ingest(all: ChatModelConfig[], free?: ChatModelConfig[]): void {
+		const models = prepare(all);
+		stored.all = models;
+		stored.free = free
+			? prepare(free)
+			: classifyFree(models as Model<"openai-completions">[]);
 		noteCatalog();
 	}
 
 	const initialModels = options.initialModels ?? [];
 	if (initialModels.length > 0) {
-		const all = enhanceWithCI(initialModels, options.providerId).map((model) =>
-			toNativeOpenAIModel(
-				model,
-				options.providerId,
-				options.baseUrl,
-				options.apiForModel,
-			),
-		);
-		stored.all = all;
-		// SAFETY: classification only reads id/name/cost fields; per-model
-		// transports (apiForModel) widen the nominal type parameter only.
-		stored.free = classifyFree(all as Model<"openai-completions">[]);
-		noteCatalog();
+		ingest(initialModels);
 	}
 
 	async function refreshModels(context: RefreshModelsContext): Promise<void> {
@@ -385,11 +324,10 @@ export function createNativeOpenAIProvider(
 		await refreshNativeProviderModels<Model<Api>>(
 			options.providerId,
 			context,
-			(storedModels) => {
-				stored.all = storedModels;
-				stored.free = classifyFree(
-					storedModels as Model<"openai-completions">[],
-				);
+			(restored) => {
+				const models = upgradeStored(restored);
+				stored.all = models;
+				stored.free = classifyFree(models as Model<"openai-completions">[]);
 			},
 			async () => {
 				const { token, source } = nativeCredentialResolution(
@@ -398,24 +336,18 @@ export function createNativeOpenAIProvider(
 					options.auth.apiKey
 						? apiKeyAuthEnvSource.get(options.auth.apiKey)
 						: undefined,
+					options.oauth,
 				);
-				if (!token) return [];
-				let all: ProviderModelConfig[];
+				if (!token && !options.publicCatalog) return [];
+				let all: ChatModelConfig[];
 				try {
-					all = await options.fetchModels(token, context.signal);
+					all = await options.fetchModels(token ?? "", context.signal);
 				} catch (err) {
 					// Thread provenance to the shared failure log below (#708).
 					if (source) annotateErrorKeySource(err, source);
 					throw err;
 				}
-				return enhanceWithCI(all, options.providerId).map((model) =>
-					toNativeOpenAIModel(
-						model,
-						options.providerId,
-						options.baseUrl,
-						options.apiForModel,
-					),
-				);
+				return prepare(all);
 			},
 			(models) => {
 				stored.all = models;
@@ -430,7 +362,7 @@ export function createNativeOpenAIProvider(
 		id: options.providerId,
 		name: options.name,
 		baseUrl: options.baseUrl,
-		headers: { "User-Agent": "pi-free-providers" },
+		headers: options.headers ?? { "User-Agent": "pi-free-providers" },
 		auth: options.auth,
 		getModels: () =>
 			(stored.all.length > 0
@@ -439,6 +371,7 @@ export function createNativeOpenAIProvider(
 		filterModels: (models) =>
 			filterNativeModels(options.providerId, models, {
 				freeModels: stored.free,
+				forceFree: options.forceFree?.() ?? false,
 			}),
 		refreshModels,
 		stream: (model, context, streamOptions) =>
@@ -1499,10 +1432,7 @@ export async function refreshNativeProviderModels<T extends Model<Api>>(
 		// emptied the free view until the next network refresh (#672).
 		const freeView = resolveModelView(providerId) === "free";
 		const persistModels = models.flatMap((model) => {
-			const free = isFreeModel(
-				{ ...model, provider: providerId },
-				models as ProviderModelConfig[],
-			);
+			const free = isFreeModel({ ...model, provider: providerId }, models);
 			if (freeView && !free) return [];
 			return [{ ...model, _freeKnown: true, _isFree: free }];
 		});

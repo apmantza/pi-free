@@ -20,12 +20,13 @@
  * consistent with how every other keyed gateway behaves.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { type ChatModelConfig } from "../../lib/types.ts";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_VENICE, PROVIDER_VENICE } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { keepToolCallingModels } from "../../lib/model-map.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("venice-models");
 
@@ -179,14 +180,16 @@ export function mapVeniceModel(
 export async function fetchVeniceModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const entries = await fetchCatalogRows<VeniceCatalogModel>({
 		providerId: PROVIDER_VENICE,
 		url: `${BASE_URL_VENICE}/models?type=text`,
 		apiKey,
 		signal,
+		fetchFn,
 	});
-	const models: ProviderModelConfig[] = [];
+	const models: ChatModelConfig[] = [];
 	const toolCalling = keepToolCallingModels(
 		PROVIDER_VENICE,
 		entries,
@@ -201,3 +204,28 @@ export async function fetchVeniceModels(
 	}
 	return models;
 }
+
+/**
+ * Venice adds its own system prompt to every chat request unless
+ * `venice_parameters.include_venice_system_prompt` is false (default true,
+ * docs.venice.ai chat/completions). The agent already sends its own, so every
+ * request opts out.
+ */
+function withoutVeniceSystemPrompt(payload: unknown): unknown {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return payload;
+	}
+	return {
+		...payload,
+		venice_parameters: {
+			...(payload as { venice_parameters?: object }).venice_parameters,
+			include_venice_system_prompt: false,
+		},
+	};
+}
+
+export const veniceDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.venice,
+	fetchModels: fetchVeniceModels,
+	preparePayload: withoutVeniceSystemPrompt,
+};

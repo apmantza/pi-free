@@ -8,8 +8,7 @@
  * cost-based free-model detection (Route A) without any curated list.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { type ChatModelConfig } from "../../lib/types.ts";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_REQUESTY, PROVIDER_REQUESTY } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
@@ -18,6 +17,8 @@ import {
 	keepToolCallingModels,
 	perMillionFromPerToken,
 } from "../../lib/model-map.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("requesty-models");
 
@@ -127,12 +128,14 @@ export function mapRequestyModel(
 export async function fetchRequestyModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const entries = await fetchCatalogRows<RequestyCatalogModel>({
 		providerId: PROVIDER_REQUESTY,
 		url: `${BASE_URL_REQUESTY}/models`,
 		apiKey,
 		signal,
+		fetchFn,
 	});
 	const now = Date.now();
 	const served = entries.filter((entry) => isStillServed(entry, now));
@@ -141,7 +144,7 @@ export async function fetchRequestyModels(
 		served,
 		(entry) => entry.supports_tool_calling === true,
 	);
-	const models: ProviderModelConfig[] = [];
+	const models: ChatModelConfig[] = [];
 	for (const entry of toolCalling) {
 		const mapped = mapRequestyModel(entry);
 		if (mapped) models.push(mapped);
@@ -151,3 +154,8 @@ export async function fetchRequestyModels(
 	}
 	return models;
 }
+
+export const requestyDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.requesty,
+	fetchModels: fetchRequestyModels,
+};

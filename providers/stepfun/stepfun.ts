@@ -12,16 +12,10 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BASE_URL_STEPFUN, PROVIDER_STEPFUN } from "../../constants.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { fetchStepfunModels } from "./stepfun-models.ts";
+import { stepfunDefinition } from "./stepfun-models.ts";
 
 export default function stepfunProvider(pi: ExtensionAPI): Promise<void> {
-	registerNativeOpenAIProvider(pi, {
-		providerId: PROVIDER_STEPFUN,
-		name: "StepFun",
-		baseUrl: BASE_URL_STEPFUN,
-		fetchModels: (apiKey, signal) => fetchStepfunModels(apiKey, signal),
-	});
+	registerNativeOpenAIProvider(pi, stepfunDefinition);
 	return Promise.resolve();
 }

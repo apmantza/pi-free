@@ -5,10 +5,8 @@ import type {
 	ProviderModelsStore,
 	RefreshModelsContext,
 } from "@earendil-works/pi-ai/compat";
-import type {
-	ExtensionAPI,
-	ProviderModelConfig,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../lib/types.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGetGlobalFreeOnly = vi.hoisted(() => vi.fn(() => true));
@@ -33,7 +31,7 @@ vi.mock("../lib/registry.ts", () => ({
 	registerWithGlobalToggle: vi.fn(),
 }));
 vi.mock("../provider-helper.ts", () => ({
-	enhanceWithCI: (models: ProviderModelConfig[]) => models,
+	enhanceWithCI: (models: ChatModelConfig[]) => models,
 }));
 const mockLoggerWarn = vi.hoisted(() => vi.fn());
 const mockLoggerError = vi.hoisted(() => vi.fn());
@@ -56,7 +54,7 @@ import {
 	refreshNativeProviderModels,
 } from "../lib/native-provider.ts";
 
-function model(id: string, name: string): ProviderModelConfig {
+function model(id: string, name: string): ChatModelConfig {
 	return {
 		id,
 		name,
@@ -111,7 +109,7 @@ const options = {
 	fetchModels: async (
 		_key: string,
 		_signal?: AbortSignal,
-	): Promise<ProviderModelConfig[]> => [],
+	): Promise<ChatModelConfig[]> => [],
 };
 
 beforeEach(() => {
@@ -141,7 +139,7 @@ describe("gateway compat (developer role)", () => {
 		const withCompat = {
 			...model("m1", "M1"),
 			compat: { supportsStore: false, supportsDeveloperRole: true },
-		} as ProviderModelConfig;
+		} as ChatModelConfig;
 		handle.ingest([withCompat], [withCompat]);
 
 		expect(compatOf(handle.stored.all[0]!).supportsStore).toBe(false);

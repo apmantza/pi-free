@@ -27,11 +27,16 @@ A **Pi extension** that registers free and paid AI model providers with Pi's mod
 
 ```text
 index.ts                          ← Extension entry (piFreeEntry)
-  ├─ lib/registry.ts              ← provider registry, isFreeModel, resolveModelView
+  ├─ providers/provider-table.ts  ← every provider's facts as plain data (host-neutral)
+  ├─ providers/definitions.ts     ← every ProviderDefinition: facts + catalog + quirks (host-neutral)
+  ├─ lib/provider-definition.ts   ← ProviderDefinition type, toModel (host-neutral)
+  ├─ lib/provider-streams.ts      ← a definition's streams over the host's protocols (host-neutral)
+  ├─ lib/free-models.ts           ← classifyModel / isFreeModel: free, paid or unknown (host-neutral)
+  ├─ lib/registry.ts              ← provider registry, resolveModelView (re-exports isFreeModel)
   ├─ lib/glob-tool.ts             ← `glob` tool (runs Pi's find under the Zen gate name on opencode-free turns; never imports the host)
   ├─ lib/stale-ctx.ts             ← stale-context guard
   ├─ lib/save-or-notify.ts        ← settings save for commands: a failed save is reported, never applied
-  ├─ lib/native-provider.ts       ← native Provider factory/bridge
+  ├─ lib/native-provider.ts       ← Pi/OMP adapter: a definition as a native Provider
   ├─ lib/toggle-state.ts          ← free↔all state machine
   ├─ lib/built-in-toggle.ts       ← opencode-free: captures Pi's built-in opencode catalog
   ├─ lib/openrouter-free-view.ts  ← /toggle-openrouter: models-only free overlay on Pi's openrouter
@@ -49,6 +54,7 @@ index.ts                          ← Extension entry (piFreeEntry)
   ├─ lib/fetch.ts                 ← retry/deadline/backoff; `fetchWithTimeout` bounds the whole exchange, body included, by timeout and caller abort (never for chat streams)
   ├─ lib/model-map.ts             ← size parsing + OpenRouter mapping
   ├─ lib/model-metadata.ts        ← models.dev enrichment
+  ├─ lib/native-catalog.ts        ← Pi's bundled catalog as a fallback (Pi side)
   ├─ lib/telemetry.ts             ← local model telemetry
   ├─ lib/action-log.ts            ← recent-actions ring for health
   ├─ lib/wire-signature.ts        ← header-names-only wire log (convention 17)
@@ -99,13 +105,18 @@ tla/                              ← TLA+ specs + TLC gate (see TLC Model Check
 
 All pi-free providers register through Pi's native lifecycle (single-argument `registerProvider(provider)`); Pi owns the models store, credentials, refresh timing, and offline init. Native `Provider` objects expose the complete catalog from `getModels()`, apply free/paid policy in `filterModels`, and implement `refreshModels(context)` — restore from `context.stored`/`context.store`, fetch with `context.credential` when `allowNetwork`, honor `context.signal`, retain the previous list on empty/failed fetch, publish via `context.publish`. No internal freshness gating (Pi owns throttle + `force`); never copy native catalogs into `provider-cache.json`. For a new OpenAI-compatible provider use `registerNativeOpenAIProvider()` (catalog fetcher; login and key lookup come from `PROVIDER_META`); for custom wire protocols assemble the `Provider` interface directly. Pi owns the built-in OpenCode catalog that `opencode-free` captures; Pi's native `opencode-go` is never overridden, and `openrouter` gets only the filter-only free view (Standing Invariants).
 
+### Provider Definitions (host-neutral)
+
+What pi-free knows about a provider is a `ProviderDefinition`, in the provider's `{id}-models.ts` (`{id}-definition.ts` for Kilo and Cline): the facts from `providers/provider-table.ts`, `fetchModels(apiKey, signal, fetchFn)`, and only where the provider needs it a sign-in, headers, a protocol per model, or a request or answer fix. `{id}.ts` registers it with Pi. The definitions, `lib/provider-streams.ts` and `lib/free-models.ts` must not reach Pi's coding agent, Pi Roam, `config.ts` or the modules built on them, not even for a type; `tests/host-neutral.test.ts` follows every import. `usage` in the table holds only limits this repository already states, with the source.
+
 ### Native `Provider` providers
 
 The native providers below build a pi-ai `Provider`, registered via single-argument `registerProvider(provider)` (Pi `>=0.81.0`). Pi owns credentials, refresh, offline init — no catalog network I/O at startup. (Membership: the Native row in Provider Categories.)
 
 ```text
-providers/kilo/{kilo,kilo-provider,kilo-auth,kilo-models}.ts    ← assemble / auth+OAuth / catalog
-providers/cline/{cline,cline-provider,cline-auth,cline-models}.ts  ← same shape (public catalog endpoint)
+providers/kilo/{kilo,kilo-provider,kilo-auth}.ts                ← Pi: registration / handle / login and key lookup
+providers/kilo/{kilo-definition,kilo-login,kilo-models}.ts      ← host-neutral: definition / OAuth flow / catalog
+providers/cline/…                                               ← same shape (public catalog endpoint)
 ```
 
 Key points of the pattern (the recipe for porting other unique providers):
@@ -129,7 +140,7 @@ Cline-specific deviations from the Kilo reference:
 
 ### Free Model Detection (isFreeModel)
 
-Adaptive Route A/B detection in `lib/registry.ts`: if ANY model has cost > 0, free = zero input AND output cost (or name contains "free"); if ALL costs are 0, name-based detection only. Never trust all-zero costs as pricing.
+`classifyModel` in `lib/free-models.ts` answers free, paid or unknown, with the reason; `isFreeModel` is its "free". If ANY model has cost > 0, free = zero input AND output cost (or name contains "free"); if ALL costs are 0, name-based detection only. Never trust all-zero costs as pricing.
 
 ### Coding Index (CI) Scores
 
@@ -335,7 +346,7 @@ Screen against these BEFORE writing code — each one cost a real incident:
 
 1. `constants.ts`: provider id and base URL.
 2. `config.ts`: `{id}_api_key` and `{id}_show_paid` in `PiFreeConfig` and `CONFIG_TEMPLATE` (T), and a `PROVIDER_META` entry with the env var and both keys (T).
-3. `providers/{id}/{id}.ts`: `registerNativeOpenAIProvider({ providerId, name, baseUrl, fetchModels })`. It builds the login and key lookup from `PROVIDER_META`; pass `auth` and `getApiKey` only for OAuth, keyless or otherwise special logins. Request the catalog with `fetchCatalogRows` (or a shared fetcher built on it) and let it throw: a caught failure answered with `[]` reads as "no models" (#768). StepFun is the smallest example.
+3. `providers/provider-table.ts`: the provider's facts. `providers/{id}/{id}-models.ts`: `export const {id}Definition: ProviderDefinition = { ...PROVIDER_TABLE.{id}, fetchModels }`, and its line in `providers/definitions.ts` (T). `providers/{id}/{id}.ts`: `registerNativeOpenAIProvider(pi, {id}Definition)`. It builds the login and key lookup from `PROVIDER_META`; pass `auth` and `getApiKey` only for OAuth, keyless or otherwise special logins. Request the catalog with `fetchCatalogRows` (or a shared fetcher built on it) and let it throw: a caught failure answered with `[]` reads as "no models" (#768). StepFun is the smallest example.
 4. `index.ts`: import it and add it to the provider list (T).
 5. Docs: `docs/configuration.md` key row (T), `docs/providers.md` section (T), `docs/commands.md` toggle (T), `docs/free_models.md` or `docs/catalog-audit.md` with what the live catalog says about free models, the category table above, CHANGELOG.
 6. Tests for the provider's own rules: which rows are free, which are chat models with tool support, and unknown prices staying paid.

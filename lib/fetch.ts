@@ -65,9 +65,10 @@ export async function fetchWithTimeout(
 	url: string,
 	options: RequestInit,
 	timeoutMs = 30000,
+	fetchFn: typeof fetch = fetch,
 ): Promise<Response> {
 	const deadline = AbortSignal.timeout(timeoutMs);
-	return fetch(url, {
+	return fetchFn(url, {
 		...options,
 		signal: options.signal
 			? AbortSignal.any([options.signal, deadline])
@@ -121,6 +122,7 @@ export async function fetchWithRetry(
 	retries = 3,
 	delayMs = 1000,
 	timeoutMs = 30000,
+	fetchFn?: typeof fetch,
 ): Promise<Response> {
 	let lastError: unknown;
 
@@ -128,7 +130,7 @@ export async function fetchWithRetry(
 		if (i > 0) await sleep(computeRetryBackoffMs(i - 1, delayMs));
 		let response: Response;
 		try {
-			response = await fetchWithTimeout(url, options, timeoutMs);
+			response = await fetchWithTimeout(url, options, timeoutMs, fetchFn);
 		} catch (error) {
 			if (options.signal?.aborted) throw error;
 			lastError = error;

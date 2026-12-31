@@ -31,69 +31,10 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { Api, Model, ProviderStreams } from "@earendil-works/pi-ai/compat";
-import { BASE_URL_COMMANDCODE, PROVIDER_COMMANDCODE } from "../../constants.ts";
-import {
-	lazyAnthropicMessagesApi,
-	lazyOpenAICompletionsApi,
-} from "../../lib/lazy-compat.ts";
 import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
-import { fetchCommandCodeModels, apiForModel } from "./commandcode-models.ts";
-
-// Both bridges load lazily on first use of their respective transport; a
-// session that never touches a claude-* model never pays for Anthropic.
-const openAiStreams = lazyOpenAICompletionsApi();
-const anthropicStreams = lazyAnthropicMessagesApi();
-
-/**
- * Anthropic Messages base URL. The shared `BASE_URL_COMMANDCODE` ends in
- * `/v1` for the OpenAI client, which appends only `/chat/completions`; the
- * Anthropic SDK appends `/v1/messages` itself.
- */
-const ANTHROPIC_BASE_URL_COMMANDCODE = BASE_URL_COMMANDCODE.replace(
-	/\/v1$/,
-	"",
-);
-
-/**
- * Dual-transport stream override: dispatch on the runtime model api so
- * claude-* (anthropic-messages) and everything else (openai-completions)
- * each reach the gateway over the protocol it serves. The anthropic route
- * swaps in its own base URL at stream time, so models restored from Pi's
- * store (which carry the shared `/v1` base) are routed correctly too.
- */
-function routeModel(model: Model<Api>): {
-	streams: ProviderStreams;
-	model: Model<Api>;
-} {
-	if (model.api !== "anthropic-messages") {
-		return { streams: openAiStreams, model };
-	}
-	return {
-		streams: anthropicStreams,
-		model: { ...model, baseUrl: ANTHROPIC_BASE_URL_COMMANDCODE },
-	};
-}
-
-const dualTransportStreams: ProviderStreams = {
-	stream(model: Model<Api>, context, streamOptions) {
-		const routed = routeModel(model);
-		return routed.streams.stream(routed.model, context, streamOptions);
-	},
-	streamSimple(model: Model<Api>, context, streamOptions) {
-		const routed = routeModel(model);
-		return routed.streams.streamSimple(routed.model, context, streamOptions);
-	},
-};
+import { commandcodeDefinition } from "./commandcode-models.ts";
 
 export default function commandCodeProvider(pi: ExtensionAPI): Promise<void> {
-	registerNativeOpenAIProvider(pi, {
-		providerId: PROVIDER_COMMANDCODE,
-		name: "CommandCode",
-		baseUrl: BASE_URL_COMMANDCODE,
-		fetchModels: (apiKey, signal) => fetchCommandCodeModels(apiKey, signal),
-		apiForModel,
-		streams: dualTransportStreams,
-	});
+	registerNativeOpenAIProvider(pi, commandcodeDefinition);
 	return Promise.resolve();
 }

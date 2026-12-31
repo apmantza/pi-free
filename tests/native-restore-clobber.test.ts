@@ -19,7 +19,7 @@ import type {
 	ModelsStoreEntry,
 	RefreshModelsContext,
 } from "@earendil-works/pi-ai/compat";
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../lib/types.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockResolveModelView = vi.hoisted(() =>
@@ -41,7 +41,7 @@ vi.mock("../lib/registry.ts", () => ({
 	registerWithGlobalToggle: vi.fn(),
 }));
 vi.mock("../provider-helper.ts", () => ({
-	enhanceWithCI: (models: ProviderModelConfig[]) => models,
+	enhanceWithCI: (models: ChatModelConfig[]) => models,
 }));
 vi.mock("../lib/logger.ts", () => ({
 	createLogger: () => ({
@@ -63,7 +63,7 @@ import type { StoredModels } from "../provider-helper.ts";
 
 const PROVIDER = "restore-clobber";
 
-function model(id: string, name: string): ProviderModelConfig {
+function model(id: string, name: string): ChatModelConfig {
 	return {
 		id,
 		name,
@@ -81,7 +81,7 @@ const fullCatalog = [
 	...Array.from({ length: 91 }, (_, i) => model(`paid-${i}`, `Paid ${i}`)),
 ];
 
-function diskShape(m: ProviderModelConfig) {
+function diskShape(m: ChatModelConfig) {
 	return {
 		...m,
 		provider: PROVIDER,
@@ -107,7 +107,7 @@ function makePiStore() {
 		publish,
 		snapshot: (): ModelsStoreEntry =>
 			({ models, checkedAt: Date.now() }) as unknown as ModelsStoreEntry,
-		diskIds: () => models.map((m) => (m as ProviderModelConfig).id),
+		diskIds: () => models.map((m) => (m as ChatModelConfig).id),
 	};
 }
 

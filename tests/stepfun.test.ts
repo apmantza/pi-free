@@ -47,6 +47,8 @@ describe("StepFun native provider", () => {
 			expect.objectContaining({ contextWindow: 128_000, maxTokens: 16_384 }),
 			undefined,
 			signal,
+			// The global fetch.
+			undefined,
 		]);
 	});
 });

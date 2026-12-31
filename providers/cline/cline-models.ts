@@ -7,7 +7,6 @@
  * model is free, whatever its price (#816).
  */
 
-import type { Model } from "@earendil-works/pi-ai/compat";
 import {
 	BASE_URL_CLINE,
 	CLINE_EXTENSION_VERSION,
@@ -15,15 +14,9 @@ import {
 	PROVIDER_CLINE,
 	VS_CODE_VERSION,
 } from "../../constants.ts";
-import { isFreeModel } from "../../lib/registry.ts";
-import { withGatewayCompat } from "../../lib/native-provider.ts";
+import { isFreeModel } from "../../lib/free-models.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
-import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import {
-	isChatModelConfig,
-	type ProviderModelConfig,
-} from "../../lib/types.ts";
-import { getClineProviderHeaders } from "./cline-headers.ts";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
 	hasRouterPricing,
@@ -130,7 +123,7 @@ function supportsImages(info: ClineRaw): boolean {
 
 function modelFromRecommended(
 	model: ClineRecommendedModel,
-): ProviderModelConfig & { _pricingKnown?: boolean } {
+): ChatModelConfig & { _pricingKnown?: boolean } {
 	const name = model.name?.trim() || extractNameFromId(model.id);
 	return {
 		id: model.id,
@@ -148,7 +141,7 @@ function modelFromRecommended(
 		_pricingKnown: true,
 		_freeKnown: true,
 		_isFree: true,
-	} as ProviderModelConfig & { _pricingKnown?: boolean };
+	} as ChatModelConfig & { _pricingKnown?: boolean };
 }
 
 // Cline's recommended-models `free` list alone decides what is free. A $0 row
@@ -161,7 +154,7 @@ function modelFromRecommended(
 function modelFromCatalog(
 	info: ClineRaw,
 	freeToTryIds: ReadonlySet<string>,
-): ProviderModelConfig & { _pricingKnown?: boolean } {
+): ChatModelConfig & { _pricingKnown?: boolean } {
 	const isReasoning = Boolean(
 		info.supported_parameters?.includes("include_reasoning") ||
 		info.supported_parameters?.includes("reasoning"),
@@ -199,11 +192,12 @@ function modelFromCatalog(
 			!isRouted && info.pricing !== null && info.pricing !== undefined,
 		_freeKnown: true,
 		_isFree: isFreeToTry,
-	} as ProviderModelConfig & { _pricingKnown?: boolean; compat?: any };
+	} as ChatModelConfig & { _pricingKnown?: boolean; compat?: any };
 }
 
 async function fetchClineRecommendedFreeModels(
 	signal?: AbortSignal,
+	fetchFn?: typeof fetch,
 ): Promise<ClineRecommendedModel[]> {
 	const response = await fetchWithRetry(
 		`${BASE_URL_CLINE}/ai/cline/recommended-models`,
@@ -211,6 +205,7 @@ async function fetchClineRecommendedFreeModels(
 		3,
 		1000,
 		DEFAULT_FETCH_TIMEOUT_MS,
+		fetchFn,
 	);
 
 	if (!response.ok) {
@@ -228,19 +223,21 @@ async function fetchClineRecommendedFreeModels(
 
 async function fetchClineModels(
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const [catalogModels, recommendedFreeModels] = await Promise.all([
 		fetchCatalogRows<ClineRaw>({
 			providerId: PROVIDER_CLINE,
 			url: `${BASE_URL_CLINE}/ai/cline/models`,
 			signal,
+			fetchFn,
 			headers: buildClineFetchHeaders(),
 		}),
-		fetchClineRecommendedFreeModels(signal),
+		fetchClineRecommendedFreeModels(signal, fetchFn),
 	]);
 	const recommendedFreeIds = new Set(recommendedFreeModels.map((m) => m.id));
 
-	const models: Array<ProviderModelConfig & { _pricingKnown?: boolean }> = [];
+	const models: Array<ChatModelConfig & { _pricingKnown?: boolean }> = [];
 	const seen = new Set<string>();
 
 	for (const info of catalogModels) {
@@ -274,42 +271,12 @@ async function fetchClineModels(
  * Throws when the catalog request fails; the refresh keeps the old list.
  */
 export async function fetchClineCatalog(options?: {
-	signal?: AbortSignal;
-}): Promise<{ all: ProviderModelConfig[]; free: ProviderModelConfig[] }> {
-	const all = await fetchClineModels(options?.signal);
+	signal?: AbortSignal | undefined;
+	fetchFn?: typeof fetch | undefined;
+}): Promise<{ all: ChatModelConfig[]; free: ChatModelConfig[] }> {
+	const all = await fetchClineModels(options?.signal, options?.fetchFn);
 	const free = all.filter((m) =>
 		isFreeModel({ ...m, provider: PROVIDER_CLINE }, all),
 	);
 	return { all, free };
-}
-
-/**
- * Convert a fetched ProviderModelConfig into the concrete pi-ai
- * `Model<"openai-completions">` shape a native provider's getModels() returns.
- * Adds the provider id, the standard OpenAI Chat Completions wire api, and the
- * gateway baseUrl that the legacy registerProvider config form used to supply
- * implicitly. Cline's endpoint speaks vanilla OpenAI Chat Completions (#433).
- */
-function toClineModel(m: ProviderModelConfig): Model<"openai-completions"> {
-	return withGatewayCompat({
-		...m,
-		api: "openai-completions",
-		provider: PROVIDER_CLINE,
-		// The legacy registration supplied a single provider-level baseUrl;
-		// every Cline model shares the Cline gateway.
-		baseUrl: BASE_URL_CLINE,
-		// pi-ai merges only the MODEL's headers into requests (not
-		// provider.headers) — stamp the shared Cline identity record so the
-		// gateway sees a genuine Cline client (see cline-headers.ts).
-		headers: getClineProviderHeaders(),
-	} as Model<"openai-completions">);
-}
-
-/** Convert a batch of model configs to native Model objects. */
-export function toClineModels(
-	models: PiProviderModelConfig[],
-): Model<"openai-completions">[] {
-	// Chat-only catalog: image/classifier entries cannot be served as chat
-	// models (pi 1.x union).
-	return models.filter(isChatModelConfig).map(toClineModel);
 }

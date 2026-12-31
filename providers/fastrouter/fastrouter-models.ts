@@ -1,9 +1,11 @@
 /** FastRouter's public OpenRouter-compatible model catalog. */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_FASTROUTER, PROVIDER_FASTROUTER } from "../../constants.ts";
 import type { OpenRouterCatalogRow } from "../../lib/model-map.ts";
 import { fetchOpenRouterCompatibleModels } from "../model-fetcher.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 /** The fields of a FastRouter /models row this module reads. */
 type FastrouterRow = OpenRouterCatalogRow & {
@@ -50,13 +52,20 @@ function adaptFastrouterRow(
 export async function fetchFastrouterModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const models = await fetchOpenRouterCompatibleModels({
 		providerId: PROVIDER_FASTROUTER,
 		baseUrl: BASE_URL_FASTROUTER,
 		apiKey,
 		signal,
+		fetchFn,
 		adaptRow: adaptFastrouterRow,
 	});
 	return models;
 }
+
+export const fastrouterDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.fastrouter,
+	fetchModels: fetchFastrouterModels,
+};

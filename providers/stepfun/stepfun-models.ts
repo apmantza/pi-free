@@ -1,8 +1,10 @@
 /** StepFun's OpenAI-compatible model catalog. */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_STEPFUN, PROVIDER_STEPFUN } from "../../constants.ts";
 import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 /**
  * Fetch StepFun's authenticated `/models` catalog.
@@ -15,7 +17,8 @@ import { fetchOpenAICompatibleModels } from "../../lib/util.ts";
 export async function fetchStepfunModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const models = await fetchOpenAICompatibleModels(
 		PROVIDER_STEPFUN,
 		BASE_URL_STEPFUN,
@@ -26,6 +29,12 @@ export async function fetchStepfunModels(
 		},
 		undefined,
 		signal,
+		fetchFn,
 	);
 	return models;
 }
+
+export const stepfunDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.stepfun,
+	fetchModels: fetchStepfunModels,
+};

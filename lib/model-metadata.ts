@@ -1,7 +1,5 @@
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_FETCH_TIMEOUT_MS, URL_MODELS_DEV } from "../constants.ts";
 import { createLogger } from "./logger.ts";
-import { loadPiAiEntry } from "./pi-ai-loader.ts";
 import { getProxyModelCompat } from "./provider-compat.ts";
 import {
 	isChatModelConfig,
@@ -201,7 +199,7 @@ function findModelDevMeta(
 	return index.get(id) ?? index.get(id.split("/").pop() ?? id);
 }
 
-function isTextOnly(input: ProviderModelConfig["input"]): boolean {
+function isTextOnly(input: ChatModelConfig["input"]): boolean {
 	return input.length === 1 && input[0] === "text";
 }
 
@@ -260,7 +258,7 @@ function thinkingMapFromReasoningOptions(
 }
 
 function identityFromMeta(
-	model: ProviderModelConfig,
+	model: ChatModelConfig,
 	meta: ModelsDevModel,
 ): ModelIdentity {
 	return {
@@ -372,7 +370,7 @@ function enrichModel<T extends ChatModelConfig>(
  * Fill Pi-usable model fields from models.dev when provider APIs only expose
  * generic defaults. Fail-open: network/API failures leave models unchanged.
  */
-export async function enrichModelsWithModelsDev<T extends ProviderModelConfig>(
+export async function enrichModelsWithModelsDev<T extends ChatModelConfig>(
 	models: T[],
 	options: ModelsDevEnrichmentOptions = {},
 ): Promise<Array<T & ModelsDevEnrichedMetadata>> {
@@ -423,9 +421,7 @@ export async function enrichModelsWithModelsDev<T extends ProviderModelConfig>(
 	});
 }
 
-export async function safeEnrichModelsWithModelsDev<
-	T extends ProviderModelConfig,
->(
+export async function safeEnrichModelsWithModelsDev<T extends ChatModelConfig>(
 	models: T[],
 	options: ModelsDevEnrichmentOptions = {},
 ): Promise<Array<T & ModelsDevEnrichedMetadata>> {
@@ -434,113 +430,4 @@ export async function safeEnrichModelsWithModelsDev<
 	} catch {
 		return models;
 	}
-}
-
-// =============================================================================
-// Native catalog fallback (Pi's build-time models.dev snapshot)
-// =============================================================================
-
-type NativeCatalogModel = Pick<
-	ChatModelConfig,
-	"id" | "api" | "baseUrl" | "compat" | "contextWindow" | "maxTokens" | "cost"
->;
-
-type PiAiProvidersAll = typeof import("@earendil-works/pi-ai/providers/all");
-
-let builtinModelsModulePromise: Promise<PiAiProvidersAll> | undefined;
-
-/**
- * Single-flight cached dynamic import of Pi's build-time native catalog.
- * The module is heavy and only needed on the models.dev enrichment fallback
- * paths, so it must never be imported eagerly at startup.
- */
-function loadBuiltinModelsModule(): Promise<PiAiProvidersAll> {
-	if (!builtinModelsModulePromise) {
-		builtinModelsModulePromise = loadPiAiEntry<PiAiProvidersAll>(
-			"providers/all",
-		).catch((error) => {
-			// Do not cache failures: a transient load error must not break
-			// every later fallback lookup.
-			builtinModelsModulePromise = undefined;
-			throw error;
-		});
-	}
-	return builtinModelsModulePromise;
-}
-
-function getNativeCatalogModels(
-	providerId: string,
-): Promise<NativeCatalogModel[]> {
-	return loadBuiltinModelsModule()
-		.then(({ getBuiltinModels }) => {
-			return getBuiltinModels(
-				providerId as Parameters<typeof getBuiltinModels>[0],
-			) as NativeCatalogModel[];
-		})
-		.catch(() => []);
-}
-
-function hasZeroTokenCost(cost: CostConfig): boolean {
-	return (
-		cost.input === 0 &&
-		cost.output === 0 &&
-		cost.cacheRead === 0 &&
-		cost.cacheWrite === 0
-	);
-}
-
-/**
- * Mark dynamic models whose IDs are known to be free in Pi's native catalog.
- * Some OpenCode endpoints omit pricing, but `big-pickle` is free without a
- * `-free` suffix. Preserve that authoritative native signal for dynamic
- * discovery while leaving unknown models on the normal name-based path.
- */
-export async function applyNativeFreeMetadata<T extends ProviderModelConfig>(
-	models: T[],
-	providerId: string,
-): Promise<Array<T & { _freeKnown?: boolean; _isFree?: boolean }>> {
-	const nativeById = new Map(
-		(await getNativeCatalogModels(providerId)).map((model) => [
-			model.id,
-			model,
-		]),
-	);
-
-	return models.map((model) => {
-		const native = nativeById.get(model.id);
-		if (!native || !hasZeroTokenCost(native.cost)) return model;
-		return { ...model, _freeKnown: true, _isFree: true };
-	});
-}
-
-/**
- * Preserve Pi's per-model protocol metadata when a dynamic endpoint only
- * returns model IDs. This prevents a live catalog refresh from flattening
- * Anthropic, Responses, and Google models into one OpenAI-compatible route.
- */
-export async function applyNativeProtocolMetadata<
-	T extends ProviderModelConfig,
->(models: T[], providerId: string): Promise<T[]> {
-	const nativeById = new Map(
-		(await getNativeCatalogModels(providerId)).map((model) => [
-			model.id,
-			model,
-		]),
-	);
-
-	return models.map((model) => {
-		const native = nativeById.get(model.id);
-		if (!native || !isChatModelConfig(model)) return model;
-
-		const compat =
-			native.compat || model.compat
-				? { ...native.compat, ...model.compat }
-				: undefined;
-		return {
-			...model,
-			...(native.api ? { api: native.api } : {}),
-			...(native.baseUrl ? { baseUrl: native.baseUrl } : {}),
-			...(compat ? { compat } : {}),
-		};
-	});
 }

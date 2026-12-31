@@ -1,12 +1,14 @@
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	applyNativeFreeMetadata,
-	applyNativeProtocolMetadata,
 	clearModelsDevMetaCache,
 	enrichModelsWithModelsDev,
 	fetchModelsDevMeta,
 } from "../lib/model-metadata.ts";
+import {
+	applyNativeFreeMetadata,
+	applyNativeProtocolMetadata,
+} from "../lib/native-catalog.ts";
 
 const baseModel: ProviderModelConfig = {
 	id: "opaque/model-id",

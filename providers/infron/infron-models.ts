@@ -22,12 +22,13 @@
  * `providers[].context_length`, bounded by the model-level value.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { type ChatModelConfig } from "../../lib/types.ts";
+import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_INFRON, PROVIDER_INFRON } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import { isLikelyReasoningModel } from "../../lib/provider-compat.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("infron-models");
 
@@ -174,14 +175,16 @@ export function mapInfronModel(
 export async function fetchInfronModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const entries = await fetchCatalogRows<InfronCatalogModel>({
 		providerId: PROVIDER_INFRON,
 		url: `${BASE_URL_INFRON}/models`,
 		apiKey,
 		signal,
+		fetchFn,
 	});
-	const models: ProviderModelConfig[] = [];
+	const models: ChatModelConfig[] = [];
 	for (const entry of entries) {
 		const mapped = mapInfronModel(entry);
 		if (mapped) models.push(mapped);
@@ -191,3 +194,8 @@ export async function fetchInfronModels(
 	}
 	return models;
 }
+
+export const infronDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.infron,
+	fetchModels: fetchInfronModels,
+};

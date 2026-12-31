@@ -18,25 +18,12 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-	BASE_URL_TRUSTEDROUTER,
-	PROVIDER_TRUSTEDROUTER,
-} from "../../constants.ts";
-import {
-	type NativeOpenAIProviderOptions,
-	registerNativeOpenAIProvider,
-} from "../../lib/native-provider.ts";
-import { fetchTrustedrouterModels } from "./trustedrouter-models.ts";
+import { registerNativeOpenAIProvider } from "../../lib/native-provider.ts";
+import { trustedrouterDefinition } from "./trustedrouter-models.ts";
 
-/** Everything Pi registers for TrustedRouter; tests drive the same object. */
-export const trustedrouterProviderOptions: NativeOpenAIProviderOptions = {
-	providerId: PROVIDER_TRUSTEDROUTER,
-	name: "TrustedRouter",
-	baseUrl: BASE_URL_TRUSTEDROUTER,
-	fetchModels: (apiKey, signal) => fetchTrustedrouterModels(apiKey, signal),
-};
+export { trustedrouterDefinition as trustedrouterProviderOptions };
 
 export default function trustedrouterProvider(pi: ExtensionAPI): Promise<void> {
-	registerNativeOpenAIProvider(pi, trustedrouterProviderOptions);
+	registerNativeOpenAIProvider(pi, trustedrouterDefinition);
 	return Promise.resolve();
 }

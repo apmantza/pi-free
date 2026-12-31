@@ -26,7 +26,6 @@
  *   map strictly to those declared values via `thinkingLevelMapFromEfforts`.
  */
 
-import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	BASE_URL_TRUSTEDROUTER,
 	PROVIDER_TRUSTEDROUTER,
@@ -37,8 +36,10 @@ import {
 	type OpenRouterCatalogRow,
 } from "../../lib/model-map.ts";
 import { thinkingLevelMapFromEfforts } from "../../lib/model-metadata.ts";
-import { isChatModelConfig } from "../../lib/types.ts";
+import { isChatModelConfig, type ChatModelConfig } from "../../lib/types.ts";
 import { fetchOpenRouterCompatibleModels } from "../model-fetcher.ts";
+import type { ProviderDefinition } from "../../lib/provider-definition.ts";
+import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("trustedrouter-models");
 
@@ -92,7 +93,8 @@ function isUsableTrustedrouterChatRow(row: TrustedrouterRow): boolean {
 export async function fetchTrustedrouterModels(
 	apiKey: string,
 	signal?: AbortSignal,
-): Promise<ProviderModelConfig[]> {
+	fetchFn?: typeof fetch,
+): Promise<ChatModelConfig[]> {
 	const declaredEffortsById = new Map<string, string[]>();
 
 	const adaptTrustedrouterRow = (
@@ -128,6 +130,7 @@ export async function fetchTrustedrouterModels(
 		baseUrl: BASE_URL_TRUSTEDROUTER,
 		apiKey,
 		signal,
+		fetchFn,
 		adaptRow: adaptTrustedrouterRow,
 	});
 
@@ -148,3 +151,8 @@ export async function fetchTrustedrouterModels(
 
 	return shaped;
 }
+
+export const trustedrouterDefinition: ProviderDefinition = {
+	...PROVIDER_TABLE.trustedrouter,
+	fetchModels: fetchTrustedrouterModels,
+};

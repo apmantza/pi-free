@@ -3,18 +3,35 @@
  * Interfaces duplicated across providers consolidated here.
  */
 
-import type { ProviderModelConfig as PiProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import type { AnyModel } from "@earendil-works/pi-ai/compat";
+import type { AnyModel, Api, Model } from "@earendil-works/pi-ai/compat";
 
 // =============================================================================
 // Pi 1.x model-config union
 // =============================================================================
 
 /**
- * Chat member of Pi's ProviderModelConfig union (what pi-free registers).
- * Pi 1.x does not export the union members, so this is derived with Extract.
+ * One chat model of a provider's catalog. The same fields as the chat member
+ * of Pi's `ProviderModelConfig`, from pi-ai's types alone, so that catalogs
+ * stay usable outside Pi (`tests/host-neutral.test.ts`).
  */
-export type ChatModelConfig = Extract<PiProviderModelConfig, { type?: "chat" }>;
+export interface ChatModelConfig {
+	type?: "chat";
+	id: string;
+	name: string;
+	api?: Api;
+	baseUrl?: string;
+	reasoning: boolean;
+	input: ("text" | "image")[];
+	cost: Model<Api>["cost"];
+	contextWindow: number;
+	maxTokens: number;
+	headers?: Record<string, string>;
+	thinkingLevelMap?: Model<Api>["thinkingLevelMap"];
+	promptCache?: Model<Api>["promptCache"];
+	samplingParams?: Model<Api>["samplingParams"];
+	samplingParamsByThinkingLevel?: Model<Api>["samplingParamsByThinkingLevel"];
+	compat?: Model<Api>["compat"];
+}
 
 /**
  * Pi 1.x split ProviderModelConfig into a chat/image/classifier union.
@@ -23,9 +40,9 @@ export type ChatModelConfig = Extract<PiProviderModelConfig, { type?: "chat" }>;
  * thinkingLevelMap) are read. Chat entries carry `type: "chat"` or omit
  * `type` entirely, so untagged entries count as chat.
  */
-export function isChatModelConfig(
-	model: PiProviderModelConfig,
-): model is ChatModelConfig {
+export function isChatModelConfig(model: {
+	type?: string;
+}): model is ChatModelConfig {
 	return model.type === undefined || model.type === "chat";
 }
 
