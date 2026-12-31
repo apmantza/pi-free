@@ -32,6 +32,7 @@ import {
 	ModelsRow,
 	PromptCacheSettings,
 } from "@earendil-works/pi-roam/v1/web/providers";
+import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import {
 	OpenRouter,
@@ -39,11 +40,14 @@ import {
 	PROVIDER_KINDS,
 	type ProviderKind,
 } from "./contract.ts";
+import { ComposerLeft, UsageRows } from "./left.tsx";
 import { messages } from "./messages.ts";
+import { piFreePlugin } from "./plugin.ts";
 import type { RoamProvider } from "./providers.ts";
 
 const SETTINGS_READ = [
 	"view",
+	"left",
 	"models",
 	"modelsRefreshedAt",
 	"promptCache",
@@ -95,7 +99,10 @@ function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
 	};
 }
 
-function settingsPart({ name, signIn }: RoamProvider, Kind: ProviderKind) {
+function settingsPart(
+	{ name, signIn, usage }: RoamProvider,
+	Kind: ProviderKind,
+) {
 	// Its paid models need a key it never takes.
 	const keyless = signIn === "none";
 	return function Settings({
@@ -109,7 +116,7 @@ function settingsPart({ name, signIn }: RoamProvider, Kind: ProviderKind) {
 		const manage = readOnly ? undefined : held.can.manage;
 		const configuring = useAction(held.can.configure);
 		const managing = useAction(held.can.manage);
-		const { view, models, modelsRefreshedAt, promptCache } = held.data;
+		const { view, left, models, modelsRefreshedAt, promptCache } = held.data;
 		return (
 			<>
 				<RowList>
@@ -126,6 +133,7 @@ function settingsPart({ name, signIn }: RoamProvider, Kind: ProviderKind) {
 									}
 						}
 					/>
+					<UsageRows left={left} usage={usage} />
 					{keyless ? null : (
 						<SwitchRow
 							checked={view === "all"}
@@ -254,6 +262,11 @@ export default defineFacet((_host, self) => {
 		views: [],
 		make: { component: OpenRouterFreeMake },
 		settings: { component: OpenRouterFreeSettings, read: OPENROUTER_READ },
+	});
+	composerPart(self, {
+		slot: "below",
+		part: piFreePlugin.id("left"),
+		component: ComposerLeft,
 	});
 	self.contribute(Translations, messages.translations);
 });

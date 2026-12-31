@@ -28,10 +28,13 @@ import * as models from "../dist/lib/provider-definition.js";
 // @ts-ignore -- as above
 import * as streams from "../dist/lib/provider-streams.js";
 // @ts-ignore -- as above
+import * as quota from "../dist/lib/quota-headers.js";
+// @ts-ignore -- as above
 import * as definitions from "../dist/providers/definitions.js";
 // @ts-ignore -- as above
 import * as openCodeStream from "../dist/providers/opencode-free/opencode-stream.js";
 import type { RoamProvider } from "./providers.ts";
+import type { Figure } from "./usage.ts";
 
 /** A row of a provider's catalog, as pi-free maps it. */
 type CatalogRow = { readonly id: string };
@@ -110,6 +113,11 @@ export const definitionStreams = streams.definitionStreams as (
 		ProviderStreams
 	>,
 ) => ProviderStreams;
+
+/** What a response's headers say is left (`lib/quota-headers.ts`). */
+export const reportedFigures = quota.reportedFigures as (
+	headers: Record<string, string>,
+) => Figure[];
 
 type RelayRoute = {
 	readonly baseUrl: string;

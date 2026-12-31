@@ -112,6 +112,8 @@ export default defineFacet((host, self) => {
 					setPromptCache: (change, ctx) =>
 						setPromptCache(promptCache, change, ctx),
 					view: () => data.view,
+					left: () => data.left,
+					report: (args, ctx) => data.report(args, ctx),
 					setView: async (args, ctx) => {
 						await data.setView(args, ctx);
 						return null;

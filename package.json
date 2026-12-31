@@ -27,7 +27,7 @@
 	},
 	"files": [
 		"dist/**/*",
-		"roam/*.{ts,tsx,json,md}",
+		"roam/*.{ts,tsx,css,json,md}",
 		"!roam/tsconfig.json",
 		"README.md",
 		"LICENSE",

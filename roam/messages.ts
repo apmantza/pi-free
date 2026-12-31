@@ -1,10 +1,60 @@
 /** The plugin's own texts; the shared ones are Pi Roam's providers plugin's. */
 
+import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import { piFreePlugin } from "./plugin.ts";
+import type { RoamProvider } from "./providers.ts";
+import type { Figure } from "./usage.ts";
+
+type Usage = NonNullable<RoamProvider["usage"]>;
+
+const USD = { style: "currency", currency: "USD" } as const;
+const CENTS = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
+const CLOCK = { hour: "numeric", minute: "2-digit" } as const;
+
+const amount = (value: number, unit: Figure["unit"]): string =>
+	unit === "usd"
+		? formatNumber(value, USD)
+		: unit === "diem"
+			? `${formatNumber(value, CENTS)} DIEM`
+			: formatNumber(value);
+const amounts = (figures: readonly Figure[]) =>
+	figures.map(({ remaining, unit }) => amount(remaining, unit)).join(" + ");
+/** Known limits as one line; those a provider does not have are left out. */
+const line = (...limits: (string | false | undefined)[]) =>
+	limits.filter(Boolean).join(" · ");
+const span = (limit: number | readonly [number, number], to: string) =>
+	typeof limit === "number"
+		? formatNumber(limit)
+		: limit.map((end) => formatNumber(end)).join(to);
 
 export const messages = piFreePlugin.messages({
 	en: {
-		tickLook: "See which models are shown",
+		tickLook: "See which models are shown and what is left",
+		tickReport: "Report what is left",
+		limits: "Known limits",
+		limitsText: (usage: Usage) =>
+			line(
+				usage.needsBalance && "needs a balance",
+				usage.requestsPerMinute !== undefined &&
+					`${span(usage.requestsPerMinute, " to ")} requests a minute`,
+				usage.requestsPerDay !== undefined &&
+					`${span(usage.requestsPerDay, " to ")} requests a day`,
+				usage.allowance,
+				usage.resets &&
+					`starts over ${usage.resets === "daily" ? "every day" : "every month"}`,
+			),
+		leftLabel: "Left",
+		left: (figures: readonly Figure[]) => {
+			const [first] = figures;
+			if (first === undefined || first.limit === null)
+				return `${amounts(figures)} balance`;
+			const { remaining, limit, unit, window } = first;
+			const of = `${amount(remaining, unit)} of ${amount(limit, unit)}`;
+			return `${of}${unit === "requests" ? " requests" : ""} left${
+				window === null ? "" : window === "day" ? " today" : " this month"
+			}`;
+		},
+		reportedAt: (at: number) => `reported at ${formatTime(at, CLOCK)}`,
 		keyOptional: "Works without a key. A key of your own is optional.",
 		needsBun:
 			"Needs no key. OpenCode answers only Bun: install it from https://bun.sh on the machine Pi Roam runs on.",
@@ -24,7 +74,34 @@ export const messages = piFreePlugin.messages({
 			`${name} did not list its models: ${reason}`,
 	},
 	de: {
-		tickLook: "Sehen, welche Modelle angezeigt werden",
+		tickLook: "Sehen, welche Modelle angezeigt werden und was übrig ist",
+		tickReport: "Melden, was übrig ist",
+		limits: "Bekannte Limits",
+		limitsText: (usage: Usage) =>
+			line(
+				usage.needsBalance && "braucht Guthaben",
+				usage.requestsPerMinute !== undefined &&
+					`${span(usage.requestsPerMinute, " bis ")} Anfragen pro Minute`,
+				usage.requestsPerDay !== undefined &&
+					`${span(usage.requestsPerDay, " bis ")} Anfragen pro Tag`,
+				usage.allowance,
+				usage.resets &&
+					`beginnt ${usage.resets === "daily" ? "jeden Tag" : "jeden Monat"} neu`,
+			),
+		leftLabel: "Übrig",
+		left: (figures: readonly Figure[]) => {
+			const [first] = figures;
+			if (first === undefined || first.limit === null)
+				return `${amounts(figures)} Guthaben`;
+			const { remaining, limit, unit, window } = first;
+			const of = `${amount(remaining, unit)} von ${amount(limit, unit)}`;
+			return `${
+				window === null ? "" : window === "day" ? "Heute " : "Diesen Monat "
+			}${window === null ? "Noch" : "noch"} ${of}${
+				unit === "requests" ? " Anfragen" : ""
+			}`;
+		},
+		reportedAt: (at: number) => `gemeldet um ${formatTime(at, CLOCK)}`,
 		keyOptional:
 			"Funktioniert ohne Schlüssel. Ein eigener Schlüssel ist optional.",
 		needsBun:

@@ -25,6 +25,7 @@ import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { type Definition, definitionOf, definitionStreams } from "./built.ts";
 import { OpenRouterFree, PROVIDER_KINDS } from "./contract.ts";
 import { openCodeRequests } from "./opencode.ts";
+import { type Held, reporting } from "./report.ts";
 import { withoutKey } from "./secret.ts";
 
 /** The provider's requests: its headers, protocols, payload and clean-up. */
@@ -117,7 +118,13 @@ async function openRouter(): Promise<Provider> {
 }
 
 export default defineFacet((_host, self) => {
-	for (const { Kind } of PROVIDER_KINDS) thingHarness(self, Kind);
+	/** The session's providers by kind: where a report goes. */
+	const held = new Map<string, readonly Held[]>();
+	for (const { Kind } of PROVIDER_KINDS)
+		thingHarness(self, Kind, (things) => {
+			held.set(Kind.name, things);
+			return {};
+		});
 	thingHarness(self, OpenRouterFree);
 	self.contribute(ModelProviderCode, [
 		{
@@ -132,7 +139,10 @@ export default defineFacet((_host, self) => {
 					name,
 					auth: { apiKey: envApiKeyAuth(`${name} API key`, []) },
 					models: [],
-					api: requests(definitionOf(id)),
+					api: reporting(
+						() => held.get(Kind.name) ?? [],
+						requests(definitionOf(id)),
+					),
 				}),
 		})),
 	]);

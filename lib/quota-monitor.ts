@@ -6,21 +6,15 @@
  *
  * Inspired by free-coding-models' extractQuotaPercent and provider-quota-fetchers.
  *
- * Supported header formats (tried in order):
- *   1. x-ratelimit-remaining-requests / x-ratelimit-limit-requests (SambaNova)
- *   2. x-ratelimit-remaining / x-ratelimit-limit (Mistral, others)
- *   3. ratelimit-remaining-requests / ratelimit-limit-requests
- *   4. ratelimit-remaining / ratelimit-limit
- *   5. x-ratelimit-remaining-requests-day / x-ratelimit-limit-requests-day (SambaNova daily)
- *   6. x-ratelimit-remaining-user-budget-usd / x-ratelimit-limit-user-budget-usd
- *      (AMD Token Lab monthly dollar budget, shown in dollars)
- *   7. x-ratelimit-remaining-user-rpm / x-ratelimit-limit-user-rpm (AMD Token Lab)
- *
- * Balance headers (an amount with no limit, shown without a percentage):
- *   x-venice-balance-usd / x-venice-balance-diem (Venice)
+ * The header formats and their order are in `lib/quota-headers.ts`.
  */
 
 import { createLogger } from "./logger.ts";
+import {
+	balanceFigures,
+	type QuotaUnit,
+	windowFigures,
+} from "./quota-headers.ts";
 
 const _logger = createLogger("quota-monitor");
 
@@ -70,29 +64,6 @@ export interface QuotaSnapshot {
 	unit: QuotaUnit;
 }
 
-type QuotaUnit = "requests" | "usd";
-
-// Header key pairs to try, in priority order.
-// Each pair is [remaining, limit], optionally with a unit (default requests).
-const HEADER_PAIRS: [string, string, QuotaUnit?][] = [
-	// Per-minute (most common)
-	["x-ratelimit-remaining-requests", "x-ratelimit-limit-requests"],
-	["x-ratelimit-remaining", "x-ratelimit-limit"],
-	["ratelimit-remaining-requests", "ratelimit-limit-requests"],
-	["ratelimit-remaining", "ratelimit-limit"],
-	// Per-day
-	["x-ratelimit-remaining-requests-day", "x-ratelimit-limit-requests-day"],
-	["x-ratelimit-remaining-day", "x-ratelimit-limit-day"],
-	// AMD Token Lab: the monthly budget is the scarce resource; its per-minute
-	// cap refills constantly, so it only stands in when no budget is sent.
-	[
-		"x-ratelimit-remaining-user-budget-usd",
-		"x-ratelimit-limit-user-budget-usd",
-		"usd",
-	],
-	["x-ratelimit-remaining-user-rpm", "x-ratelimit-limit-user-rpm"],
-];
-
 /** A provider's account balance: an amount left, with no limit to divide by. */
 interface BalanceSnapshot {
 	/** Formatted amounts, e.g. ["$4.20", "12.50 DIEM"]. */
@@ -102,60 +73,12 @@ interface BalanceSnapshot {
 
 const _balanceState = new Map<string, BalanceSnapshot>();
 
-/**
- * Balance headers, in display order, with how each amount is shown. Venice
- * documents both as the balance "before the request was processed" on
- * inference responses (docs.venice.ai API reference, Response Headers
- * Reference) and bills in USD or DIEM, so both are shown. OpenGateway's
- * x-gateway-balance-usd is not read: its docs send it only on non-streaming
- * responses, and Pi streams every chat request (#690).
- */
-const BALANCE_HEADERS: [string, (amount: number) => string][] = [
-	["x-venice-balance-usd", (amount) => `$${amount.toFixed(2)}`],
-	["x-venice-balance-diem", (amount) => `${amount.toFixed(2)} DIEM`],
-];
-
-function extractBalance(headers: Record<string, string>): string[] {
-	const normalized = new Map(
-		Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]),
-	);
-	return BALANCE_HEADERS.flatMap(([header, format]) => {
-		const raw = normalized.get(header);
-		const amount = raw === undefined ? Number.NaN : Number.parseFloat(raw);
-		return Number.isFinite(amount) ? [format(amount)] : [];
-	});
-}
-
-/**
- * Attempt to extract quota from response headers.
- * Returns { remaining, limit, source } or null if no quota headers found.
- */
-function extractQuota(headers: Record<string, string>): {
-	remaining: number;
-	limit: number;
-	source: string;
-	unit: QuotaUnit;
-} | null {
-	// Normalize keys to lowercase for case-insensitive matching.
-	// Some proxies/servers vary header casing.
-	const normalized: Record<string, string> = {};
-	for (const [key, value] of Object.entries(headers)) {
-		normalized[key.toLowerCase()] = value;
-	}
-
-	for (const [remainingKey, limitKey, unit = "requests"] of HEADER_PAIRS) {
-		const remainingRaw = normalized[remainingKey];
-		const limitRaw = normalized[limitKey];
-		if (remainingRaw === undefined || limitRaw === undefined) continue;
-		const remaining = Number.parseFloat(remainingRaw);
-		const limit = Number.parseFloat(limitRaw);
-		if (Number.isFinite(remaining) && Number.isFinite(limit) && limit > 0) {
-			return { remaining, limit, source: remainingKey, unit };
-		}
-	}
-
-	return null;
-}
+const formatAmount = (value: number, unit: QuotaUnit): string =>
+	unit === "usd"
+		? `$${value.toFixed(2)}`
+		: unit === "diem"
+			? `${value.toFixed(2)} DIEM`
+			: String(value);
 
 /**
  * Process an after_provider_response event, updating quota state and the
@@ -180,7 +103,9 @@ export function processQuotaResponse(
 		counters.serverErrors += 1;
 	}
 
-	const balance = extractBalance(headers);
+	const balance = balanceFigures(headers).map(({ remaining, unit }) =>
+		formatAmount(remaining, unit),
+	);
 	if (balance.length > 0) {
 		_balanceState.set(providerId, {
 			amounts: balance,
@@ -188,7 +113,7 @@ export function processQuotaResponse(
 		});
 	}
 
-	const extracted = extractQuota(headers);
+	const [extracted] = windowFigures(headers);
 	if (!extracted) {
 		// Mn3: rate-limit headers present but none matched a known pair. Only
 		// count as drift when BOTH halves of a quota pair appear to exist but
@@ -274,9 +199,7 @@ export function formatQuotaStatus(providerId: string): string | undefined {
 
 	if (Date.now() - q.lastUpdated > STATUS_MAX_AGE_MS) return undefined;
 
-	const amount = (value: number) =>
-		q.unit === "usd" ? `$${value.toFixed(2)}` : String(value);
-	const line = `${providerId}: ${amount(q.remaining)}/${amount(q.limit)} (${q.percent}%)`;
+	const line = `${providerId}: ${formatAmount(q.remaining, q.unit)}/${formatAmount(q.limit, q.unit)} (${q.percent}%)`;
 	if (q.percent <= 10) return `⚠️ ${line}`;
 	if (q.percent <= 25) return `⚡ ${line}`;
 	return line;

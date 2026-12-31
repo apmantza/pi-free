@@ -133,8 +133,14 @@ export const stub = {
 	agnes: [] as string[],
 	/** The keys Agnes was asked with. */
 	asked: [] as string[],
+	/** The hosts asked for a catalog, Agnes aside. */
+	listed: [] as string[],
+	/** What a catalog's answer waits for, Agnes aside. */
+	held: undefined as Promise<void> | undefined,
 	chats: [] as Chat[],
 	answer: ANSWER,
+	/** Headers its chat answers carry. */
+	headers: {} as Record<string, string>,
 	/** Refusals the next chat requests get, in order. */
 	refusals: [] as { code: string; message: string }[],
 	/** The error the next answers break off with, instead of ending. */
@@ -147,8 +153,11 @@ export const stub = {
 	reset(): void {
 		stub.agnes = ["agnes-3.0-flash", "agnes-2.5-pro", "agnes-image-1"];
 		stub.asked = [];
+		stub.listed = [];
+		stub.held = undefined;
 		stub.chats = [];
 		stub.answer = ANSWER;
+		stub.headers = {};
 		stub.refusals = [];
 		stub.breakOff = undefined;
 		stub.hold = undefined;
@@ -157,13 +166,24 @@ export const stub = {
 	},
 };
 
-const json = (response: ServerResponse, value: unknown, status = 200) => {
-	response.writeHead(status, { "content-type": "application/json" });
+const json = (
+	response: ServerResponse,
+	value: unknown,
+	status = 200,
+	headers = {},
+) => {
+	response.writeHead(status, {
+		...headers,
+		"content-type": "application/json",
+	});
 	response.end(JSON.stringify(value));
 };
 
 const events = (response: ServerResponse, list: [string, object][]) => {
-	response.writeHead(200, { "content-type": "text/event-stream" });
+	response.writeHead(200, {
+		...stub.headers,
+		"content-type": "text/event-stream",
+	});
 	for (const [event, data] of list)
 		response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 };
@@ -263,7 +283,7 @@ const server = createServer(async (request, response) => {
 		});
 		const refusal = stub.refusals.shift();
 		if (refusal !== undefined) {
-			return json(response, { error: refusal }, 429);
+			return json(response, { error: refusal }, 429, stub.headers);
 		}
 		return path.endsWith("/messages")
 			? anthropicMessage(response)
@@ -301,6 +321,8 @@ const server = createServer(async (request, response) => {
 			model_info: { "a.context_length": 65_536 },
 		});
 	if (path.includes("recommended")) return json(response, CLINE_FREE);
+	stub.listed.push(host);
+	await stub.held;
 	return json(response, CATALOGS[host] ?? GENERIC);
 });
 

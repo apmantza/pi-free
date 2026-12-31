@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **pi-free works on Pi Roam** — `pi-roam plugin install npm:pi-free` adds pi-free's 28 providers to Pi Roam 1.12 or later, with keys and sign-ins in Pi Roam's own secrets. Each lists its free models until you turn on "Show paid models". A token-per-minute limit of Infron's of up to two minutes is waited out there too, and OpenCode's free tier goes through the same Bun relay. "OpenRouter (free models)" shows the free models of an OpenRouter provider you already have in Pi Roam, with its key. Auto-fallback, quota display and the `/free-*` commands stay Pi-only.
+- **pi-free works on Pi Roam** — `pi-roam plugin install npm:pi-free` adds pi-free's 28 providers to Pi Roam 1.12 or later, with keys and sign-ins in Pi Roam's own secrets. Each lists its free models until you turn on "Show paid models". A token-per-minute limit of Infron's of up to two minutes is waited out there too, and OpenCode's free tier goes through the same Bun relay. "OpenRouter (free models)" shows the free models of an OpenRouter provider you already have in Pi Roam, with its key. Auto-fallback and the `/free-*` commands stay Pi-only.
+- **Pi Roam shows what is left of a provider's free use** — a small meter under the chat box for the provider in use, and in the provider's settings beside its known limits. It appears once the provider reports a figure with an answer and turns to a warning at 25 % and to red at 10 %. Venice's balance has no limit, so it is an amount without a meter.
 
 ### Fixed
 

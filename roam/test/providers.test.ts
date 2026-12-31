@@ -14,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -62,6 +62,7 @@ import {
 import { OpenRouter, OpenRouterFree, PROVIDER_KINDS } from "../contract.ts";
 import { definitionOf } from "../built.ts";
 import type { ProviderKind } from "../contract.ts";
+import { PROVIDERS, startOf } from "../data.ts";
 import {
 	ANSWER,
 	GOOD_KEY,
@@ -929,6 +930,292 @@ describe("OpenCode's free lane", () => {
 		await turn(thing, "big-pickle", "then restart Pi Roam.");
 		assert.equal(relays()[1], undefined);
 	});
+});
+
+describe("what is left of a provider's free use", () => {
+	// Header shapes the providers were seen to send, with an account's id,
+	// which must go no further than the worker.
+	const AMD = {
+		"x-ratelimit-limit-user-budget-usd": "10.000000",
+		"x-ratelimit-remaining-user-budget-usd": "2.500000",
+		"x-ratelimit-limit-user-rpm": "20",
+		"x-ratelimit-remaining-user-rpm": "19",
+		"x-account-id": "acct-secret",
+	};
+	const month = (remaining: number) => ({
+		remaining,
+		limit: 10,
+		unit: "usd" as const,
+		window: "month" as const,
+	});
+	const agent = () => ({ kind: "worker", session }) as const;
+	const authorized = (id: string, thing: ThingId) =>
+		holding(id, thing, agent(), async (ref, ctx) => {
+			const { env } = await ref.authorize!({}, ctx);
+			return env!.PI_FREE_USAGE_TICKET!;
+		});
+	const report = (thing: ThingId, ticket: string, remaining: number) =>
+		holding("agnes", thing, agent(), (ref, ctx) =>
+			ref.report!({ ticket, figures: [month(remaining)] }, ctx),
+		);
+	/** What a page of `by` reads, once `ready`. */
+	const left = (
+		id: string,
+		thing: ThingId,
+		ready: (value: unknown) => boolean = () => true,
+		by: PagePerson = owner,
+	) =>
+		holding(id, thing, by, (ref, ctx) =>
+			until(ref.left!, ready, within("the figure", ctx)),
+		);
+	const reported = (value: unknown) => value !== null;
+	/** Has `id` answer one request with `headers`. */
+	const answered = async (
+		id: string,
+		headers: Record<string, string>,
+		answer?: string,
+	): Promise<ThingId> => {
+		const thing = await make(id, GOOD_KEY);
+		stub.headers = headers;
+		await holding(id, thing, owner, (ref, ctx) =>
+			ref.setView!({ view: "all" }, ctx),
+		);
+		const [model] = await modelsOf(id, thing);
+		await turn(thing, model!, answer);
+		return thing;
+	};
+
+	it("is what its last answer said, with the time, for every reader", async () => {
+		const asked = Date.now();
+		const thing = await answered("amd-tokenlab", AMD);
+		const now = await left("amd-tokenlab", thing, reported);
+		assert.deepEqual(now!.figures, [month(2.5)]);
+		assert.ok(now!.at >= asked && now!.at <= Date.now());
+		assert.doesNotMatch(JSON.stringify(now), /acct-secret/);
+		assert.deepEqual(
+			await left("amd-tokenlab", thing, reported, reader),
+			now,
+			"the same for another person",
+		);
+	});
+
+	// A refusal is when the figure matters most.
+	it("is read from a refusal too", async () => {
+		stub.refusals = [{ code: "insufficient_quota", message: "Used up." }];
+		const thing = await answered(
+			"sambanova",
+			{
+				"x-ratelimit-limit-requests-day": "400",
+				"x-ratelimit-remaining-requests-day": "0",
+			},
+			"Used up.",
+		);
+		const now = await left("sambanova", thing, reported);
+		assert.equal(now!.figures[0]!.remaining, 0);
+	});
+
+	it("is an amount without a limit for Venice's balance", async () => {
+		const thing = await answered("venice", {
+			"x-ratelimit-limit-requests": "500",
+			"x-ratelimit-remaining-requests": "499",
+			"X-Venice-Balance-USD": "4.2061",
+		});
+		const now = await left("venice", thing, reported);
+		assert.deepEqual(now!.figures, [
+			{ remaining: 4.2061, limit: null, unit: "usd", window: null },
+		]);
+	});
+
+	// The meter would show what the person's last account had left.
+	it("goes with the key it was reported for", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		const old = await authorized("agnes", thing);
+		await report(thing, old, 9);
+		assert.deepEqual((await left("agnes", thing))!.figures, [month(9)]);
+		const attempt = await signedIn("agnes", NEXT_KEY);
+		await holding("agnes", thing, owner, (ref, ctx) =>
+			ref.signInAgain!({ attempt }, ctx),
+		);
+		assert.equal(await left("agnes", thing), null);
+		const next = await authorized("agnes", thing);
+		assert.notEqual(next, old);
+		// An answer to the old key that ends only now.
+		await report(thing, old, 8);
+		assert.equal(await left("agnes", thing), null);
+		await report(thing, next, 7);
+		assert.deepEqual((await left("agnes", thing))!.figures, [month(7)]);
+	});
+
+	// Leaving the chat for the settings lost it: with no page and no request
+	// left, the object that kept it was gone at once.
+	it("stays while nobody looks", async () => {
+		const thing = await answered("amd-tokenlab", AMD);
+		await left("amd-tokenlab", thing, reported);
+		await delay(500);
+		assert.notEqual(await left("amd-tokenlab", thing), null);
+	});
+
+	// "3 of 60 left" is wrong a minute later, and right again only by chance.
+	it("goes after a minute when it is for no longer window", async () => {
+		// Waits of about a minute take a second, and move the clock on.
+		const { setTimeout: timer } = globalThis;
+		const now = Date.now.bind(Date);
+		let passed = 0;
+		const clock = mock.method(Date, "now", () => now() + passed);
+		const quick = mock.method(globalThis, "setTimeout", ((
+			run: () => void,
+			ms = 0,
+		) =>
+			ms > 59_000 && ms <= 60_000
+				? timer(() => {
+						passed += ms;
+						run();
+					}, 1000)
+				: timer(run, ms)) as typeof setTimeout);
+		try {
+			const thing = await answered("agnes", {
+				"x-ratelimit-limit": "60",
+				"x-ratelimit-remaining": "3",
+			});
+			await left("agnes", thing, reported);
+			const budget = await answered("amd-tokenlab", AMD);
+			await left("amd-tokenlab", budget, reported);
+			await holding("agnes", thing, owner, (ref, ctx) =>
+				until(
+					ref.left!,
+					(value) => value === null,
+					within("the figure to go", ctx),
+				),
+			);
+			await delay(1500);
+			assert.deepEqual((await left("amd-tokenlab", budget))!.figures, [
+				month(2.5),
+			]);
+		} finally {
+			quick.mock.restore();
+			clock.mock.restore();
+		}
+	});
+
+	// An agent stored 200,000 figures, and an empty list read "Left balance".
+	it("is one or two figures, and stays when a report has others", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		const ticket = await authorized("agnes", thing);
+		await report(thing, ticket, 9);
+		for (const figures of [[], [month(1), month(2), month(3)]]) {
+			await assert.rejects(
+				holding("agnes", thing, agent(), (ref, ctx) =>
+					ref.report!({ ticket, figures }, ctx),
+				),
+				/figures/,
+			);
+		}
+		assert.deepEqual((await left("agnes", thing))!.figures, [month(9)]);
+	});
+
+	it("is written by agents that may use the provider, and read by its readers", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		await holding("agnes", thing, reader, async (ref) => {
+			assert.equal(ref.report, undefined);
+			assert.notEqual(ref.left, undefined);
+		});
+		await assert.rejects(left("agnes", thing, undefined, outsider));
+	});
+});
+
+describe("the scheduled refresh of a provider's models", () => {
+	/** Runs `fn` while waits of about four hours take a second. */
+	const hurried = async (fn: () => Promise<void>) => {
+		const { setTimeout: timer } = globalThis;
+		const now = Date.now.bind(Date);
+		const wait = 4 * 60 * 60 * 1000;
+		let passed = 0;
+		const clock = mock.method(Date, "now", () => now() + passed);
+		const quick = mock.method(globalThis, "setTimeout", ((
+			run: () => void,
+			ms = 0,
+			// Node passes some of its own.
+			...args: []
+		) =>
+			ms > wait - 60_000 && ms <= wait
+				? timer(() => {
+						passed += ms;
+						run(...args);
+					}, 1000)
+				: timer(run, ms, ...args)) as typeof setTimeout);
+		try {
+			await fn();
+		} finally {
+			quick.mock.restore();
+			clock.mock.restore();
+		}
+	};
+	const refreshed = async (list: string[]) => {
+		for (let tries = 0; list.length === 0 && tries < 50; tries += 1)
+			await delay(100);
+		return list.length > 0;
+	};
+	const remove = async (thing: ThingId) => {
+		await asServer(async (ctx) =>
+			(await ctx.get(Things, {})).remove({ thing }, ctx),
+		);
+		// Its value is gone a moment later; a refresh under way ends.
+		await delay(500);
+	};
+
+	// Its object stays an hour, and logged a failure every 15 minutes.
+	it("ends with the provider, without an error", () =>
+		hurried(async () => {
+			const thing = await make("agnes", GOOD_KEY);
+			await modelsOf("agnes", thing);
+			stub.asked = [];
+			assert.ok(await refreshed(stub.asked), "it runs before");
+			await remove(thing);
+			stub.asked = [];
+			const lines = mock.method(console, "error");
+			await delay(2500);
+			lines.mock.restore();
+			const said = lines.mock.calls.map((call) => String(call.arguments[0]));
+			assert.deepEqual(
+				said.filter((line) => line.includes("not refreshed")),
+				[],
+			);
+			assert.deepEqual(stub.asked, []);
+		}));
+
+	// OpenCode Free needs no key, so it was asked again for a removed one; one
+	// that is back from a backup is asked again. The answer to a request under
+	// way at the removal wrote the models back, and the requests went on.
+	it("asks nothing for a removed provider, and again for one put back", () =>
+		hurried(async () => {
+			const thing = await make("opencode-free");
+			const kept = await modelsOf("opencode-free", thing);
+			stub.listed = [];
+			const answer = Promise.withResolvers<void>();
+			stub.held = answer.promise;
+			assert.ok(await refreshed(stub.listed), "it runs before");
+			await remove(thing);
+			answer.resolve();
+			stub.held = undefined;
+			stub.listed = [];
+			await delay(2500);
+			assert.deepEqual(stub.listed, []);
+			const { StoredValue } = PROVIDERS.find(
+				(each) => each.definition.providerId === "opencode-free",
+			)!;
+			const listing = {
+				catalog: { models: kept.map((id) => ({ id })), checkedAt: 1 },
+				free: kept,
+			};
+			await asServer((ctx) =>
+				StoredValue.start(
+					thing as Parameters<typeof StoredValue.start>[0],
+					startOf({ token: "", listing }),
+					ctx,
+				),
+			);
+			assert.ok(await refreshed(stub.listed), "it runs again");
+		}));
 });
 
 describe("signing in with an account", () => {
