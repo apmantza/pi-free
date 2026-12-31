@@ -135,6 +135,8 @@ export const stub = {
 	asked: [] as string[],
 	/** The hosts asked for a catalog, Agnes aside. */
 	listed: [] as string[],
+	/** What a catalog's answer waits for, Agnes aside. */
+	held: undefined as Promise<void> | undefined,
 	chats: [] as Chat[],
 	answer: ANSWER,
 	/** Headers its chat answers carry. */
@@ -152,6 +154,7 @@ export const stub = {
 		stub.agnes = ["agnes-3.0-flash", "agnes-2.5-pro", "agnes-image-1"];
 		stub.asked = [];
 		stub.listed = [];
+		stub.held = undefined;
 		stub.chats = [];
 		stub.answer = ANSWER;
 		stub.headers = {};
@@ -319,6 +322,7 @@ const server = createServer(async (request, response) => {
 		});
 	if (path.includes("recommended")) return json(response, CLINE_FREE);
 	stub.listed.push(host);
+	await stub.held;
 	return json(response, CATALOGS[host] ?? GENERIC);
 });
 

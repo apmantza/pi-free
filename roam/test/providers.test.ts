@@ -1230,14 +1230,19 @@ describe("the scheduled refresh of a provider's models", () => {
 		}));
 
 	// OpenCode Free needs no key, so it was asked again for a removed one; one
-	// that is back from a backup is asked again.
+	// that is back from a backup is asked again. The answer to a request under
+	// way at the removal wrote the models back, and the requests went on.
 	it("asks nothing for a removed provider, and again for one put back", () =>
 		hurried(async () => {
 			const thing = await make("opencode-free");
 			const kept = await modelsOf("opencode-free", thing);
 			stub.listed = [];
+			const answer = Promise.withResolvers<void>();
+			stub.held = answer.promise;
 			assert.ok(await refreshed(stub.listed), "it runs before");
 			await remove(thing);
+			answer.resolve();
+			stub.held = undefined;
 			stub.listed = [];
 			await delay(2500);
 			assert.deepEqual(stub.listed, []);

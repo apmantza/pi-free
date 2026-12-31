@@ -360,8 +360,10 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 				const { auth } = await authorize(ctx);
 				const listing = await listModels(definition, auth.apiKey ?? "", signal);
 				await stored.update((now) => {
-					// Signed in again meanwhile: that key's own listing stays.
-					if (now.token === token) now.listing = listing;
+					// Signed in again meanwhile: that key's own listing stays. Removed
+					// meanwhile (no time): a listing would bring its value back.
+					if (now.token === token && now.listing.catalog.checkedAt !== 0)
+						now.listing = listing;
 					return now;
 				}, ctx);
 				schedule.dueIn(REFRESH_MS);
