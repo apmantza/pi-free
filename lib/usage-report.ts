@@ -388,7 +388,7 @@ export async function buildUsageReport(
 	const estimates = dailyEstimates(month, now);
 	if (estimates.length > 0) {
 		lines.push(
-			"Free requests, as counted here, against the published daily limit",
+			"Requests to models that are free now, as counted here, against the published daily limit",
 			...estimates,
 			"",
 		);
@@ -405,7 +405,7 @@ export async function buildUsageReport(
 		);
 	}
 	lines.push(
-		"Not counted: conversation summaries, automatic retries inside Pi's connection code, other sessions that were deleted, not saved, or saved in another folder, and use outside Pi. Requests are counted per provider, whichever key they used.",
+		"Not counted: conversation summaries, automatic retries inside Pi's connection code, other sessions that were deleted, not saved, or saved in another folder, and use outside Pi. Requests are counted per provider, whichever key they used. A model that is no longer free is not in the count against a daily limit.",
 	);
 	return lines.join("\n");
 }

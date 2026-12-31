@@ -75,6 +75,7 @@ import { piFreePlugin } from "./plugin.ts";
 import { type DailyLimit, dailyLimit } from "./providers.ts";
 import { withoutKey } from "./secret.ts";
 import {
+	isLasting,
 	Left,
 	LONGEST_USE_MS,
 	Report,
@@ -427,7 +428,9 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 				used: object.derive(
 					[stored.value, left, count.value, countedAt],
 					([{ token }, said, own, now]) =>
-						daily === undefined || said !== null || own.token !== token
+						daily === undefined ||
+						own.token !== token ||
+						(said !== null && isLasting(said.figures))
 							? []
 							: usedOf(own.counts, daily, now),
 				),

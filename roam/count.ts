@@ -1,6 +1,11 @@
 /**
  * pi-free's own count of a provider's free requests, against the daily limit
- * it publishes (`lib/daily-use.ts`), for when the provider reports nothing.
+ * it publishes (`lib/daily-use.ts`), for when the provider does not report it.
+ *
+ * When it shows: always, unless the provider's own figure is for a day or
+ * longer, or a balance. A figure for a minute says nothing of the day and comes
+ * back with every answer. The settings then show both. The chat has one line,
+ * and shows the count: a used-up day ends the work, a used-up minute passes.
  *
  * Where a request is counted: when a session's worker reports its answer
  * (`report.ts`), not in `authorize`. That runs before anything is sent, also

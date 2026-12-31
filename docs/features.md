@@ -67,9 +67,9 @@ The numbers come from the session files Pi saves, so earlier use shows up too an
 
 Where a provider publishes a daily limit of requests, one more section sets your free requests against it: "orcarouter: about 12 of 50 used today". It is an estimate from the same session files, not the provider's figure.
 
-- Only requests to models that are free now count. Refused ones (`429`) and each retry count too, because providers do not say whether they do.
-- The day starts over at 00:00 UTC for OrcaRouter, Merge, Routeway, FastRouter, CommandCode and Infron. Requesty and SambaNova do not publish the time, so their last 24 hours are shown.
-- FastRouter and SambaNova limit each model on its own. Requesty allows 200 or 1,000, depending on the account, so it reads "of at least 200". SambaNova has no free models today and shows nothing.
+- Only requests to models that are free now count; those of a model that left the free list no longer do. Refused ones (`429`) and each retry count too, because providers do not say whether they do.
+- The day starts over at 00:00 UTC for OrcaRouter, Routeway, FastRouter, CommandCode and Infron. Requesty and SambaNova do not publish the time, so their last 24 hours are shown.
+- FastRouter and SambaNova limit each model on its own. Requesty allows 200 or 1,000, depending on the account, so it reads "of at least 200". SambaNova has no free models today and shows nothing. Neither does Merge: its catalog lists the models of its Free plan at their prices, so pi-free does not count them as free.
 - Limits in tokens (Xkiro, AnyAPI) or per minute are not estimated.
 
 ## Optional telemetry

@@ -298,22 +298,30 @@ describe("what is left, on the page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("is pi-free's own count where the provider reports nothing", async () => {
-		const thing = await make("merge", "Merge");
+		const thing = await make("orcarouter", "OrcaRouter");
 		await settings(thing);
 		const { browser } = page;
-		await shows(LIMITS, "15 requests a day");
+		await shows(LIMITS, "50 requests a day");
 		assert.equal(await browser.evaluate(text(USED)), "", "nothing counted");
-		const model = await answered("merge", thing, 12);
-		await shows(USED, "about 12 of 15 free requests used today");
+		const model = await answered("orcarouter", thing, 40);
+		const words = "about 40 of 50 free requests used today";
+		await shows(USED, words);
 		await shows(USED, "counted by pi-free");
 		assert.equal(await meter(USED), "warning");
 		await shots("counted");
-		await choose("merge", thing, model);
+		// A minute's figure does not say how much of the day is used.
+		const minute = { limit: 10, unit: "requests", window: null } as const;
+		await report("orcarouter", thing, { ...minute, remaining: 9 });
+		await shows(LEFT, "9 of 10 requests left");
+		await shows(USED, words);
+		await shots("counted-both");
+		await choose("orcarouter", thing, model);
 		await chat();
-		await shows(COMPOSER, "about 12 of 15 free requests used today");
+		await shows(COMPOSER, words);
+		assert.doesNotMatch(await browser.evaluate(text(COMPOSER)), /9 of 10/);
 		await shots("composer-counted");
-		// Its own figure is the better one.
-		await report("merge", thing, month(9));
+		// The provider's own figure for a day or longer is the better one.
+		await report("orcarouter", thing, month(9));
 		await shows(COMPOSER, "$9.00 of $10.00 left this month");
 		assert.doesNotMatch(await browser.evaluate(text(COMPOSER)), /about/);
 	});
@@ -339,5 +347,21 @@ describe("what is left, on the page", { skip: BROWSER_SKIP }, () => {
 		await choose("fastrouter", thing, one);
 		await chat();
 		await shows(COMPOSER, `about 1 of 10 free requests used today (${one})`);
+		// Squeezed by words of two lines, the meter ran under the first of them.
+		await page.browser.size(PHONE);
+		const [lines, gap] = await page.browser.evaluate<[number, number]>(`(() => {
+			const row = document.querySelector('${COMPOSER}');
+			const words = document.createRange();
+			words.selectNodeContents(row.lastChild);
+			const track = row.querySelector("[data-semantic] > span");
+			return [
+				words.getClientRects().length,
+				words.getBoundingClientRect().left - track.getBoundingClientRect().right,
+			];
+		})()`);
+		await shots("composer-model");
+		await page.browser.size(DESKTOP);
+		assert.ok(lines > 1, "the words wrap");
+		assert.ok(gap > 0, `the meter ends ${gap} px before the words`);
 	});
 });

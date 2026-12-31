@@ -1344,6 +1344,26 @@ describe("the count of a provider's free requests", () => {
 		assert.deepEqual(await used("orcarouter", thing), all(2));
 	});
 
+	// "9 of 10 left" is for a minute: 48 of the day's 50 were used and hidden,
+	// and each answer hid them again.
+	it("stays beside a figure for less than a day", async () => {
+		const thing = await make("orcarouter", GOOD_KEY);
+		await report("orcarouter", thing, FREE);
+		const figures: Figure[] = [
+			{ remaining: 9, limit: 10, unit: "requests", window: null },
+		];
+		await report("orcarouter", thing, FREE, { figures });
+		assert.deepEqual(await used("orcarouter", thing), all(2));
+		await holding("orcarouter", thing, reader, async (ref, ctx) => {
+			const left = await until(ref.left!, () => true, within("it", ctx));
+			assert.deepEqual(left!.figures, figures);
+		});
+		// A balance is what is left of everything, until it is used up.
+		const balance = { remaining: 4, limit: null, unit: "usd", window: null };
+		await report("orcarouter", thing, FREE, { figures: [balance as Figure] });
+		assert.deepEqual(await used("orcarouter", thing), []);
+	});
+
 	// Stored before there was a count: refused, the provider would be lost.
 	it("starts for a provider stored before it", async () => {
 		const thing = await make("orcarouter", GOOD_KEY);

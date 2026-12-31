@@ -485,3 +485,20 @@ it("shows no estimate without a known limit or a free request", async () => {
 	]);
 	expect(await estimates(booted)).toBeUndefined();
 });
+
+// Counted per file, each fork would take its parent's requests off the day.
+it("estimates with a request in a forked session once", async () => {
+	const booted = await bootWith({ orcarouter: ["a:free"] });
+	const orca = (hoursAgo: number) =>
+		reply({ provider: "orcarouter", model: "a:free", hoursAgo });
+	const parent = savedSession("--a--", [orca(2)]);
+	const fork = SessionManager.forkFrom(
+		parent.getSessionFile()!,
+		piDir(),
+		folder("--b--"),
+	);
+	fork.appendMessage(orca(1));
+	expect(await estimates(booted)).toEqual([
+		"  orcarouter: about 2 of 50 used today (starts over at 00:00 UTC)",
+	]);
+});

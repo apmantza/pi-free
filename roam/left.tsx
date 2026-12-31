@@ -33,6 +33,7 @@ function ShareMeter({ left, value }: { left: number; value: number }) {
 		// Hidden from assistive technology: the words beside it say it.
 		<Meter.Root
 			aria-hidden
+			className={styles.meter}
 			render={<span />}
 			semantic={semanticOf(left)}
 			value={value * 100}
@@ -58,8 +59,8 @@ function UsedMeter({ used, limit }: { used: number; limit: number }) {
 }
 
 /**
- * The settings' rows: the known limits, and what is left once reported, or
- * else the count; of limits per model, the model's that is used most.
+ * The settings' rows: the known limits, what is left once reported, and
+ * the count; of limits per model, the model's that is used most.
  */
 export function UsageRows({
 	usage,
@@ -153,8 +154,9 @@ function ProviderLeft({
 	const { left, used } = held.held.data;
 	const daily = dailyLimit(usage);
 	const count = used.find((each) => each.model === "" || each.model === model);
-	if (left === null)
-		return daily === undefined || count === undefined ? null : (
+	// First: a figure beside a count is only a minute's (`count.ts`).
+	if (daily !== undefined && count !== undefined)
+		return (
 			<span
 				className={styles.left}
 				data-pi-free="composer-left"
@@ -165,7 +167,7 @@ function ProviderLeft({
 				{t("used", daily, count)}
 			</span>
 		);
-	return (
+	return left === null ? null : (
 		<span
 			className={styles.left}
 			data-pi-free="composer-left"
