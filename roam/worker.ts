@@ -16,13 +16,16 @@ import {
 	normalizeContext,
 	openAICompletionsApi,
 	openAIResponsesApi,
+	type Provider,
 	type ProviderStreams,
+	type StreamOptions,
 } from "@earendil-works/pi-roam/v1/worker";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { type Definition, definitionOf, definitionStreams } from "./built.ts";
 import { OpenRouterFree, PROVIDER_KINDS } from "./contract.ts";
 import { openCodeRequests } from "./opencode.ts";
+import { withoutKey } from "./secret.ts";
 
 /** The provider's requests: its headers, protocols, payload and clean-up. */
 function requests(definition: Definition): ProviderStreams {
@@ -36,54 +39,87 @@ function requests(definition: Definition): ProviderStreams {
 		return openCodeRequests(protocols, normalizeContext);
 	const { headers = { "User-Agent": "pi-free-providers" } } = definition;
 	const streams = definitionStreams(definition, protocols);
-	return {
+	return answering(definition, {
 		stream: (model, context, options) =>
-			answered(definition, model.id, options?.signal, () =>
-				streams.stream({ ...model, headers }, context, options),
-			),
+			streams.stream({ ...model, headers }, context, options),
 		streamSimple: (model, context, options) =>
-			answered(definition, model.id, options?.signal, () =>
-				streams.streamSimple({ ...model, headers }, context, options),
-			),
-	};
+			streams.streamSimple({ ...model, headers }, context, options),
+	});
 }
 
+/** The longest wait a refusal may ask for; the limits are per minute. */
+const LONGEST_WAIT_MS = 2 * 60 * 1000;
+
+type AnswerRules = Pick<
+	Definition,
+	"anonymousKey" | "cleanMessage" | "retryAfterMs"
+>;
+
+/** `streams` with their answers as the conversation may keep them. */
+const answering = (
+	rules: AnswerRules,
+	streams: ProviderStreams,
+): ProviderStreams => ({
+	stream: (model, context, options) =>
+		answered(rules, model.id, options, streams.stream(model, context, options)),
+	streamSimple: (model, context, options) =>
+		answered(
+			rules,
+			model.id,
+			options,
+			streams.streamSimple(model, context, options),
+		),
+});
+
 /**
- * What `send` answers, with the provider's own markup taken out. A refusal
- * that names a wait (`retryAfterMs`, only ever an HTTP status, so nothing was
- * said yet) is waited out and asked once more; a
- * second one goes to Pi Roam's retries, whose delays a provider cannot set.
+ * An answer with the provider's own markup taken out, and the key out of its
+ * error. A refusal that names a wait (`retryAfterMs`, only ever an HTTP
+ * status, so nothing was said yet) is passed on after that wait: Pi Roam's own
+ * retry then follows it, counted, and with the key, the access and the model
+ * list of that moment. Pi Roam's retry delays cannot be set by a provider, and
+ * nothing public shows a person that a provider waits.
  */
 function answered(
-	{ cleanMessage, retryAfterMs }: Definition,
+	{ anonymousKey, cleanMessage, retryAfterMs }: AnswerRules,
 	model: string,
-	signal: AbortSignal | undefined,
-	send: () => AssistantMessageEventStream,
+	options: StreamOptions | undefined,
+	source: AssistantMessageEventStream,
 ): AssistantMessageEventStream {
-	if (cleanMessage === undefined && retryAfterMs === undefined) return send();
+	const { apiKey = "", signal } = options ?? {};
 	const target = createAssistantMessageEventStream();
-	const pass = async (mayWait: boolean): Promise<void> => {
-		for await (const event of send()) {
-			if (mayWait && event.type === "error") {
-				const delay = retryAfterMs?.(event.error.errorMessage);
-				if (delay !== undefined) {
-					// Stopped meanwhile: the request then ends as aborted by itself.
-					await setTimeout(delay, undefined, { signal }).catch(() => undefined);
-					return pass(false);
-				}
-			}
-			target.push(
-				event.type === "done"
-					? {
-							...event,
-							message: cleanMessage?.(event.message, model) ?? event.message,
-						}
-					: event,
-			);
+	const pass = async (): Promise<void> => {
+		for await (const event of source) {
+			if (event.type === "done") {
+				const message = cleanMessage?.(event.message, model) ?? event.message;
+				target.push({ ...event, message });
+			} else if (event.type === "error") {
+				const { errorMessage } = event.error;
+				const wait = retryAfterMs?.(errorMessage) ?? 0;
+				if (wait > 0 && wait <= LONGEST_WAIT_MS)
+					await setTimeout(wait, undefined, { signal }).catch(() => undefined);
+				target.push({
+					...event,
+					error: {
+						...event.error,
+						...(errorMessage !== undefined && {
+							errorMessage:
+								apiKey === anonymousKey
+									? errorMessage
+									: withoutKey(errorMessage, apiKey),
+						}),
+					},
+				});
+			} else target.push(event);
 		}
 	};
-	void pass(true).then(() => target.end());
+	void pass().then(() => target.end());
 	return target;
+}
+
+/** Pi Roam's OpenRouter requests; its own errors name the key unredacted. */
+async function openRouter(): Promise<Provider> {
+	const provider = (await loadProvider("openrouter"))!;
+	return { ...provider, ...answering({}, provider) };
 }
 
 export default defineFacet((_host, self) => {
@@ -92,7 +128,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(ModelProviderCode, [
 		{
 			kind: OpenRouterFree.name,
-			load: async () => (await loadProvider("openrouter"))!,
+			load: openRouter,
 		},
 		...PROVIDER_KINDS.map(({ provider: { providerId: id, name }, Kind }) => ({
 			kind: Kind.name,

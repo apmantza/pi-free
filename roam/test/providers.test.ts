@@ -5,6 +5,15 @@
  */
 
 import assert from "node:assert/strict";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -62,8 +71,12 @@ import {
 	stub,
 } from "./stub.ts";
 
-/** The repository: Pi Roam finds the plugin through its `package.json`. */
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
+/**
+ * A copy of what is published, which a test edits and applies. Pi Roam finds
+ * the plugin through its `package.json`.
+ */
+let copy: string;
 
 const kindOf = (id: string) =>
 	(id === "openrouter"
@@ -81,8 +94,13 @@ let place: WorkspaceId;
 
 before(async () => {
 	await startStub();
+	const artifacts = join(REPOSITORY, ".smoke-artifacts");
+	mkdirSync(artifacts, { recursive: true });
+	copy = mkdtempSync(join(artifacts, "roam-plugin-"));
+	for (const part of ["package.json", "dist", "roam"])
+		cpSync(join(REPOSITORY, part), join(copy, part), { recursive: true });
 	t = await testServer(
-		{ plugins: [REPOSITORY], modelCatalogOrigin: "https://pi.dev" },
+		{ plugins: [copy], modelCatalogOrigin: "https://pi.dev" },
 		context,
 	);
 	owner = await machineOwner(t, context);
@@ -113,6 +131,7 @@ after(async () => {
 	const errors = [...(t?.errors ?? [])];
 	await t?.close(context);
 	stopStub();
+	rmSync(copy, { recursive: true, force: true });
 	// A provider's own refusals are reported; they are what a test asked for.
 	assert.deepEqual(errors, [], "the server reported no failure");
 });
@@ -254,6 +273,72 @@ describe("a provider's key", () => {
 		t = await t.restart(context);
 		assert.equal(await keyOf("agnes", thing), NEXT_KEY);
 		assert.deepEqual(await modelsOf("agnes", thing), ["agnes-3.0-flash"]);
+	});
+});
+
+// Pi Roam takes the key out of its own providers' errors only; a plugin's are
+// kept in the conversation as the provider wrote them.
+describe("a key a provider's error repeats", () => {
+	const QUOTA = "insufficient_quota";
+	const failing = async (
+		id: string,
+		thing: ThingId,
+		key: string,
+		model: string,
+	) => {
+		stub.chats = [];
+		stub.refusals = [{ code: QUOTA, message: `Refused ${key}, sorry.` }];
+		const refused = await turn(thing, model, ", sorry.");
+		assert.equal(stub.chats[0]!.key, keyOfChat(id, key));
+		stub.breakOff = `Broke off at ${key}, sorry.`;
+		const broken = await turn(thing, model, ", sorry.");
+		stub.breakOff = undefined;
+		for (const said of [refused, broken]) {
+			assert.ok(!said.includes(key), said);
+			assert.match(said, /\[redacted\], sorry\./);
+		}
+	};
+	const keyOfChat = (id: string, key: string) =>
+		id === "cline" ? `workos:${key}` : key;
+
+	it("is not shown for an API key", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		await failing("agnes", thing, GOOD_KEY, "agnes-3.0-flash");
+	});
+
+	// TokenRouter's answers were rewritten already, on another path.
+	it("is not shown where answers are cleaned up too", async () => {
+		const thing = await make("tokenrouter", GOOD_KEY);
+		await failing("tokenrouter", thing, GOOD_KEY, "minimax/minimax-m3:free");
+	});
+
+	it("is not shown for an account's token, with or without its prefix", async () => {
+		const kilo = await make("kilo", "kilo-account");
+		const [model] = await modelsOf("kilo", kilo);
+		await failing("kilo", kilo, "kilo-account", model!);
+		const cline = await makeFrom(
+			"cline",
+			await finished("cline", {
+				type: "oauth",
+				access: "cline-secret-token",
+				refresh: "cline-refresh",
+				expires: Date.now() + 3_600_000,
+			}),
+		);
+		const [free] = await modelsOf("cline", cline);
+		await failing("cline", cline, "cline-secret-token", free!);
+	});
+
+	// `Headers` quotes a value it cannot carry.
+	it("is not shown when it cannot be sent at all", async () => {
+		await assert.rejects(
+			make("agnes", "topsecret\nmorsel"),
+			(error: Error & { data?: unknown }) => {
+				const shown = `${error.message} ${JSON.stringify(error)}`;
+				assert.doesNotMatch(shown, /topsecret|morsel/);
+				return true;
+			},
+		);
 	});
 });
 
@@ -459,14 +544,56 @@ describe("Infron's token-per-minute limit", () => {
 		assert.ok(waits()[0]! >= 5000, `waited ${waits()[0]} ms`);
 	});
 
-	// Waiting again and again here would hide the failure from Pi Roam, whose
-	// retries are counted and shown.
-	it("goes to Pi Roam's retries when it still holds after that", async () => {
+	// The request sent after the wait used the key, the access and the model
+	// list from before it.
+	it("is followed by a request with the key of then", async () => {
 		const thing = await make("infron", GOOD_KEY);
-		stub.refusals = [limit(1), limit(1)];
+		stub.refusals = [limit(4)];
+		await turn(
+			thing,
+			(await modelsOf("infron", thing))[0]!,
+			ANSWER,
+			async () => {
+				while (stub.chats.length === 0) await delay(20);
+				const attempt = await signedIn("infron", NEXT_KEY);
+				await holding("infron", thing, owner, (ref, ctx) =>
+					ref.signInAgain!({ attempt }, ctx),
+				);
+			},
+		);
+		assert.deepEqual(
+			stub.chats.map(({ key }) => key),
+			[GOOD_KEY, NEXT_KEY],
+		);
+	});
+
+	it("is followed by none for a paid model switched off meanwhile", async () => {
+		const thing = await make("infron", GOOD_KEY);
+		const setView = (view: "all" | "free") =>
+			holding("infron", thing, owner, (ref, ctx) =>
+				ref.setView!({ view }, ctx),
+			);
+		const free = await modelsOf("infron", thing);
+		await setView("all");
+		const paid = (await modelsOf("infron", thing)).find(
+			(model) => !free.includes(model),
+		)!;
+		stub.refusals = [limit(3)];
+		await turn(thing, paid, "", async () => {
+			while (stub.chats.length === 0) await delay(20);
+			await setView("free");
+			await delay(8000);
+		});
+		assert.equal(stub.chats.length, 1);
+	});
+
+	// The limit is per minute; a wait for days shows nothing and looks hung.
+	it("is not waited out beyond two minutes", async () => {
+		const thing = await make("infron", GOOD_KEY);
+		stub.refusals = [limit(121)];
 		await turn(thing, (await modelsOf("infron", thing))[0]!);
-		assert.equal(stub.chats.length, 3);
-		assert.ok(waits()[1]! >= 1900, `waited ${waits()[1]} ms`);
+		assert.equal(stub.chats.length, 2);
+		assert.ok(waits()[0]! < 20_000, `waited ${waits()[0]} ms`);
 	});
 
 	it("leaves other refusals to Pi Roam's retries", async () => {
@@ -603,25 +730,49 @@ describe("the free models of Pi Roam's OpenRouter", () => {
 		);
 	});
 
+	it("keep that provider's key out of an error that repeats it", async () => {
+		const thing = await view(await openRouter());
+		stub.refusals = [
+			{ code: "insufficient_quota", message: `Refused ${GOOD_KEY}, sorry.` },
+		];
+		const said = await turn(thing, FREE, ", sorry.");
+		assert.match(said, /\[redacted\], sorry\./);
+		assert.ok(!said.includes(GOOD_KEY), said);
+	});
+
 	// The view would otherwise hand its key to those the provider's owner
 	// keeps out.
-	it("need access to that provider itself", async () => {
-		const source = await openRouter();
-		await assert.rejects(view(source, outsider), /no access/);
-		await assert.rejects(view(await make("llm7")), /no access/);
-		const thing = await view(source);
-		await t.host.root(
+	const setRole = (
+		thing: ThingId,
+		party:
+			| { kind: "agent"; session: typeof session }
+			| Pick<PagePerson, "kind" | "person">,
+		role: "none",
+	) =>
+		t.host.root(
 			async (ctx) =>
 				withTicks(
 					await ctx.get(Workspace, { workspace: place }),
 					"share",
-				)!.setRole(
-					{ thing: source, party: { kind: "agent", session }, role: "none" },
-					ctx,
-				),
+				)!.setRole({ thing, party, role }, ctx),
 			context,
 			{ principal: owner },
 		);
+
+	it("need access to that provider itself", async () => {
+		const source = await openRouter();
+		await assert.rejects(view(source, outsider), /no access/);
+		await assert.rejects(view(await make("llm7")), /no access/);
+		// In the workspace, with a role that takes the provider away.
+		const kept = await person(
+			t,
+			{ name: "Kept out", in: [place], role: "editor" },
+			context,
+		);
+		await setRole(source, { kind: "person", person: kept.person }, "none");
+		await assert.rejects(view(source, kept), /no access/);
+		const thing = await view(source);
+		await setRole(source, { kind: "agent", session }, "none");
 		await assert.rejects(
 			holdView(thing, agent(), (ref, ctx) => ref.authorize!({}, ctx)),
 			/no access/,
@@ -691,6 +842,77 @@ describe("OpenCode's free lane", () => {
 		}
 		assert.match(String(relays()[0]), /^\d+$/);
 		assert.equal(new Set(relays()).size, 1);
+	});
+
+	const port = (thing: ThingId) =>
+		holding(
+			"opencode-free",
+			thing,
+			{ kind: "worker", session },
+			async (ref, ctx) =>
+				(await ref.authorize!({}, ctx)).env?.PI_FREE_RELAY_PORT,
+		);
+	const ask = async (to: string | undefined, signal?: AbortSignal) =>
+		fetch(`http://127.0.0.1:${to}/inference/v1/chat/completions`, {
+			method: "POST",
+			body: "{}",
+			signal,
+		});
+	const answers = (to: string | undefined) =>
+		ask(to, AbortSignal.timeout(2000)).then(
+			() => true,
+			() => false,
+		);
+	const gone = async (to: string | undefined) => {
+		for (let tries = 0; tries < 50; tries += 1) {
+			if (!(await answers(to))) return true;
+			await delay(100);
+		}
+		return false;
+	};
+	/** Edits the plugin and applies that: its code is loaded anew. */
+	const reload = async () => {
+		// A comment would build to the same code, which is kept.
+		const file = join(copy, "roam/server.ts");
+		const code = readFileSync(file, "utf8");
+		writeFileSync(file, code.replace("a person signs in", "$& now"));
+		await until(
+			t.plugins,
+			({ dirty }) => dirty.length > 0,
+			within("the edit to be seen", context),
+		);
+		await t.apply(context);
+	};
+
+	// Every edit and apply left one more Bun process behind.
+	it("stops its relay with the plugin, once its last answer ended", async () => {
+		const thing = await make("opencode-free");
+		const first = await port(thing);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		stub.hold = promise;
+		const live = await ask(first);
+		await reload();
+		const second = await port(thing);
+		assert.notEqual(second, first);
+		stub.hold = undefined;
+		assert.ok(await answers(first), "an answer still runs");
+		resolve();
+		assert.match(await live.text(), /\[DONE\]/);
+		assert.ok(await gone(first), "the relay ended");
+		await reload();
+		assert.ok(await gone(second), "the next one ended too");
+	});
+
+	// A server runs for weeks: Bun installed meanwhile was not looked for.
+	it("tries again after a start that failed", async () => {
+		const bun = process.env.PI_FREE_OPENCODE_BUN;
+		const thing = await make("opencode-free");
+		process.kill(Number((await ask(await port(thing))).headers.get("x-relay")));
+		await delay(500);
+		process.env.PI_FREE_OPENCODE_BUN = "/nowhere/bun";
+		assert.equal(await port(thing), undefined);
+		process.env.PI_FREE_OPENCODE_BUN = bun;
+		assert.match(String(await port(thing)), /^\d+$/);
 	});
 
 	// Without this the 429 reads as a used-up quota (#654).

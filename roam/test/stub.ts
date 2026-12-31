@@ -137,6 +137,10 @@ export const stub = {
 	answer: ANSWER,
 	/** Refusals the next chat requests get, in order. */
 	refusals: [] as { code: string; message: string }[],
+	/** The error the next answers break off with, instead of ending. */
+	breakOff: undefined as string | undefined,
+	/** Chat answers wait for this after their first part. */
+	hold: undefined as Promise<void> | undefined,
 	/** Cline's token refreshes so far, and whether they are refused. */
 	refreshes: 0,
 	refuseRefresh: false,
@@ -146,6 +150,8 @@ export const stub = {
 		stub.chats = [];
 		stub.answer = ANSWER;
 		stub.refusals = [];
+		stub.breakOff = undefined;
+		stub.hold = undefined;
 		stub.refreshes = 0;
 		stub.refuseRefresh = false;
 	},
@@ -162,7 +168,7 @@ const events = (response: ServerResponse, list: [string, object][]) => {
 		response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 };
 
-function chatCompletion(response: ServerResponse): void {
+async function chatCompletion(response: ServerResponse): Promise<void> {
 	const chunk = (delta: object, finish_reason: string | null) => ({
 		id: "1",
 		object: "chat.completion.chunk",
@@ -172,8 +178,13 @@ function chatCompletion(response: ServerResponse): void {
 	});
 	events(response, [
 		["message", chunk({ role: "assistant", content: stub.answer }, null)],
-		["message", chunk({}, "stop")],
 	]);
+	await stub.hold;
+	const last =
+		stub.breakOff === undefined
+			? chunk({}, "stop")
+			: { error: { code: "insufficient_quota", message: stub.breakOff } };
+	response.write(`data: ${JSON.stringify(last)}\n\n`);
 	response.end("data: [DONE]\n\n");
 }
 

@@ -67,8 +67,9 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { type Definition, definitionOf, fetchRoamModels } from "./built.ts";
 import { CatalogView, PROVIDER_KINDS, type ProviderKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { relayEnv } from "./opencode.ts";
+import { OpenCodeRelay } from "./opencode.ts";
 import { piFreePlugin } from "./plugin.ts";
+import { withoutKey } from "./secret.ts";
 
 /** Pi Roam's own times for a live catalog: a fresh one's age, and a retry. */
 const REFRESH_MS = 4 * 60 * 60 * 1000;
@@ -227,7 +228,8 @@ export async function listModels(
 		if (usable.length === 0) throw new Error("no chat models");
 		return { catalog: { models: usable, checkedAt: Date.now() }, free };
 	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error);
+		const said = error instanceof Error ? error.message : String(error);
+		const reason = used === anonymousKey ? said : withoutKey(said, used);
 		throw new PluginError(
 			piFreePlugin.id("list-failed"),
 			`pi-free: ${reason}`,
@@ -246,6 +248,10 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 		const pi = piProvider(definition);
 		const stored = StoredValue.at(object, thing as IdOf<ProviderKind>);
 		const secrets = object.get(Secrets, {});
+		const relay =
+			definition.client === "opencode"
+				? object.get(OpenCodeRelay, {})
+				: undefined;
 		const runtime = object.registry(ServerRuntime);
 		const schedule = new CheckSchedule();
 		const offered = object.derive([stored.value], ([{ listing, view }]) =>
@@ -294,8 +300,9 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 		const authorize = (ctx: Ctx<PiRoamPrincipal>): Promise<RequestAuth> => {
 			const run = tail.then(async () => {
 				const now = stored.value.value;
-				if (definition.client === "opencode") {
-					const env = await relayEnv(definition.baseUrl);
+				if (relay !== undefined) {
+					const { baseUrl } = definition;
+					const env = await relay.route({ baseUrl }, ctx);
 					return { auth: { apiKey: definition.anonymousKey ?? "" }, env };
 				}
 				return now.token === ""

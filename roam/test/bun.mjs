@@ -2,13 +2,23 @@
 /**
  * Stands in for Bun running `lib/opencode-relay.ts`'s script: forwards what it
  * gets to OpenCode (over `redirect.mjs`, so to the stub), names itself in a
- * header, and ends with its parent.
+ * header, says how many requests are open when asked to, and ends with its
+ * parent. `tests/opencode-relay.test.ts` runs the script itself on Bun.
  */
 
 import { createServer } from "node:http";
 import process from "node:process";
 
+let open = 0;
+const count = (change) => {
+	open += change;
+	if (process.env.PI_FREE_OPENCODE_RELAY_REPORT === "1")
+		console.log(`OPEN=${open}`);
+};
+
 const server = createServer(async (request, response) => {
+	count(1);
+	response.on("close", () => count(-1));
 	const parts = [];
 	for await (const part of request) parts.push(part);
 	const { host: _host, connection: _connection, ...headers } = request.headers;
@@ -21,8 +31,10 @@ const server = createServer(async (request, response) => {
 	});
 	response.writeHead(answer.status, {
 		"content-type": answer.headers.get("content-type") ?? "",
+		"x-relay": String(process.pid),
 	});
-	response.end(Buffer.from(await answer.arrayBuffer()));
+	for await (const part of answer.body) response.write(part);
+	response.end();
 });
 server.listen(0, "127.0.0.1", () => {
 	console.log(`PORT=${server.address().port}`);

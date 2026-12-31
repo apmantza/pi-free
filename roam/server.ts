@@ -37,6 +37,7 @@ import {
 	serveProviderData,
 	startOf,
 } from "./data.ts";
+import { serveOpenCodeRelay } from "./opencode.ts";
 import {
 	OPENROUTER_FREE_DEFINITIONS,
 	serveOpenRouterFree,
@@ -44,6 +45,7 @@ import {
 import { piFreePlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
+	serveOpenCodeRelay(host);
 	serveProviderData(host);
 	serveOpenRouterFree(host);
 

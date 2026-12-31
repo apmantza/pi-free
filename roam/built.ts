@@ -121,8 +121,9 @@ type RelayRoute = {
 export const relay = openCodeRelay as {
 	openCodeRelayRoute(
 		baseUrl: string,
-		options: { readonly idleTtlMs: number },
+		options: { readonly remoteRequests: true },
 	): Promise<RelayRoute>;
+	retireOpenCodeRelay(): void;
 	getOpenCodeRelayBaseUrl(url: string, port: number): string | undefined;
 };
 

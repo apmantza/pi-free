@@ -6,7 +6,7 @@
  * replay of a captured CLI request) receives 429 FreeUsageLimitError. The
  * relay defers the hop to bun's TLS stack on a loopback child.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	afterAll,
 	afterEach,
@@ -436,6 +436,15 @@ describe("opencode-relay child lifecycle (stub bun)", () => {
 
 	// A hung start charged the whole readiness window on every later turn, and
 	// the child survived: a host binary that ignores BUN_BE_BUN never binds.
+	// A Pi Roam server runs for weeks; Bun may be installed meanwhile.
+	it("starts anew after a failure for requests of other processes", async () => {
+		const start = (bunCommand: string) =>
+			getOpenCodeRelay({ bunCommand, remoteRequests: true });
+		const failed = start("/nowhere/bun");
+		await expect(failed.ready(1000)).rejects.toThrow("ENOENT");
+		expect(start("/nowhere/bun")).not.toBe(failed);
+	});
+
 	it("retires a start that misses the readiness window", async () => {
 		const stub = join(mkdtempSync(join(fixtures, "stub-")), "hung.mjs");
 		writeFileSync(stub, `setInterval(() => {}, 1 << 30);`);
@@ -487,6 +496,8 @@ describeBun("opencode-relay passthrough (real bun)", () => {
 	let sawCliHeader: string | undefined;
 	const gzipText = `data: ${"compressed SSE ".repeat(100)}\n\n`;
 	const pending = new Map<string, http.ServerResponse>();
+	/** Answers a test ends itself. */
+	const openEnded: http.ServerResponse[] = [];
 	beforeAll(async () => {
 		upstream = http.createServer((req, res) => {
 			let body = "";
@@ -499,7 +510,13 @@ describeBun("opencode-relay passthrough (real bun)", () => {
 					typeof req.headers["x-opencode-client"] === "string"
 						? req.headers["x-opencode-client"]
 						: undefined;
-				if (req.url?.endsWith("/slow-first-byte")) {
+				if (req.url?.endsWith("/open-ended")) {
+					res.writeHead(200, { "content-type": "text/event-stream" });
+					res.write("first,");
+					openEnded.push(res);
+				} else if (req.url?.endsWith("/silent")) {
+					openEnded.push(res);
+				} else if (req.url?.endsWith("/slow-first-byte")) {
 					setTimeout(() => {
 						res.writeHead(200, { "content-type": "text/event-stream" });
 						res.end("late");
@@ -779,6 +796,70 @@ describeBun("opencode-relay passthrough (real bun)", () => {
 		expect(getOpenCodeRelay()).toBe(replacement);
 		release();
 	}, 20_000);
+
+	// On Pi Roam the sessions' workers send the requests. The server cannot see
+	// one end, so its idle rule cut answers that ran longer, and a reload that
+	// waited for none of them left its child behind.
+	describe("for requests of other processes", () => {
+		const start = async () => {
+			resetOpenCodeRelayForTest();
+			const remote = getOpenCodeRelay({ idleTtlMs: 300, remoteRequests: true });
+			const port = await remote.ready(8000);
+			return { remote, url: `http://127.0.0.1:${port}/inference/v1/` };
+		};
+		const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+		const stopped = (remote: OpenCodeRelay) =>
+			vi.waitFor(() => expect(remote.port()).toBeUndefined(), 5000);
+
+		it("is held through an answer, then stops when idle", async () => {
+			const { remote, url } = await start();
+			const answer = await fetch(`${url}open-ended`);
+			await wait(1500);
+			expect(remote.port()).toBeDefined();
+			openEnded.at(-1)!.end("last");
+			await expect(answer.text()).resolves.toBe("first,last");
+			await stopped(remote);
+		}, 20_000);
+
+		it("is held through a wait for the first byte", async () => {
+			const { remote, url } = await start();
+			const answer = fetch(`${url}silent`);
+			await wait(1500);
+			expect(remote.port()).toBeDefined();
+			openEnded.at(-1)!.end("late");
+			expect(await (await answer).text()).toBe("late");
+			await stopped(remote);
+		}, 20_000);
+
+		it("finishes an answer when retired, then stops", async () => {
+			const { remote, url } = await start();
+			const answer = await fetch(`${url}open-ended`);
+			await wait(100);
+			retireOpenCodeRelay();
+			await wait(1500);
+			openEnded.at(-1)!.end("last");
+			await expect(answer.text()).resolves.toBe("first,last");
+			await stopped(remote);
+		}, 20_000);
+
+		it.each(["open-ended", "silent"])(
+			"is not held by a process that died during %s",
+			async (path) => {
+				const { remote, url } = await start();
+				const client = spawn(process.execPath, [
+					"-e",
+					`fetch(${JSON.stringify(url + path)}).then((r) => r.text())`,
+				]);
+				const before = openEnded.length;
+				await vi.waitFor(() => expect(openEnded.length).toBe(before + 1), 5000);
+				await wait(500);
+				expect(remote.port()).toBeDefined();
+				client.kill("SIGKILL");
+				await stopped(remote);
+			},
+			20_000,
+		);
+	});
 
 	// #631: Bun decoded gzip but kept its encoding header (double decode).
 	// Preserve the encoded wire bytes instead of rewriting body metadata.

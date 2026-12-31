@@ -20,5 +20,7 @@ Install it with `pi-roam plugin install npm:pi-free`, then add a provider as
 you add Pi Roam's own.
 
 Auto-fallback, quota display and the `/free-*` commands belong to pi-free's Pi
-extension and are not part of this plugin. Nothing is shared between the two:
-keys saved for Pi are not read here.
+extension and are not part of this plugin. Keys and settings saved for Pi are
+not read here. The two do share a log: catalog and Bun relay problems are
+written to `~/.pi/free.log` on the machine Pi Roam runs on, unless
+`PI_FREE_FILE_LOG=false` is set.

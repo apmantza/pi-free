@@ -161,6 +161,13 @@ interface RelayStartOptions {
 	childArgs?: string[];
 	/** Idle TTL before the child is stopped. Default 5 minutes. */
 	idleTtlMs?: number;
+	/**
+	 * Other processes send the requests (Pi Roam's session workers), so nothing
+	 * here holds the child through one: the child then says how many it has
+	 * open, and that holds it. A failed start is also tried again at the next
+	 * call, as such a host runs for weeks and Pi does not.
+	 */
+	remoteRequests?: boolean;
 }
 
 type Waiter = { resolve: (port: number) => void; reject: (e: Error) => void };
@@ -173,7 +180,7 @@ const relayUpstream = (): string => {
 let _singleton: Relay | undefined;
 
 export function getOpenCodeRelay(options?: RelayStartOptions): OpenCodeRelay {
-	if (!_singleton) {
+	if (!_singleton || _singleton.startsAgain()) {
 		_singleton = new Relay(options ?? {});
 	}
 	_singleton.touch();
@@ -284,8 +291,12 @@ class Relay implements OpenCodeRelay {
 	private stopped = false;
 	private retiring = false;
 	private activeRequests = 0;
+	private readonly remoteRequests: boolean;
+	/** The requests the child has open, as it last said (`remoteRequests`). */
+	private openInChild = 0;
 
 	constructor(options: RelayStartOptions) {
+		this.remoteRequests = options.remoteRequests ?? false;
 		this.idleTtlMs = options.idleTtlMs ?? 5 * 60_000;
 		this.bunCommand = options.bunCommand ?? resolveBunCommand();
 		this.childArgs = options.childArgs ?? ["-e", OPENCODE_RELAY_SCRIPT];
@@ -315,6 +326,7 @@ class Relay implements OpenCodeRelay {
 					PI_FREE_OPENCODE_RELAY_UPSTREAM: relayUpstream(),
 					// A Bun-compiled host runs as plain Bun instead of its own entry.
 					BUN_BE_BUN: "1",
+					...(this.remoteRequests && { PI_FREE_OPENCODE_RELAY_REPORT: "1" }),
 				},
 				// The child's stdin is a lifetime fence: parent death closes the
 				// pipe even when an exit hook cannot run (e.g. SIGKILL).
@@ -329,6 +341,15 @@ class Relay implements OpenCodeRelay {
 		let stdoutBuf = "";
 		child.stdout?.on("data", (chunk: Buffer) => {
 			stdoutBuf += chunk.toString();
+			if (this.remoteRequests && this.boundPort !== undefined) {
+				const lines = stdoutBuf.split("\n");
+				stdoutBuf = lines.pop() ?? "";
+				const open = lines.filter((line) => line.startsWith("OPEN=")).at(-1);
+				if (open === undefined) return;
+				this.openInChild = Number(open.slice("OPEN=".length));
+				this.armIdleTimer();
+				return;
+			}
 			const match = /PORT=(\d+)/u.exec(stdoutBuf);
 			if (match && this.boundPort === undefined) {
 				this.boundPort = Number(match[1]);
@@ -381,7 +402,7 @@ class Relay implements OpenCodeRelay {
 	private armIdleTimer(): void {
 		if (this.idleTimer) clearTimeout(this.idleTimer);
 		this.idleTimer = undefined;
-		if (this.stopped || this.activeRequests > 0) return;
+		if (this.stopped || this.activeRequests + this.openInChild > 0) return;
 		if (this.retiring) {
 			this.stop();
 			return;
@@ -396,6 +417,11 @@ class Relay implements OpenCodeRelay {
 
 	port(): number | undefined {
 		return this.boundPort;
+	}
+
+	/** Whether the next caller gets a new child instead of this failed one. */
+	startsAgain(): boolean {
+		return this.remoteRequests && this.stopped;
 	}
 
 	ready(timeoutMs: number): Promise<number> {
@@ -465,17 +491,29 @@ class Relay implements OpenCodeRelay {
  * The relay child script, run as `bun -e <script>`. Prints `PORT=<n>` on
  * stdout so the parent knows the ephemeral loopback port. Only paths matching
  * ALLOW are forwarded (fail-closed gate); the response body is streamed
- * verbatim so SSE chunks pass through without buffering.
+ * verbatim so SSE chunks pass through without buffering. With
+ * PI_FREE_OPENCODE_RELAY_REPORT it also prints `OPEN=<n>`, the requests it has
+ * open, when one arrives and, looked at each second, when that changes: Bun
+ * counts one until its answer or its client's connection ended.
  */
 export const OPENCODE_RELAY_SCRIPT = `
 const UP = (process.env.PI_FREE_OPENCODE_RELAY_UPSTREAM || "https://opencode.ai").replace(/\\/+$/, "");
 const ALLOW = /^\\/(zen|inference)\\/v1(\\/|$)/;
+let told = 0;
+let looking;
+const report = () => {
+  const open = server.pendingRequests;
+  if (open !== told) console.log("OPEN=" + (told = open));
+  if (open === 0) looking = clearInterval(looking);
+  else looking ??= setInterval(report, 1000);
+};
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   // The default 10 s closes a slow model's silent response. pi owns deadlines.
   idleTimeout: 0,
   async fetch(req) {
+    if (process.env.PI_FREE_OPENCODE_RELAY_REPORT) report();
     const u = new URL(req.url);
     if (!ALLOW.test(u.pathname)) {
       return new Response(undefined, { status: 404 });
