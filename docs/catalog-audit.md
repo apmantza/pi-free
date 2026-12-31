@@ -13,6 +13,10 @@ Each provider's live `/models` endpoint is fetched (stored credential from `~/.p
 
 Counts drift as providers change their catalogs — treat every audit below as a verified snapshot, never a guarantee. Providers whose credentials are unavailable are listed as "not audited" rather than guessed. Never print or commit API keys during an audit.
 
+## 2026-12-31 — 2.12.0 carry-over
+
+The maintainer chose not to audit again for 2.12.0, six days after the last audit. The 2.11.0 snapshot below stays in force: how pi-free tells free from paid did not change, and only LLM7 left the list. No fresh full audit is claimed.
+
 ## 2026-12-25 — 2.11.0 live audit
 
 Run by the maintainer's orchestrator on 2026-12-25 against master `3995867` through real Pi 1.10.0, in a clean home: each provider's catalog was loaded by pi-free's own refresh with the stored credential where one exists, counted in the free and full views, and one tool-calling turn was attempted on a free model. "Free / published" counts chat models after pi-free's own filters. A live turn is a dated observation, not a guarantee. Per-model lists are in [free_models.md](free_models.md).

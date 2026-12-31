@@ -1,6 +1,6 @@
 {
 	"name": "pi-free",
-	"version": "2.11.0",
+	"version": "2.12.0",
 	"description": "AI model providers for Pi and Pi Roam with free model filtering and dynamic model fetching",
 	"keywords": [
 		"cline",
