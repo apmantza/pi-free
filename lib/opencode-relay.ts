@@ -481,7 +481,8 @@ class Relay implements OpenCodeRelay {
 		this.settleWaiter(undefined, new Error("opencode-relay stopped"));
 		const child = this.child;
 		this.child = undefined;
-		if (child && child.exitCode === null) {
+		// One that could not start has no pid, and on Windows its kill() throws.
+		if (child?.pid !== undefined && child.exitCode === null) {
 			child.kill();
 		}
 	}

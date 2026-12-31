@@ -26,7 +26,7 @@ const server = createServer(async (request, response) => {
 	delete headers["transfer-encoding"];
 	// A test stand-in: only the tests send requests here, and `redirect.mjs`
 	// takes them to the stub. NOSONAR (jssecurity:S5144)
-	const address = `https://opencode.ai${request.url}`;
+	const address = `https://opencode.ai/${request.url.slice(1)}`;
 	const init = {
 		method: request.method,
 		headers: { ...headers, "x-relay": String(process.pid) },
