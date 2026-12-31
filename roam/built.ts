@@ -96,6 +96,13 @@ export async function fetchRoamModels(
 	};
 }
 
+/** Whether a model of OpenRouter's catalog is free (`lib/free-models.ts`). */
+export const isOpenRouterFreeModel = free.isOpenRouterFreeModel as (model: {
+	id: string;
+	name: string;
+	cost: { input: number; output: number };
+}) => boolean;
+
 export const definitionStreams = streams.definitionStreams as (
 	definition: Definition,
 	protocols: Record<

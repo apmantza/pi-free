@@ -6,8 +6,12 @@ import {
 	Translations,
 } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { messages as providersMessages } from "@earendil-works/pi-roam/v1/providers";
 import {
+	messages as providersMessages,
+	type ProviderId,
+} from "@earendil-works/pi-roam/v1/providers";
+import {
+	ChoiceRow,
 	ErrorLine,
 	type MakeProps,
 	NeurologyIcon,
@@ -20,6 +24,7 @@ import {
 	useAction,
 	useMakeState,
 	useMessages,
+	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
 import {
@@ -28,7 +33,12 @@ import {
 	PromptCacheSettings,
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
-import { PROVIDER_KINDS, type ProviderKind } from "./contract.ts";
+import {
+	OpenRouter,
+	OpenRouterFree,
+	PROVIDER_KINDS,
+	type ProviderKind,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { RoamProvider } from "./providers.ts";
 
@@ -38,6 +48,8 @@ const SETTINGS_READ = [
 	"modelsRefreshedAt",
 	"promptCache",
 ] as const;
+
+const OPENROUTER_READ = ["models", "modelsRefreshedAt", "promptCache"] as const;
 
 /** The built-in kinds' make step, which an optional key may leave empty. */
 function makeForm({ name, signIn, keyUrl }: RoamProvider, Kind: ProviderKind) {
@@ -153,6 +165,74 @@ function settingsPart({ name, signIn }: RoamProvider, Kind: ProviderKind) {
 	};
 }
 
+/** Which OpenRouter provider to show the free models of; the nearest first. */
+function OpenRouterFreeMake({
+	workspace,
+	onState,
+	blocked,
+}: MakeProps<InputOf<typeof OpenRouterFree>>) {
+	const { t } = useMessages(messages);
+	const listed = useThings(workspace, { kind: OpenRouter });
+	const rows = listed.kind === "ready" ? listed.rows : [];
+	const [chosen, setChosen] = useState<string>();
+	const provider = (chosen ?? rows.at(-1)?.thing) as ProviderId | undefined;
+	useMakeState(
+		onState,
+		() =>
+			provider !== undefined
+				? { kind: "ready", input: { provider } }
+				: listed.kind === "loading"
+					? { kind: "waiting" }
+					: { kind: "missing", line: t("addOpenRouter") },
+		[provider, listed.kind, t],
+	);
+	return (
+		<div inert={blocked}>
+			<RowNote>
+				{t(rows.length > 0 ? "openRouterFreeHint" : "addOpenRouter")}
+			</RowNote>
+			{rows.length < 2 ? null : (
+				<RowList>
+					{rows.map(({ thing, name }) => (
+						<ChoiceRow
+							current={thing === provider}
+							Icon={NeurologyIcon}
+							key={thing}
+							name={name}
+							onChoose={() => setChosen(thing)}
+						/>
+					))}
+				</RowList>
+			)}
+		</div>
+	);
+}
+
+/** Its key, sign-in and refresh are the OpenRouter provider's own. */
+function OpenRouterFreeSettings({
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof OpenRouterFree, typeof OPENROUTER_READ>) {
+	const { t } = useMessages(messages);
+	const manage = readOnly ? undefined : held.can.manage;
+	const { models, modelsRefreshedAt, promptCache } = held.data;
+	return (
+		<>
+			<RowNote>{t("openRouterFreeHint")}</RowNote>
+			<RowList>
+				<ModelsRow models={models.rows} providerName="OpenRouter" />
+				<ModelsRefreshedRow refreshedAt={modelsRefreshedAt} />
+			</RowList>
+			<PromptCacheSettings
+				promptCache={promptCache}
+				provider={thing}
+				set={manage?.setPromptCache}
+			/>
+		</>
+	);
+}
+
 export default defineFacet((_host, self) => {
 	for (const { provider, Kind } of PROVIDER_KINDS) {
 		thingPage(self, Kind, {
@@ -167,5 +247,13 @@ export default defineFacet((_host, self) => {
 			},
 		});
 	}
+	thingPage(self, OpenRouterFree, {
+		title: messages.message("openRouterFree"),
+		icon: NeurologyIcon,
+		configuration: true,
+		views: [],
+		make: { component: OpenRouterFreeMake },
+		settings: { component: OpenRouterFreeSettings, read: OPENROUTER_READ },
+	});
 	self.contribute(Translations, messages.translations);
 });

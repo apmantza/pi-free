@@ -89,6 +89,13 @@ const CATALOGS: Record<string, unknown> = {
 			zen("jev-free", 0, "decision"),
 		],
 	},
+	"openrouter.ai": {
+		data: [
+			row("z-ai/glm-5.3:free", 0),
+			row("openrouter/auto", 0),
+			row("z-ai/glm-5", 0.000001),
+		],
+	},
 	"api-gateway.merge.dev": {
 		data: [mergeModel("nvidia/nemotron", 0), mergeModel("openai/gpt-5", 1)],
 	},
@@ -233,6 +240,8 @@ const server = createServer(async (request, response) => {
 	const bearer = request.headers.authorization?.slice("Bearer ".length);
 
 	if (host === "models.dev") return json(response, {}, 503);
+	// Pi Roam's own catalogs: none newer than the ones it ships.
+	if (host === "pi.dev") return json(response, {}, 404);
 	if (path.endsWith("/chat/completions") || path.endsWith("/messages")) {
 		stub.chats.push({
 			at: Date.now(),

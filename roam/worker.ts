@@ -12,6 +12,7 @@ import {
 	createProvider,
 	envApiKeyAuth,
 	googleGenerativeAIApi,
+	loadProvider,
 	normalizeContext,
 	openAICompletionsApi,
 	openAIResponsesApi,
@@ -20,7 +21,7 @@ import {
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { type Definition, definitionOf, definitionStreams } from "./built.ts";
-import { PROVIDER_KINDS } from "./contract.ts";
+import { OpenRouterFree, PROVIDER_KINDS } from "./contract.ts";
 import { openCodeRequests } from "./opencode.ts";
 
 /** The provider's requests: its headers, protocols, payload and clean-up. */
@@ -87,9 +88,13 @@ function answered(
 
 export default defineFacet((_host, self) => {
 	for (const { Kind } of PROVIDER_KINDS) thingHarness(self, Kind);
-	self.contribute(
-		ModelProviderCode,
-		PROVIDER_KINDS.map(({ provider: { providerId: id, name }, Kind }) => ({
+	thingHarness(self, OpenRouterFree);
+	self.contribute(ModelProviderCode, [
+		{
+			kind: OpenRouterFree.name,
+			load: async () => (await loadProvider("openrouter"))!,
+		},
+		...PROVIDER_KINDS.map(({ provider: { providerId: id, name }, Kind }) => ({
 			kind: Kind.name,
 			load: async () =>
 				createProvider({
@@ -100,5 +105,5 @@ export default defineFacet((_host, self) => {
 					api: requests(definitionOf(id)),
 				}),
 		})),
-	);
+	]);
 });

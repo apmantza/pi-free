@@ -12,6 +12,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Credential,
 	type Ctx,
+	type IdOf,
 	idOf,
 	type PiRoamPrincipal,
 	type Reference,
@@ -22,6 +23,7 @@ import {
 	until,
 	uuidv7,
 	withTicks,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
@@ -48,8 +50,9 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { PROVIDER_KINDS } from "../contract.ts";
+import { OpenRouter, OpenRouterFree, PROVIDER_KINDS } from "../contract.ts";
 import { definitionOf } from "../built.ts";
+import type { ProviderKind } from "../contract.ts";
 import {
 	ANSWER,
 	GOOD_KEY,
@@ -63,7 +66,10 @@ import {
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 
 const kindOf = (id: string) =>
-	PROVIDER_KINDS.find(({ provider }) => provider.providerId === id)!.Kind;
+	(id === "openrouter"
+		? OpenRouter
+		: PROVIDER_KINDS.find(({ provider }) => provider.providerId === id)!
+				.Kind) as ProviderKind;
 
 let t: TestServer;
 let owner: PagePerson;
@@ -75,7 +81,10 @@ let place: WorkspaceId;
 
 before(async () => {
 	await startStub();
-	t = await testServer({ plugins: [REPOSITORY] }, context);
+	t = await testServer(
+		{ plugins: [REPOSITORY], modelCatalogOrigin: "https://pi.dev" },
+		context,
+	);
 	owner = await machineOwner(t, context);
 	place = await asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
@@ -487,6 +496,149 @@ describe("Infron's token-per-minute limit", () => {
 		});
 		await delay(4500);
 		assert.equal(stub.chats.length, 1);
+	});
+});
+
+describe("the free models of Pi Roam's OpenRouter", () => {
+	const FREE = "z-ai/glm-5.3:free";
+
+	/** Pi Roam's OpenRouter with the models its key may use. */
+	const openRouter = async (): Promise<ThingId> => {
+		const thing = await make("openrouter", GOOD_KEY);
+		await holding("openrouter", thing, owner, (ref, ctx) =>
+			ref.refreshModels!({}, ctx),
+		);
+		return thing;
+	};
+	/** A free view over OpenRouter provider `source`, made by `by`. */
+	const view = (source: ThingId, by = owner): Promise<ThingId> =>
+		asServer(async (ctx) => {
+			const { thing } = await makeThing(
+				await ctx.get(Things, {}),
+				OpenRouterFree,
+				{
+					workspace: place,
+					name: "free",
+					input: { provider: source as ProviderId },
+					by: { kind: "person", person: by.person },
+				},
+				ctx,
+			);
+			return thing;
+		});
+	const holdView = <T>(
+		thing: ThingId,
+		principal: PiRoamPrincipal,
+		fn: (
+			ref: Reference<typeof OpenRouterFree.contract>,
+			ctx: Ctx<PiRoamPrincipal>,
+		) => Promise<T>,
+	): Promise<T> =>
+		t.host.root(
+			async (ctx) =>
+				fn(
+					await ctx.get(OpenRouterFree.contract, {
+						workspace: place,
+						thing: thing as IdOf<typeof OpenRouterFree>,
+					}),
+					ctx,
+				),
+			context,
+			{ principal },
+		);
+	const agent = () => ({ kind: "worker", session }) as const;
+	const listed = (thing: ThingId) =>
+		holdView(thing, owner, async (ref, ctx) => {
+			const models = await ref.models.watch(ctx);
+			const { rows } = models.value;
+			await models.stop();
+			return rows.map(({ model }) => model as string);
+		});
+	const defined = (thing: ThingId, model: string) =>
+		asServer(async (ctx) =>
+			(await t.host.registry(ModelDefinitions, ctx)).value
+				.get(OpenRouterFree.name)!
+				.value.definition(thing as ProviderId, model as ModelId, ctx),
+		);
+
+	modelProviderCases("openrouter-free", async () => ({
+		host: t.host,
+		Kind: OpenRouterFree,
+		workspace: place,
+		provider: (await view(await openRouter())) as ProviderId,
+		maker: owner,
+		reader,
+		outsider,
+		agent: agent(),
+	}));
+
+	// `openrouter/auto` is listed at no cost and bills the model it picks.
+	it("are the only ones it lists or gives by name", async () => {
+		const source = await openRouter();
+		const thing = await view(source);
+		const all = await modelsOf("openrouter", source);
+		const free = await listed(thing);
+		assert.deepEqual(all, ["openrouter/auto", "z-ai/glm-5", FREE]);
+		assert.deepEqual(free, [FREE]);
+		assert.equal(await defined(thing, "openrouter/auto"), undefined);
+		assert.equal(((await defined(thing, FREE)) as { id: string }).id, FREE);
+	});
+
+	it("answer with that provider's key, also a later one", async () => {
+		const source = await openRouter();
+		const thing = await view(source);
+		await turn(thing, FREE);
+		const attempt = await signedIn("openrouter", NEXT_KEY);
+		await holding("openrouter", source, owner, (ref, ctx) =>
+			ref.signInAgain!({ attempt }, ctx),
+		);
+		await turn(thing, FREE);
+		assert.deepEqual(
+			stub.chats.map(({ url, key, body }) => [url, key, body.model]),
+			[GOOD_KEY, NEXT_KEY].map((key) => [
+				"https://openrouter.ai/api/v1/chat/completions",
+				key,
+				FREE,
+			]),
+		);
+	});
+
+	// The view would otherwise hand its key to those the provider's owner
+	// keeps out.
+	it("need access to that provider itself", async () => {
+		const source = await openRouter();
+		await assert.rejects(view(source, outsider), /no access/);
+		await assert.rejects(view(await make("llm7")), /no access/);
+		const thing = await view(source);
+		await t.host.root(
+			async (ctx) =>
+				withTicks(
+					await ctx.get(Workspace, { workspace: place }),
+					"share",
+				)!.setRole(
+					{ thing: source, party: { kind: "agent", session }, role: "none" },
+					ctx,
+				),
+			context,
+			{ principal: owner },
+		);
+		await assert.rejects(
+			holdView(thing, agent(), (ref, ctx) => ref.authorize!({}, ctx)),
+			/no access/,
+		);
+	});
+
+	it("are gone once that provider is removed", async () => {
+		const source = await openRouter();
+		const thing = await view(source);
+		assert.ok((await listed(thing)).length > 0);
+		await asServer(async (ctx) =>
+			(await ctx.get(Things, {})).remove({ thing: source }, ctx),
+		);
+		await delay(200);
+		assert.deepEqual(await listed(thing), []);
+		t = await t.restart(context);
+		assert.deepEqual(await listed(thing), []);
 	});
 });
 

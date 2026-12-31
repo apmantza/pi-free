@@ -14,6 +14,12 @@ export const messages = piFreePlugin.messages({
 		showPaidHint:
 			"Off: only the models the provider gives free are listed and can be used.",
 		keyMissing: (name: string) => `${name} needs an API key.`,
+		openRouterFree: "OpenRouter (free models)",
+		openRouterFreeHint:
+			"Shows only the free models of an OpenRouter provider you already have, with its key.",
+		addOpenRouter: "Add OpenRouter first, then this one.",
+		noOpenRouter:
+			"You have no access to the OpenRouter provider these models come from.",
 		listFailed: (name: string, reason: string) =>
 			`${name} did not list its models: ${reason}`,
 	},
@@ -29,6 +35,12 @@ export const messages = piFreePlugin.messages({
 		showPaidHint:
 			"Aus: Nur die kostenlosen Modelle des Anbieters werden gelistet und sind nutzbar.",
 		keyMissing: (name: string) => `${name} benötigt einen API-Schlüssel.`,
+		openRouterFree: "OpenRouter (kostenlose Modelle)",
+		openRouterFreeHint:
+			"Zeigt nur die kostenlosen Modelle eines vorhandenen OpenRouter-Anbieters und verwendet dessen Schlüssel.",
+		addOpenRouter: "Füge zuerst OpenRouter hinzu, dann diesen Anbieter.",
+		noOpenRouter:
+			"Du hast keinen Zugriff auf den OpenRouter-Anbieter dieser Modelle.",
 		listFailed: (name: string, reason: string) =>
 			`${name} hat keine Modelle gelistet: ${reason}`,
 	},

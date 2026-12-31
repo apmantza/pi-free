@@ -37,10 +37,15 @@ import {
 	serveProviderData,
 	startOf,
 } from "./data.ts";
+import {
+	OPENROUTER_FREE_DEFINITIONS,
+	serveOpenRouterFree,
+} from "./openrouter.ts";
 import { piFreePlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
 	serveProviderData(host);
+	serveOpenRouterFree(host);
 
 	for (const { definition, Kind, StoredValue } of PROVIDERS) {
 		const { providerId: id, name } = definition;
@@ -146,11 +151,15 @@ export default defineFacet((host, self) => {
 			},
 		),
 	);
-	self.contribute(
-		ModelDefinitions,
-		PROVIDERS.map(({ definition, Kind }) => ({
+	self.contribute(ModelDefinitions, [
+		OPENROUTER_FREE_DEFINITIONS,
+		...PROVIDERS.map(({ definition, Kind }) => ({
 			kind: Kind.name,
-			definition: async (thing, model, ctx) => {
+			definition: async (
+				thing: ThingId,
+				model: string,
+				ctx: Ctx<PiRoamPrincipal>,
+			) => {
 				const data = await ctx.get(ProviderData, {
 					thing,
 					provider: definition.providerId,
@@ -160,5 +169,5 @@ export default defineFacet((host, self) => {
 					| undefined;
 			},
 		})),
-	);
+	]);
 });

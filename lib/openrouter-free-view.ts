@@ -39,12 +39,12 @@ import type {
 import { toggleModelViewOverride } from "../config.ts";
 import { PROVIDER_OPENROUTER } from "../constants.ts";
 import { recordAction } from "./action-log.ts";
+import { isOpenRouterFreeModel } from "./free-models.ts";
 import { createLogger, withRunId } from "./logger.ts";
 import {
 	type LegacyHostRegistry,
 	refetchOnLegacyHost,
 } from "./native-provider.ts";
-import { isForCoding } from "./not-for-coding.ts";
 import { type ModelView, resolveModelView } from "./registry.ts";
 import { saveOrNotify } from "./save-or-notify.ts";
 import { wrapSessionStartHandler } from "./session-start-metrics.ts";
@@ -64,29 +64,6 @@ export interface OpenRouterCatalogSource {
 	getAvailable(): Model<Api>[];
 	/** Pi >=1.x; older hosts list chat models only. */
 	getModelsOfType?(type: "image" | "classifier", provider: string): unknown;
-}
-
-/**
- * Free on OpenRouter = zero prompt AND completion price AND published as
- * free (`:free` id, or "free" in the name, e.g. `openrouter/free`).
- * Zero cost alone is not enough: OpenRouter lists routers
- * (`openrouter/auto`, `openrouter/fusion`, …) at $0 that bill the model
- * they route to. Judged per model, never against the list it sits in, so a
- * free-only list cannot be re-judged into a different answer (the Route B
- * trap of `isFreeModel`). A free model that cannot drive a coding agent is
- * left out too.
- */
-export function isOpenRouterFreeModel(model: {
-	id: string;
-	name: string;
-	cost: { input: number; output: number };
-}): boolean {
-	return (
-		model.cost.input === 0 &&
-		model.cost.output === 0 &&
-		(model.id.endsWith(":free") || model.name.toLowerCase().includes("free")) &&
-		isForCoding(model.id)
-	);
 }
 
 /** Ids the free view took out of Pi's list, which then no longer shows them. */

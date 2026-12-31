@@ -38,10 +38,10 @@ import { setupBuiltInProviderToggles } from "./lib/built-in-toggle.ts";
 import {
 	applyOpenRouterView,
 	notifyViewRefused,
-	isOpenRouterFreeModel,
 	type OpenRouterCatalogSource,
 	setupOpenRouterFreeView,
 } from "./lib/openrouter-free-view.ts";
+import { isOpenRouterFreeModel } from "./lib/free-models.ts";
 import { recordAction } from "./lib/action-log.ts";
 import { createLogger, flushLogsSync, withRunId } from "./lib/logger.ts";
 import {

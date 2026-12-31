@@ -9,8 +9,10 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import {
+	builtInKindOf,
 	ModelProvider,
 	ModelProviderInput,
+	ProviderId,
 	messages as providersMessages,
 } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
@@ -50,3 +52,15 @@ export const PROVIDER_KINDS = ROAM_PROVIDERS.map((provider) => ({
 	provider,
 	Kind: providerKind(provider.providerId),
 }));
+
+/** Pi Roam's own OpenRouter provider. */
+export const OpenRouter = builtInKindOf("openrouter")!;
+
+/** The free models of one of those (`roam/openrouter.ts`). */
+export const OpenRouterFree = piFreePlugin.thing("openrouter-free", {
+	implements: ModelProvider,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	ticks: {},
+	input: obj({ provider: ProviderId }),
+});

@@ -8,8 +8,8 @@ import { createReadStream } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { PROVIDER_OPENROUTER } from "../constants.ts";
+import { isOpenRouterFreeModel } from "./free-models.ts";
 import {
-	isOpenRouterFreeModel,
 	isOpenRouterPaidModel,
 	type OpenRouterCatalogSource,
 } from "./openrouter-free-view.ts";
