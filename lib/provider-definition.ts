@@ -58,6 +58,8 @@ export interface ProviderFacts {
 /** Signing in with an account instead of a pasted key. */
 export interface OAuthSignIn {
 	name: string;
+	/** Shows a code to enter on the provider's page; else that page answers. */
+	deviceCode?: true;
 	login(interaction: AuthInteraction): Promise<OAuthCredential>;
 	refresh(
 		credential: OAuthCredential,

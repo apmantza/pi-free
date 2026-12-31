@@ -1,0 +1,503 @@
+/**
+ * The plugin on Pi Roam's own test server: every built-in plugin, this one
+ * built as an install builds it, and `stub.ts` for the providers' servers.
+ * Run with `npm run test:roam` (Node 26, Pi Roam installed).
+ */
+
+import assert from "node:assert/strict";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	BACKGROUND_CONTEXT as context,
+	type Credential,
+	type Ctx,
+	idOf,
+	type PiRoamPrincipal,
+	type Reference,
+	type SessionId,
+	sessionOf,
+	type ThingId,
+	ThingsList,
+	until,
+	uuidv7,
+	withTicks,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import {
+	makeThing,
+	makeWorkspace,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
+import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
+import {
+	AgentConversation,
+	AgentKind,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
+import {
+	modelProviderCases,
+	owner as machineOwner,
+	type PagePerson,
+	person,
+	type TestServer,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { PROVIDER_KINDS } from "../contract.ts";
+import { definitionOf } from "../built.ts";
+import {
+	ANSWER,
+	GOOD_KEY,
+	NEXT_KEY,
+	startStub,
+	stopStub,
+	stub,
+} from "./stub.ts";
+
+/** The repository: Pi Roam finds the plugin through its `package.json`. */
+const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
+
+const kindOf = (id: string) =>
+	PROVIDER_KINDS.find(({ provider }) => provider.providerId === id)!.Kind;
+
+let t: TestServer;
+let owner: PagePerson;
+let reader: PagePerson;
+let outsider: PagePerson;
+/** A session, and it as a workspace: its agents use what lives there. */
+let session: SessionId;
+let place: WorkspaceId;
+
+before(async () => {
+	await startStub();
+	t = await testServer({ plugins: [REPOSITORY] }, context);
+	owner = await machineOwner(t, context);
+	place = await asServer(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const by = { kind: "person", person: owner.person } as const;
+		const workspace = await things.pi({}, ctx);
+		const made = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{ workspace, name: "Test", input: {}, by },
+			ctx,
+		);
+		return made.workspace;
+	});
+	session = sessionOf(place);
+	reader = await person(
+		t,
+		{ name: "Reader", in: [place], role: "viewer" },
+		context,
+	);
+	outsider = await person(t, { name: "Outsider" }, context);
+});
+
+beforeEach(() => stub.reset());
+
+after(async () => {
+	const errors = [...(t?.errors ?? [])];
+	await t?.close(context);
+	stopStub();
+	// A provider's own refusals are reported; they are what a test asked for.
+	assert.deepEqual(errors, [], "the server reported no failure");
+});
+
+function asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) {
+	return t.host.root(fn, context);
+}
+
+/** A sign-in the owner finished with `key`, waiting to be used. */
+function signedIn(id: string, key: string): Promise<AttemptId> {
+	return finished(id, { type: "api_key", key });
+}
+
+function finished(id: string, credential: Credential): Promise<AttemptId> {
+	return asServer(async (ctx) =>
+		(await ctx.get(CredentialSignIns, { person: owner.person })).hold(
+			{ flow: flowOf(kindOf(id)), credential },
+			ctx,
+		),
+	);
+}
+
+const make = async (id: string, key?: string): Promise<ThingId> =>
+	makeFrom(id, key === undefined ? undefined : await signedIn(id, key));
+
+async function makeFrom(id: string, attempt?: AttemptId): Promise<ThingId> {
+	const input = attempt === undefined ? {} : { attempt };
+	return asServer(async (ctx) => {
+		const by = { kind: "person", person: owner.person } as const;
+		const { thing } = await makeThing(
+			await ctx.get(Things, {}),
+			kindOf(id),
+			{ workspace: place, name: id, input, by },
+			ctx,
+		);
+		return thing;
+	});
+}
+
+/** Runs `fn` with the provider held by `principal`, as a page or an agent. */
+function holding<T>(
+	id: string,
+	thing: ThingId,
+	principal: PiRoamPrincipal,
+	fn: (ref: Held, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+): Promise<T> {
+	return t.host.root(
+		async (ctx) => fn(await hold(ctx, id, thing), ctx),
+		context,
+		{ principal },
+	);
+}
+const hold = (ctx: Ctx<PiRoamPrincipal>, id: string, thing: ThingId) =>
+	ctx.get(kindOf(id).contract, { workspace: place, thing });
+type Vault = Reference<typeof Secrets>;
+type Held = Awaited<ReturnType<typeof hold>>;
+
+const modelsOf = (id: string, thing: ThingId): Promise<string[]> =>
+	holding(id, thing, owner, async (ref, ctx) => {
+		const models = await ref.models!.watch(ctx);
+		const rows = models.value!.rows.map(({ model }) => model as string);
+		await models.stop();
+		return rows.sort();
+	});
+
+const keyOf = (id: string, thing: ThingId) =>
+	holding(
+		id,
+		thing,
+		{ kind: "worker", session },
+		async (ref, ctx) => (await ref.authorize!({}, ctx)).auth.apiKey,
+	);
+
+const definition = (id: string, thing: ThingId, model: string) =>
+	asServer(async (ctx) => {
+		const kinds = await t.host.registry(ModelDefinitions, ctx);
+		return kinds.value
+			.get(kindOf(id).name)!
+			.value.definition(thing as ProviderId, model as ModelId, ctx);
+	});
+
+for (const [id, key] of [
+	["llm7"],
+	["agnes", GOOD_KEY],
+	["kilo", GOOD_KEY],
+] as const) {
+	modelProviderCases(id, async () => ({
+		host: t.host,
+		Kind: kindOf(id),
+		workspace: place,
+		provider: (await make(id, key)) as ProviderId,
+		maker: owner,
+		reader,
+		outsider,
+		agent: { kind: "worker", session },
+	}));
+}
+
+describe("a provider's key", () => {
+	it("is optional for LLM7, whose requests then carry its anonymous token", async () => {
+		const thing = await make("llm7");
+		assert.equal(await keyOf("llm7", thing), "unused");
+	});
+
+	// A keyed provider made without one would answer every request with a 401.
+	it("is required for Agnes", async () => {
+		await assert.rejects(make("agnes"), /needs an API key/);
+		assert.deepEqual(stub.asked, []);
+	});
+
+	// Stored unchecked, a mistyped key would show only at the first request.
+	it("is refused when the provider refuses it, and never shown", async () => {
+		await assert.rejects(make("agnes", "bad-key"), (error: Error) => {
+			assert.match(error.message, /401/);
+			assert.doesNotMatch(error.message, /bad-key/);
+			return true;
+		});
+	});
+
+	it("is replaced by signing in again, and kept over a restart", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		assert.equal(await keyOf("agnes", thing), GOOD_KEY);
+		const vault = <T>(
+			fn: (ref: Vault, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+		) => asServer(async (ctx) => fn(await ctx.get(Secrets, {}), ctx));
+		const old = await vault((ref, ctx) =>
+			ref.put({ thing, value: new Uint8Array([1]) }, ctx),
+		);
+		const attempt = await signedIn("agnes", NEXT_KEY);
+		await holding("agnes", thing, owner, (ref, ctx) =>
+			ref.signInAgain!({ attempt }, ctx),
+		);
+		assert.equal(await keyOf("agnes", thing), NEXT_KEY);
+		// The key it replaces is not kept.
+		await assert.rejects(
+			vault((ref, ctx) => ref.get({ thing, token: old }, ctx)),
+			/Secret access denied/,
+		);
+		t = await t.restart(context);
+		assert.equal(await keyOf("agnes", thing), NEXT_KEY);
+		assert.deepEqual(await modelsOf("agnes", thing), ["agnes-3.0-flash"]);
+	});
+});
+
+describe("the models a provider offers", () => {
+	// pi-free's promise: paid models appear only when asked for.
+	it("are the free ones, until paid ones are switched on", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		assert.deepEqual(await modelsOf("agnes", thing), ["agnes-3.0-flash"]);
+		// Hidden is not enough: a session that names it must not reach it.
+		assert.equal(await definition("agnes", thing, "agnes-2.5-pro"), undefined);
+
+		await holding("agnes", thing, owner, (ref, ctx) =>
+			ref.setView!({ view: "all" }, ctx),
+		);
+		assert.deepEqual(await modelsOf("agnes", thing), [
+			"agnes-2.5-pro",
+			"agnes-3.0-flash",
+		]);
+		const paid = await definition("agnes", thing, "agnes-2.5-pro");
+		assert.equal((paid as { id?: string } | undefined)?.id, "agnes-2.5-pro");
+	});
+
+	it("are switched by its managers only", async () => {
+		const thing = await make("llm7");
+		await holding("llm7", thing, reader, async (ref) => {
+			assert.equal(ref.view!.value, "free");
+			assert.equal(ref.setView, undefined);
+		});
+	});
+
+	it("follow a refresh, and stay when one fails", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		const refresh = () =>
+			holding("agnes", thing, owner, (ref, ctx) => ref.refreshModels!({}, ctx));
+		stub.agnes = ["agnes-2.5-flash"];
+		await refresh();
+		assert.deepEqual(await modelsOf("agnes", thing), ["agnes-2.5-flash"]);
+		stub.agnes = [];
+		await assert.rejects(refresh(), /did not list|no chat models|no models/i);
+		assert.deepEqual(await modelsOf("agnes", thing), ["agnes-2.5-flash"]);
+	});
+});
+
+/** One turn of the session's agent on `model`, in its worker. */
+async function turn(
+	thing: ThingId,
+	model: string,
+	answer = ANSWER,
+): Promise<string> {
+	const client = await t.client(owner, context);
+	return client.root(async (ctx) => {
+		const { list } = await ctx.get(ThingsList, {
+			workspace: place,
+			kind: AgentKind.name,
+			from: "",
+		});
+		const { rows } = await until(
+			list,
+			(now) => now.rows.length > 0,
+			within("the agent's row", ctx),
+		);
+		const agent = await ctx.get(AgentKind.contract, {
+			workspace: place,
+			thing: idOf(AgentKind, rows[0]!)!,
+		});
+		const chosen = {
+			provider: thing as ProviderId,
+			model: model as ModelId,
+			thinking: "off",
+		} as const;
+		const conversation = (await until(
+			agent.main,
+			(key) => key !== null,
+			within("the main conversation", ctx),
+		))!;
+		await withTicks(agent, "configure")!.setModel(
+			{ conversation, model: chosen },
+			ctx,
+		);
+		const main = await ctx.get(AgentConversation, { session, conversation });
+		await withTicks(main, "send")!.submit(
+			{ parts: [`Hello ${model}`], whenBusy: "steer", requestId: uuidv7() },
+			ctx,
+		);
+		const said = (view: unknown) => {
+			const text = JSON.stringify(view);
+			return text.slice(text.lastIndexOf(`Hello ${model}`));
+		};
+		return said(
+			await until(
+				withTicks(main, "read")!.view,
+				(view) => said(view).includes(answer),
+				within(`the answer of ${model}`, ctx),
+			),
+		);
+	}, context);
+}
+
+// Each provider's own catalog mapper, address, headers and protocol: one that
+// needs something the Pi Roam side does not carry over fails here.
+describe("every provider", () => {
+	for (const { provider } of PROVIDER_KINDS) {
+		const { providerId: id } = provider;
+		it(`${id} lists its models and answers in a session's worker`, async () => {
+			const thing = await make(id, GOOD_KEY);
+			const free = await modelsOf(id, thing);
+			await holding(id, thing, owner, (ref, ctx) =>
+				ref.setView!({ view: "all" }, ctx),
+			);
+			const all = await modelsOf(id, thing);
+			assert.ok(all.length > 0, "it lists models");
+			// AMD's use is free, as is all of the recorded ZenMux catalog.
+			if (id !== "zenmux" && id !== "amd-tokenlab")
+				assert.ok(free.length < all.length, "the paid ones were hidden");
+			for (const model of free) assert.ok(all.includes(model), model);
+
+			const model = free[0] ?? all[0]!;
+			await turn(thing, model);
+			const chat = stub.chats[0]!;
+			assert.equal(chat.key, GOOD_KEY);
+			assert.equal(chat.body.model, model);
+			const { headers = { "User-Agent": "pi-free-providers" } } =
+				definitionOf(id);
+			for (const [name, value] of Object.entries(headers)) {
+				const sent = chat.headers[name.toLowerCase()];
+				// Cline's task id is the worker's own.
+				if (name === "X-Task-ID") assert.match(String(sent), /^[0-9A-Z]{26}$/);
+				else assert.equal(sent, value, name);
+			}
+			const url = new URL(chat.url);
+			const base = new URL(
+				(provider as unknown as { baseUrl: string }).baseUrl,
+			);
+			assert.equal(url.host, base.host);
+			if (!url.pathname.endsWith("/messages")) {
+				assert.equal(url.pathname, `${base.pathname}/chat/completions`);
+				// Gateways that copy OpenAI's API refuse its "developer" role.
+				assert.equal(chat.body.messages[0]!.role, "system");
+			}
+		});
+	}
+});
+
+describe("a provider's own request rules", () => {
+	const showAll = (id: string, thing: ThingId) =>
+		holding(id, thing, owner, (ref, ctx) => ref.setView!({ view: "all" }, ctx));
+
+	it("send CommandCode's Claude models over Anthropic's protocol", async () => {
+		const thing = await make("commandcode", GOOD_KEY);
+		await showAll("commandcode", thing);
+		const claude = (await modelsOf("commandcode", thing)).find((model) =>
+			model.includes("claude"),
+		)!;
+		await turn(thing, claude);
+		assert.equal(
+			stub.chats[0]!.url,
+			"https://api.commandcode.ai/provider/v1/messages",
+		);
+	});
+
+	it("leave out Venice's own system prompt", async () => {
+		const thing = await make("venice", GOOD_KEY);
+		await showAll("venice", thing);
+		await turn(thing, (await modelsOf("venice", thing))[0]!);
+		assert.deepEqual(stub.chats[0]!.body.venice_parameters, {
+			include_venice_system_prompt: false,
+		});
+	});
+
+	it("take TokenRouter's inline thinking out of the finished answer", async () => {
+		const thing = await make("tokenrouter", GOOD_KEY);
+		stub.answer = "<think>secret plan</think>The TokenRouter answer.";
+		const said = await turn(
+			thing,
+			"minimax/minimax-m3:free",
+			"The TokenRouter answer.",
+		);
+		assert.doesNotMatch(said, /<think>/);
+	});
+});
+
+describe("signing in with an account", () => {
+	/** Signs in as a person's page does; `during` acts on what it is shown. */
+	async function signIn(
+		id: string,
+		during: (url: string) => Promise<unknown> = async () => undefined,
+	): Promise<AttemptId> {
+		return asServer(async (ctx) => {
+			const signIns = await ctx.get(CredentialSignIns, {
+				person: owner.person,
+			});
+			const attempt = await signIns.start(
+				{ flow: flowOf(kindOf(id)), method: "oauth" },
+				ctx,
+			);
+			const working = await until(
+				signIns.attempt,
+				(now) =>
+					now?.attempt === attempt &&
+					now.notices.some(({ type }) => type === "auth_url"),
+				within("the sign-in page", ctx),
+			);
+			const notice = working!.notices.find(({ type }) => type === "auth_url");
+			await during((notice as { url: string }).url);
+			const ended = await until(
+				signIns.attempt,
+				(now) => now?.attempt === attempt && now.status !== "working",
+				within("the sign-in", ctx),
+			);
+			assert.equal(ended!.status, "done", JSON.stringify(ended));
+			return attempt;
+		});
+	}
+
+	it("works with Kilo's device code", async () => {
+		const thing = await makeFrom("kilo", await signIn("kilo"));
+		assert.equal(await keyOf("kilo", thing), "kilo-account");
+	});
+
+	it("works with Cline's page, which answers on this machine", async () => {
+		const attempt = await signIn("cline", (url) => fetch(`${url}?code=abc`));
+		const thing = await makeFrom("cline", attempt);
+		assert.equal(await keyOf("cline", thing), "workos:cline-abc");
+	});
+
+	const expired = {
+		type: "oauth",
+		access: "cline-old",
+		refresh: "cline-old-refresh",
+		expires: 1,
+	} as const;
+	const statusOf = (thing: ThingId) =>
+		holding("cline", thing, owner, async (ref) => ref.info!.value.status);
+
+	// A second refresh would send a refresh token the first one used up.
+	it("refreshes an expired one once, however many requests ask", async () => {
+		const thing = await makeFrom("cline", await finished("cline", expired));
+		const keys = await Promise.all([1, 2, 3].map(() => keyOf("cline", thing)));
+		assert.deepEqual(new Set(keys), new Set(["workos:cline-fresh-1"]));
+		t = await t.restart(context);
+		assert.equal(await keyOf("cline", thing), "workos:cline-fresh-1");
+		assert.equal(stub.refreshes, 1);
+	});
+
+	it("asks for a new sign-in once a refresh is refused", async () => {
+		const thing = await makeFrom("cline", await finished("cline", expired));
+		stub.refuseRefresh = true;
+		await assert.rejects(keyOf("cline", thing), /needs a sign-in again/);
+		assert.equal(await statusOf(thing), "signInAgain");
+		const attempt = await signedIn("cline", NEXT_KEY);
+		await holding("cline", thing, owner, (ref, ctx) =>
+			ref.signInAgain!({ attempt }, ctx),
+		);
+		assert.equal(await statusOf(thing), "signedIn");
+		assert.equal(await keyOf("cline", thing), NEXT_KEY);
+	});
+});

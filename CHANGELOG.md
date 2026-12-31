@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **pi-free works on Pi Roam** — `pi-roam plugin install npm:pi-free` adds pi-free's 27 providers to Pi Roam 1.12 or later, with keys and sign-ins in Pi Roam's own secrets. Each lists its free models until you turn on "Show paid models". Auto-fallback, quota display and the `/free-*` commands stay Pi-only. Nothing changes for Pi and Oh My Pi.
+
 ## [2.11.0] - 2026-12-25
 
 ### Added
