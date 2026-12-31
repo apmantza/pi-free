@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-31
+
 ### Added
 
 - **pi-free works on Pi Roam** — `pi-roam plugin install npm:pi-free` adds pi-free's 27 providers to Pi Roam 1.12 or later, with keys and sign-ins in Pi Roam's own secrets. Each lists its free models until you turn on "Show paid models". A token-per-minute limit of Infron's of up to two minutes is waited out there too, and OpenCode's free tier goes through the same Bun relay. "OpenRouter (free models)" shows the free models of an OpenRouter provider you already have in Pi Roam, with its key. Auto-fallback and the `/free-*` commands stay Pi-only.
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Kilo's sign-in shows the right code** — it showed the long secret pi-free polls with instead of the short code on Kilo's page. Without a short code, only the link is shown.
 - **GMI Cloud models get GMI's own limits** — models.dev lists GMI Cloud as `gmicloud`, so pi-free missed it and could take another host's context window, output limit or image support for the same model. Models that entry does not list are still looked up across all providers.
+- **OpenCode Free reaches Anthropic-style models at the right address** — requests went to `/v1/v1/messages` and got a 404. A model address the Bun relay does not serve is now named in the error instead of being skipped silently (#819).
 
 ### Changed
 
@@ -26,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Free-tier docs corrected** — a `:free` id says nothing about limits: the 20 requests a minute and 50 a day are OpenRouter's only. Merge has a Free plan, which its catalog does not mark, and InferX shows four models at $0, though free access is unconfirmed. Agnes, ZenMux, Novita, DeepInfra, StepFun and TrustedRouter are up to date too. B.AI, Ollama Cloud, DeepInfra, SambaNova, Venice and StepFun are labelled as paid only.
 - **Infron free model guide** — explain the minimum team balance and the shared daily request limit.
 - **The bundled pi-ai copy is now 1.12.0** (was 1.10.0) — it is used only where Pi's own cannot be loaded, mainly by standalone Pi binaries. pi-free is now built and tested against Pi 1.12; the oldest supported Pi is still 0.86.
+- **Free model lists carried over (note)** — [free_models.md](docs/free_models.md) keeps the audit of 2026-12-25; no provider's model list was read again for this release. How pi-free tells free from paid did not change, and only LLM7 left the list.
 
 ### Removed
 
