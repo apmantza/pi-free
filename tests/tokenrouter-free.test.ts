@@ -191,30 +191,22 @@ describe("TokenRouter MiniMax handling", () => {
 		const payload = {
 			model: "gpt-5",
 			messages: [{ role: "system", content: "x" }],
-			reasoning_split: true,
 		};
 		expect(normalizeTokenRouterRequestPayload(payload)).toBe(payload);
 	});
 
-	it("adds reasoning_split without touching thinking", () => {
-		const other = {
+	it("does not touch thinking", () => {
+		const payload = {
 			model: "deepseek-r1",
 			thinking: { type: "enabled" },
 		};
-		const result = normalizeTokenRouterRequestPayload(other);
-		expect(result).not.toBe(other);
-		expect(result).toEqual({
-			model: "deepseek-r1",
-			thinking: { type: "enabled" },
-			reasoning_split: true,
-		});
+		expect(normalizeTokenRouterRequestPayload(payload)).toBe(payload);
 	});
 
 	it("leaves an already-normalized payload untouched", () => {
 		const payload = {
 			model: "gpt-5",
 			reasoning_effort: "xhigh",
-			reasoning_split: true,
 		};
 		expect(normalizeTokenRouterRequestPayload(payload)).toBe(payload);
 	});
@@ -224,17 +216,17 @@ describe("TokenRouter MiniMax handling", () => {
 			for (const effort of ["low", "medium", "xhigh"]) {
 				expect(
 					normalizeTokenRouterRequestPayload({ reasoning_effort: effort }),
-				).toEqual({ reasoning_effort: effort, reasoning_split: true });
+				).toEqual({ reasoning_effort: effort });
 			}
 		});
 
 		it("maps near-misses onto the accepted set", () => {
 			expect(
 				normalizeTokenRouterRequestPayload({ reasoning_effort: "minimal" }),
-			).toEqual({ reasoning_effort: "low", reasoning_split: true });
+			).toEqual({ reasoning_effort: "low" });
 			expect(
 				normalizeTokenRouterRequestPayload({ reasoning_effort: "high" }),
-			).toEqual({ reasoning_effort: "xhigh", reasoning_split: true });
+			).toEqual({ reasoning_effort: "xhigh" });
 		});
 
 		it("drops values the gateway rejects with a 400", () => {
@@ -242,12 +234,10 @@ describe("TokenRouter MiniMax handling", () => {
 			// hard-fails the request.
 			expect(
 				normalizeTokenRouterRequestPayload({ reasoning_effort: "none" }),
-			).toEqual({
-				reasoning_split: true,
-			});
+			).toEqual({});
 			expect(
 				normalizeTokenRouterRequestPayload({ reasoning_effort: null }),
-			).toEqual({ reasoning_split: true });
+			).toEqual({});
 		});
 	});
 });

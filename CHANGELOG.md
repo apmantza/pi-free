@@ -18,13 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **TokenRouter accepts requests again** — it now checks parameters strictly and refused every request with `400 Unsupported parameter(s): reasoning_split`. pi-free no longer sends it (#824). Some models may show their thinking less cleanly.
 - **Kilo's sign-in shows the right code** — it showed the long secret pi-free polls with instead of the short code on Kilo's page. Without a short code, only the link is shown.
 - **GMI Cloud models get GMI's own limits** — models.dev lists GMI Cloud as `gmicloud`, so pi-free missed it and could take another host's context window, output limit or image support for the same model. Models that entry does not list are still looked up across all providers.
 - **OpenCode Free reaches Anthropic-style models at the right address** — requests went to `/v1/v1/messages` and got a 404. A model address the Bun relay does not serve is now named in the error instead of being skipped silently (#819).
 
 ### Changed
 
-- **TokenRouter compaction and summary requests are shaped like ordinary ones** — they now carry `reasoning_split: true`, and a reasoning effort TokenRouter does not accept is mapped (`high` is sent as `xhigh`) or left out. Only ordinary turns did this before. MiniMax's inline `<think>` tags are still taken out of ordinary replies only.
+- **TokenRouter compaction and summary requests are shaped like ordinary ones** — a reasoning effort TokenRouter does not accept is now mapped there too (`high` is sent as `xhigh`) or left out. Only ordinary turns did this before. MiniMax's inline `<think>` tags are still taken out of ordinary replies only.
 - **Published limits for twelve more providers** — Pi Roam's provider settings show the limits Kilo, Requesty, Routeway, FastRouter, OpenGateway, Command Code, ZenMux, OrcaRouter, Xkiro, AnyAPI, Merge and Agnes publish. SambaNova's are the current ones now, for accounts with purchased credits. [providers.md](docs/providers.md) has them with links, read on 2026-12-31.
 - **Free-tier docs corrected** — a `:free` id says nothing about limits: the 20 requests a minute and 50 a day are OpenRouter's only. Merge has a Free plan, which its catalog does not mark, and InferX shows four models at $0, though free access is unconfirmed. Agnes, ZenMux, Novita, DeepInfra, StepFun and TrustedRouter are up to date too. B.AI, Ollama Cloud, DeepInfra, SambaNova, Venice and StepFun are labelled as paid only.
 - **Infron free model guide** — explain the minimum team balance and the shared daily request limit.
