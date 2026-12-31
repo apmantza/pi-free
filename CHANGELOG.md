@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Published limits for twelve more providers** — Pi Roam's provider settings show the limits Kilo, Requesty, Routeway, FastRouter, OpenGateway, Command Code, ZenMux, OrcaRouter, Xkiro, AnyAPI, Merge and Agnes publish. SambaNova's are the current ones now, for accounts with purchased credits. [providers.md](docs/providers.md) has them with links, read on 2026-12-31.
 - **Free-tier docs corrected** — a `:free` id says nothing about limits: the 20 requests a minute and 50 a day are OpenRouter's only. Merge has a Free plan, which its catalog does not mark, and InferX shows four models at $0, though free access is unconfirmed. Agnes, ZenMux, Novita, DeepInfra, StepFun and TrustedRouter are up to date too. B.AI, Ollama Cloud, DeepInfra, SambaNova, Venice and StepFun are labelled as paid only.
 - **Infron free model guide** — explain the minimum team balance and the shared daily request limit.
+- **The bundled pi-ai copy is now 1.12.0** (was 1.10.0) — it is used only where Pi's own cannot be loaded, mainly by standalone Pi binaries. pi-free is now built and tested against Pi 1.12; the oldest supported Pi is still 0.86.
 
 ### Removed
 
