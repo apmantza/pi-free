@@ -133,6 +133,8 @@ export const stub = {
 	agnes: [] as string[],
 	/** The keys Agnes was asked with. */
 	asked: [] as string[],
+	/** The hosts asked for a catalog, Agnes aside. */
+	listed: [] as string[],
 	chats: [] as Chat[],
 	answer: ANSWER,
 	/** Headers its chat answers carry. */
@@ -149,6 +151,7 @@ export const stub = {
 	reset(): void {
 		stub.agnes = ["agnes-3.0-flash", "agnes-2.5-pro", "agnes-image-1"];
 		stub.asked = [];
+		stub.listed = [];
 		stub.chats = [];
 		stub.answer = ANSWER;
 		stub.headers = {};
@@ -315,6 +318,7 @@ const server = createServer(async (request, response) => {
 			model_info: { "a.context_length": 65_536 },
 		});
 	if (path.includes("recommended")) return json(response, CLINE_FREE);
+	stub.listed.push(host);
 	return json(response, CATALOGS[host] ?? GENERIC);
 });
 

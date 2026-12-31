@@ -62,6 +62,7 @@ import {
 import { OpenRouter, OpenRouterFree, PROVIDER_KINDS } from "../contract.ts";
 import { definitionOf } from "../built.ts";
 import type { ProviderKind } from "../contract.ts";
+import { PROVIDERS, startOf } from "../data.ts";
 import {
 	ANSWER,
 	GOOD_KEY,
@@ -1096,6 +1097,22 @@ describe("what is left of a provider's free use", () => {
 		}
 	});
 
+	// An agent stored 200,000 figures, and an empty list read "Left balance".
+	it("is one or two figures, and stays when a report has others", async () => {
+		const thing = await make("agnes", GOOD_KEY);
+		const ticket = await authorized("agnes", thing);
+		await report(thing, ticket, 9);
+		for (const figures of [[], [month(1), month(2), month(3)]]) {
+			await assert.rejects(
+				holding("agnes", thing, agent(), (ref, ctx) =>
+					ref.report!({ ticket, figures }, ctx),
+				),
+				/figures/,
+			);
+		}
+		assert.deepEqual((await left("agnes", thing))!.figures, [month(9)]);
+	});
+
 	it("is written by agents that may use the provider, and read by its readers", async () => {
 		const thing = await make("agnes", GOOD_KEY);
 		await holding("agnes", thing, reader, async (ref) => {
@@ -1104,6 +1121,96 @@ describe("what is left of a provider's free use", () => {
 		});
 		await assert.rejects(left("agnes", thing, undefined, outsider));
 	});
+});
+
+describe("the scheduled refresh of a provider's models", () => {
+	/** Runs `fn` while waits of about four hours take a second. */
+	const hurried = async (fn: () => Promise<void>) => {
+		const { setTimeout: timer } = globalThis;
+		const now = Date.now.bind(Date);
+		const wait = 4 * 60 * 60 * 1000;
+		let passed = 0;
+		const clock = mock.method(Date, "now", () => now() + passed);
+		const quick = mock.method(globalThis, "setTimeout", ((
+			run: () => void,
+			ms = 0,
+			// Node passes some of its own.
+			...args: []
+		) =>
+			ms > wait - 60_000 && ms <= wait
+				? timer(() => {
+						passed += ms;
+						run(...args);
+					}, 1000)
+				: timer(run, ms, ...args)) as typeof setTimeout);
+		try {
+			await fn();
+		} finally {
+			quick.mock.restore();
+			clock.mock.restore();
+		}
+	};
+	const refreshed = async (list: string[]) => {
+		for (let tries = 0; list.length === 0 && tries < 50; tries += 1)
+			await delay(100);
+		return list.length > 0;
+	};
+	const remove = async (thing: ThingId) => {
+		await asServer(async (ctx) =>
+			(await ctx.get(Things, {})).remove({ thing }, ctx),
+		);
+		// Its value is gone a moment later; a refresh under way ends.
+		await delay(500);
+	};
+
+	// Its object stays an hour, and logged a failure every 15 minutes.
+	it("ends with the provider, without an error", () =>
+		hurried(async () => {
+			const thing = await make("agnes", GOOD_KEY);
+			await modelsOf("agnes", thing);
+			stub.asked = [];
+			assert.ok(await refreshed(stub.asked), "it runs before");
+			await remove(thing);
+			stub.asked = [];
+			const lines = mock.method(console, "error");
+			await delay(2500);
+			lines.mock.restore();
+			const said = lines.mock.calls.map((call) => String(call.arguments[0]));
+			assert.deepEqual(
+				said.filter((line) => line.includes("not refreshed")),
+				[],
+			);
+			assert.deepEqual(stub.asked, []);
+		}));
+
+	// OpenCode Free needs no key, so it was asked again for a removed one; one
+	// that is back from a backup is asked again.
+	it("asks nothing for a removed provider, and again for one put back", () =>
+		hurried(async () => {
+			const thing = await make("opencode-free");
+			const kept = await modelsOf("opencode-free", thing);
+			stub.listed = [];
+			assert.ok(await refreshed(stub.listed), "it runs before");
+			await remove(thing);
+			stub.listed = [];
+			await delay(2500);
+			assert.deepEqual(stub.listed, []);
+			const { StoredValue } = PROVIDERS.find(
+				(each) => each.definition.providerId === "opencode-free",
+			)!;
+			const listing = {
+				catalog: { models: kept.map((id) => ({ id })), checkedAt: 1 },
+				free: kept,
+			};
+			await asServer((ctx) =>
+				StoredValue.start(
+					thing as Parameters<typeof StoredValue.start>[0],
+					startOf({ token: "", listing }),
+					ctx,
+				),
+			);
+			assert.ok(await refreshed(stub.listed), "it runs again");
+		}));
 });
 
 describe("signing in with an account", () => {

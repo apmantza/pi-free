@@ -73,7 +73,7 @@ import { OpenCodeRelay } from "./opencode.ts";
 import { piFreePlugin } from "./plugin.ts";
 import { withoutKey } from "./secret.ts";
 import {
-	Figure,
+	Figures,
 	Left,
 	LONGEST_USE_MS,
 	REPORT_THING,
@@ -162,7 +162,7 @@ export const ProviderData = piFreePlugin.local("provider-data", {
 		setView: method(obj({ view: CatalogView }), nul()),
 		refresh: method(obj({}), nul()),
 		/** Keeps what an answer said is left, if `ticket` is still good. */
-		report: method(obj({ ticket: str(), figures: arr(Figure) }), nul()),
+		report: method(obj({ ticket: str(), figures: Figures }), nul()),
 		/** What a request sends; an expired account is refreshed first. */
 		authorize: method(obj({}), RequestAuth),
 		/** Changes the credential's state while `token` is selected. */
@@ -372,6 +372,10 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 					stored.value.value.listing.catalog.checkedAt + REFRESH_MS,
 				);
 				return schedule.run(async (ctx) => {
+					// Removed: only its empty value has no time. The object may stay
+					// for an hour, and look again: a backup can bring it back.
+					if (stored.value.value.listing.catalog.checkedAt === 0)
+						return schedule.dueIn(REFRESH_MS);
 					try {
 						await refresh(live, ctx);
 					} catch (error) {
