@@ -1,10 +1,10 @@
 /**
- * #697: with no credential anywhere, the only pi-free provider that shows
- * models is one whose models work without a key (llm7).
+ * #697: with no credential anywhere, no pi-free provider shows models,
+ * because none of them answers chat without a key.
  *
  * Recurrence this prevents (live, 2026-11-15, `pi --mode rpc` over an empty
  * agent dir and a fresh HOME, no keys): `get_available_models` listed
- * cline (18) and fastrouter (6) beside llm7 (2), and a turn on either
+ * cline (18) and fastrouter (6), and a turn on either
  * failed "No API key for provider". Both resolved auth without a credential
  * (cline returned an empty `auth`, fastrouter the same plus
  * `allowUnauthenticated`) so Pi treated them as available and fetched their
@@ -178,15 +178,13 @@ async function providerCounts(
 	return counts;
 }
 
-it("with no credential, only llm7 shows models after a full network refresh", async () => {
+it("with no credential, no provider shows models after a full network refresh", async () => {
 	const agentDir = pinHome();
 	stubNetwork();
 	const runtime = await boot(agentDir);
 	await settledRefresh(runtime);
 
-	const counts = await providerCounts(runtime);
-	expect(Object.keys(counts).sort()).toEqual(["llm7"]);
-	expect(counts.llm7).toBeGreaterThan(0);
+	expect(await providerCounts(runtime)).toEqual({});
 }, 60_000);
 
 it("a logged-in Cline and a keyed FastRouter publish, and hide again once the credentials are gone", async () => {
@@ -217,5 +215,5 @@ it("a logged-in Cline and a keyed FastRouter publish, and hide again once the cr
 	writeFileSync(resolve(agentDir, "auth.json"), "{}");
 	const loggedOut = await boot(agentDir);
 	await settledRefresh(loggedOut);
-	expect(Object.keys(await providerCounts(loggedOut)).sort()).toEqual(["llm7"]);
+	expect(await providerCounts(loggedOut)).toEqual({});
 }, 60_000);

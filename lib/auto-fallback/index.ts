@@ -86,7 +86,7 @@ interface ModelRegistryLike {
 	getAll?: () => ModelIdentity[];
 	/**
 	 * Provider-level auth check. NOTE: this resolves truthy for a provider
-	 * whose auth resolves keyless (llm7 per AGENTS.md), so it answers "would
+	 * whose auth resolves without a key, so it answers "would
 	 * setModel succeed" but NOT "is a credential configured". Prefer
 	 * {@link hasConfiguredAuth} when present.
 	 */

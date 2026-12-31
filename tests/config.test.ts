@@ -194,13 +194,14 @@ describe("show-paid getters", () => {
 
 	// Recurrence: pi-free stopped overriding Pi's native opencode-go provider
 	// and dropped its show_paid key, then removed the Qoder provider (#689)
-	// with its qoder_show_paid key. Existing ~/.pi/free.json files still
-	// carry them (plus a `qoder` entry in model_view_overrides); loading such
+	// with its qoder_show_paid key, and LLM7 with its API key. Existing
+	// ~/.pi/free.json files still carry them (plus their entries in
+	// model_view_overrides and hidden_models); loading such
 	// a file must not throw, warn, drop the user's bytes, or let a dead key
 	// drive any view. `openrouter_show_paid` is live again as the legacy
 	// explicit-"all" read of Pi's OpenRouter free view (2.8.x users who chose
 	// all keep it); it is not in CONFIG_TEMPLATE.
-	it("loads a file still carrying 2.8.x provider keys (openrouter, opencode-go, qoder)", async () => {
+	it("loads a file still carrying removed provider keys (openrouter, opencode-go, qoder, llm7)", async () => {
 		vi.stubEnv("HOME", "/tmp");
 		// Route the real logger's warnings to the console so the spy sees them.
 		vi.stubEnv("LOG_LEVEL", "warn");
@@ -214,7 +215,10 @@ describe("show-paid getters", () => {
 				opencode_go_show_paid: true,
 				opencode_free_show_paid: true,
 				qoder_show_paid: true,
-				model_view_overrides: { qoder: "all", kilo: "all" },
+				llm7_api_key: "stale-key",
+				llm7_show_paid: true,
+				hidden_models: ["llm7/pro", "kilo/x"],
+				model_view_overrides: { qoder: "all", llm7: "all", kilo: "all" },
 			}),
 		);
 
@@ -229,8 +233,13 @@ describe("show-paid getters", () => {
 			expect(written.openrouter_show_paid).toBe(true);
 			expect(written.opencode_go_show_paid).toBe(true);
 			expect(written.qoder_show_paid).toBe(true);
+			expect(written.llm7_api_key).toBe("stale-key");
+			expect(written.llm7_show_paid).toBe(true);
+			expect(written.hidden_models).toEqual(["llm7/pro", "kilo/x"]);
+			expect(cfg.getProviderApiKey("llm7")).toBeUndefined();
 			expect(written.model_view_overrides).toEqual({
 				qoder: "all",
+				llm7: "all",
 				kilo: "all",
 			});
 			expect(warn).not.toHaveBeenCalled();

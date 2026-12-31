@@ -254,7 +254,7 @@ function supersedeFirstRequest(
 
 it("still retries a keyed provider whose refresh was superseded", async () => {
 	// A real start, captures included: they leave Pi's auth snapshot stale,
-	// and it then reports every provider as unconfigured, Kilo and LLM7 too.
+	// and it then reports every provider as unconfigured, Kilo too.
 	vi.stubEnv("KILO_API_KEY", "fixture-kilo");
 	const round = await startSession({
 		beforeStart: supersedeFirstRequest(KILO_HOST, "kilo", kiloOnline),

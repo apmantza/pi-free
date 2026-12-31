@@ -10,19 +10,19 @@
  *
  *   1. `get_commands` — pi-free commands are registered.
  *   2. `get_available_models` — the free-only view holds: every managed
- *      model is zero-cost, anchored deterministically on llm7 (static
- *      keyless catalog with both free and paid selectors).
+ *      model is zero-cost, anchored on opencode-free (Pi's own catalog, with
+ *      both free and paid models).
  *   3. `new_session` — session replacement settles with no cancellation.
  *   4. `get_commands` + `get_available_models` again — registration and
  *      the free-only view survive replacement (#509 stale-ctx class and
  *      the #510 filter-stickiness class).
- *   5. `/toggle-llm7` via prompt dispatch, then another `new_session` —
- *      the flipped choice persists and shows in the catalog.
+ *   5. `/toggle-free` twice: paid models appear, then go again. One
+ *      provider's own toggle is rpc-toggle-check.mjs.
  *
  * Waiting is poll-until-condition with deadlines, never fixed sleeps, so
  * slow runners (Windows CI) get patience instead of flakes. Fails on ANY
  * extension_error event at ANY point, any timeout, any missing command,
- * an empty catalog, a paid managed model, or a missing llm7 anchor.
+ * an empty catalog, a paid managed model, or a missing anchor.
  * Strict by design: a failure names a product bug to fix, not a
  * threshold to tune.
  *
@@ -55,9 +55,9 @@ function managedIds(commands) {
 	);
 }
 
-// Deterministic anchor: static keyless catalog with free AND paid
-// selectors, always available without network or credentials.
-const ANCHOR_PROVIDER = "llm7";
+// Deterministic anchor: Pi's built-in catalog with free AND paid models, no
+// network needed. Pi lists it for any OPENCODE_API_KEY; no model is called.
+const ANCHOR_PROVIDER = "opencode-free";
 
 const driver = bootPi({
 	cwd: process.cwd(),
@@ -65,6 +65,8 @@ const driver = bootPi({
 		...process.env,
 		ANTHROPIC_API_KEY:
 			process.env.ANTHROPIC_API_KEY || "sk-ant-dummy-rpc-session-check",
+		OPENCODE_API_KEY:
+			process.env.OPENCODE_API_KEY || "sk-opencode-dummy-rpc-session-check",
 	},
 	timeoutMs: 600_000,
 });
@@ -148,7 +150,7 @@ async function waitCatalog(phase, managed) {
 /**
  * Logged-out visibility (#530): the smoke boots with no native provider
  * keys, so a logged-out native (kilo) must contribute zero models while
- * the keyless allowlist anchor (llm7, static seed) stays present.
+ * the anchor stays present.
  * Settled: absence is polled, never asserted on first sight.
  */
 async function waitLoggedOutHidden(phase) {
@@ -167,7 +169,9 @@ async function waitLoggedOutHidden(phase) {
 		},
 		{ timeoutMs: 120_000, label: `${phase} logged-out hidden` },
 	);
-	console.log(`${phase}: logged-out hidden (kilo absent, llm7 present)`);
+	console.log(
+		`${phase}: logged-out hidden (kilo absent, ${ANCHOR_PROVIDER} present)`,
+	);
 }
 
 /**
@@ -219,51 +223,9 @@ try {
 	await waitCommands("post-replacement");
 	await waitCatalog("post-replacement", managed);
 
-	// Toggle persistence end to end: flipping llm7 must survive a session
-	// replacement and show in the catalog (the paid pro selector appears).
-	// Slash commands dispatch through prompt preflight — no model runs.
-	// The persisted override (not just catalog presence, which a transient
-	// unfiltered snapshot could fake) proves the command did its write.
-	await driver.prompt("/toggle-llm7");
-	await driver.waitFor(
-		async () =>
-			readSeededConfig()?.model_view_overrides?.llm7 === "all" ? true : null,
-		{ timeoutMs: 60_000, label: "post-toggle llm7 override" },
-	);
-	const toggled = await driver.waitFor(
-		async () => {
-			const found = (await driver.send({ type: "get_available_models" }))
-				.models;
-			return (found ?? []).some(
-				(m) => m.provider === ANCHOR_PROVIDER && m.id === "pro",
-			)
-				? found
-				: null;
-		},
-		{ timeoutMs: 60_000, label: "post-toggle llm7/pro" },
-	);
-	console.log(
-		`post-toggle: llm7/pro visible after /toggle-llm7 (${toggled.length} total)`,
-	);
-	await driver.send({ type: "new_session" });
-	const persisted = await driver.waitFor(
-		async () => {
-			const found = (await driver.send({ type: "get_available_models" }))
-				.models;
-			return (found ?? []).some(
-				(m) => m.provider === ANCHOR_PROVIDER && m.id === "pro",
-			)
-				? found
-				: null;
-		},
-		{ timeoutMs: 90_000, label: "post-toggle-replacement llm7/pro" },
-	);
-	console.log(
-		`post-toggle-replacement: llm7/pro survives new_session (${persisted.length} total)`,
-	);
-
-	// Global flip: /toggle-free clears overrides and shows paid everywhere;
-	// flipping back restores the strict free view.
+	// Global flip: /toggle-free shows paid everywhere; flipping back restores
+	// the strict free view. Slash commands dispatch through prompt preflight,
+	// so no model runs.
 	await driver.prompt("/toggle-free");
 	await driver.waitFor(
 		async () => {

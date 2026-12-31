@@ -297,15 +297,13 @@ describe("registerNativeProvider (#557)", () => {
 		const { pi, registerProvider } = makeOmpPi();
 
 		registerNativeProvider(pi, makeProvider());
-		registerNativeProvider(pi, makeProvider({ id: "llm7" }));
 
-		const [keyed, llm7] = registerProvider.mock.calls.map(
-			([, config]) => config as { apiKey?: string; models: unknown[] },
-		);
+		const keyed = registerProvider.mock.calls[0]?.[1] as {
+			apiKey?: string;
+			models: unknown[];
+		};
 		// The host refuses models without a key; it asks for them later.
-		expect([keyed?.apiKey, keyed?.models.length]).toEqual([undefined, 0]);
-		// LLM7 serves chat to any key.
-		expect([llm7?.apiKey, llm7?.models.length]).toEqual(["unused", 2]);
+		expect([keyed.apiKey, keyed.models.length]).toEqual([undefined, 0]);
 	});
 
 	it("fetches the list with the key the host will chat with (#770)", async () => {

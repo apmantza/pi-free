@@ -30,7 +30,6 @@ import {
 	isOhMyPiCompat,
 	toggleModelViewOverride,
 } from "../config.ts";
-import { LLM7_ANONYMOUS_KEY, PROVIDER_LLM7 } from "../constants.ts";
 import { createLogger } from "./logger.ts";
 import {
 	acquireRefreshSyncLock,
@@ -122,8 +121,7 @@ export function createNativeApiKeyAuth(
 			// No anonymous fallback: without a stored credential or ambient
 			// key, resolve() returns undefined and Pi hides the provider
 			// from /model (#530). A visible-but-unchattable catalog is
-			// clutter, not discovery — chat needs a key everywhere except
-			// llm7, whose anonymous tier carries its own resolver (#697).
+			// clutter, not discovery: chat needs a key everywhere (#697).
 			const key = input.credential?.key ?? options.getApiKey();
 			if (!key) {
 				return undefined;
@@ -578,10 +576,8 @@ export function registerLegacyProviderFromNative(
 	// 2. The key OMP sends with a chat request. OMP refuses models that come
 	// without a key or a login, so without either they are left to
 	// `fetchDynamicModels`: OMP may hold a key of its own. Never invent one, OMP
-	// sends it (#770). LLM7 alone serves chat without an account.
-	const apiKey =
-		getProviderApiKey(id) ??
-		(id === PROVIDER_LLM7 ? LLM7_ANONYMOUS_KEY : undefined);
+	// sends it (#770).
+	const apiKey = getProviderApiKey(id);
 
 	const config: Record<string, unknown> = {
 		name: provider.name ?? id,
@@ -942,9 +938,6 @@ function providersThatMoved(
  */
 const nudgeProviderIds = new Set<string>();
 
-/** Opted-in providers whose refresh never touches the network (LLM7). */
-const staticCatalogIds = new Set<string>();
-
 /**
  * Nudge Pi's model refresh once per extension session, scoped to the
  * opted-in providers.
@@ -971,13 +964,7 @@ const nativeRefreshRegistrations = new WeakSet<object>();
 export function registerNativeProviderRefresh(
 	pi: ExtensionAPI,
 	providerId: string,
-	options: {
-		/** The catalog is built locally, so a good refresh of it is no
-		 * evidence that the network works (see `completedRoundOutcome`). */
-		staticCatalog?: boolean;
-	} = {},
 ): void {
-	if (options.staticCatalog) staticCatalogIds.add(providerId);
 	// The opt-in id must land before the once-per-runner guard below: every
 	// provider registers through here on the same `pi`, so returning early
 	// before adding would leave only the first provider (kilo) in the nudge
@@ -1071,7 +1058,7 @@ async function providersWithoutAuth(
  * | complete, some provider fetched a catalog        | success (1h TTL)    |
  * | complete, none fetched and some failed           | failure (5 min)     |
  * | complete, none fetched, none failed              | success (1h TTL)    |
- * | complete, no provider has auth (static ones aside) | none; lease released |
+ * | complete, no provider has auth                   | none; lease released |
  * | incomplete, attempts left                        | none; retry         |
  * | incomplete, attempts exhausted                   | failure (5 min)     |
  * | provider errors or a thrown refresh              | failure (5 min)     |
@@ -1089,8 +1076,6 @@ async function providersWithoutAuth(
  * | Pi's refresh failed to resolve it  | provider error: failure            |
  * | only our own check throws          | incomplete                         |
  * | key added during the round         | resolves now: incomplete           |
- * | anonymous (LLM7)                   | resolves, but its static catalog   |
- * |                                    | never proves a working network     |
  *
  * With no auth anywhere nothing was asked, so nothing is recorded: the next
  * start after the user adds a key must fetch, not find an hour of quiet.
@@ -1107,14 +1092,10 @@ function completedRoundOutcome(
 	after: Map<string, CompletionCounts>,
 	unkeyed: ReadonlySet<string>,
 ): "success" | "failure" | "unmarked" {
-	const canFetch = [...after.keys()].some(
-		(id) => !staticCatalogIds.has(id) && !unkeyed.has(id),
-	);
+	const canFetch = [...after.keys()].some((id) => !unkeyed.has(id));
 	if (!canFetch) return "unmarked";
-	const fetched = [...providersThatMoved(before, after, "refreshOks")].some(
-		(id) => !staticCatalogIds.has(id),
-	);
-	if (fetched) return "success";
+	const fetched = providersThatMoved(before, after, "refreshOks");
+	if (fetched.size > 0) return "success";
 	const failed = providersThatMoved(before, after, "networkFailures");
 	return failed.size > 0 ? "failure" : "success";
 }

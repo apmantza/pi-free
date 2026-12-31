@@ -165,10 +165,8 @@ describe("PROVIDER_META", () => {
 	});
 
 	it("resolves each provider's key from the file, then the env var, and nothing without one", async () => {
-		// LLM7 alone works without a key (#697).
 		for (const { id } of keyed) {
-			if (id !== "llm7")
-				expect([id, await resolveKey(id)]).toEqual([id, undefined]);
+			expect([id, await resolveKey(id)]).toEqual([id, undefined]);
 		}
 
 		await config.saveConfig(

@@ -44,10 +44,9 @@ export interface ProviderFacts {
 	baseUrl: string;
 	/**
 	 * What a chat request needs. `key` (the default): the person's API key.
-	 * `optional-key`: works without one. `account`: a key or `oauth`. `none`:
-	 * no key is ever used.
+	 * `account`: a key or `oauth`. `none`: no key is ever used.
 	 */
-	signIn?: "key" | "optional-key" | "account" | "none";
+	signIn?: "key" | "account" | "none";
 	/** Where a person gets a key. */
 	keyUrl?: string;
 	tosUrl?: string;
@@ -88,9 +87,7 @@ export interface ProviderDefinition extends ProviderFacts {
 	knownModelsFrom?: string;
 	/** `fetchModels` needs no key. */
 	publicCatalog?: true;
-	/** `fetchModels` answers from code, without a request. */
-	staticCatalog?: true;
-	/** The key a request sends while a person has none (`optional-key`). */
+	/** The key every request sends when `signIn` is `none`. */
 	anonymousKey?: string;
 	oauth?: OAuthSignIn;
 	/**

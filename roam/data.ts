@@ -302,9 +302,7 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 					step: async (decide, context) => {
 						let answer!: ReturnType<typeof decide>["answer"];
 						const change = (now: StoredData): StoredData => {
-							const decided = decide(
-								now.token === "" ? undefined : { thing, ...now },
-							);
+							const decided = decide({ thing, ...now });
 							answer = decided.answer;
 							const changed = decided.change ?? {};
 							if (changed.method !== undefined) now.method = changed.method;
@@ -343,10 +341,12 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 							env: { ...env, ...reportTo(now.token) },
 						};
 					}
-					const answer: RequestAuth =
-						now.token === ""
-							? { auth: { apiKey: definition.anonymousKey ?? "" } }
-							: await authorizeStored({ thing, ...now }, pi, row(), ctx);
+					const answer: RequestAuth = await authorizeStored(
+						{ thing, ...now },
+						pi,
+						row(),
+						ctx,
+					);
 					return { ...answer, env: { ...answer.env, ...reportTo(now.token) } };
 				});
 				tail = run.catch(() => undefined);

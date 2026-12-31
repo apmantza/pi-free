@@ -57,11 +57,11 @@ const NOT_SAVED =
 
 describe("a refused save", () => {
 	const commands = [
-		["/hide-provider llm7", "llm7", "llm7 visibility"],
-		["/toggle-llm7", "llm7", "llm7 view"],
+		["/hide-provider opengateway", "opengateway", "opengateway visibility"],
+		["/toggle-opengateway", "opengateway", "opengateway view"],
 		["/toggle-opencode-free", "opencode-free", "opencode-free view"],
 		["/toggle-openrouter", "openrouter", "openrouter view"],
-		["/toggle-auto-fallback", "llm7", "Auto-fallback"],
+		["/toggle-auto-fallback", "opengateway", "Auto-fallback"],
 	] as const;
 	const cases = REFUSED_SAVES.flatMap(([label, breakSave]) =>
 		commands.map((command) => [...command, label, breakSave] as const),
@@ -73,7 +73,10 @@ describe("a refused save", () => {
 			stubHttp();
 			const { session, runtime, notices } = await bootPiSession({
 				config: { free_only: true },
-				auth: { opencode: { type: "api_key", key: "fixture" } },
+				auth: {
+					opencode: { type: "api_key", key: "fixture" },
+					opengateway: { type: "api_key", key: "fixture" },
+				},
 			});
 			const visible = () => runtime.getModels(provider).map((m) => m.id);
 			await vi.waitFor(() => expect(visible()).not.toEqual([]));
@@ -96,17 +99,18 @@ describe("a refused save", () => {
 		async () => {
 			stubHttp();
 			const { session, runtime, notices } = await bootPiSession({
-				config: { free_only: true, hidden_models: ["llm7/*"] },
+				config: { free_only: true, hidden_models: ["opengateway/*"] },
+				auth: { opengateway: { type: "api_key", key: "fixture" } },
 			});
 			REFUSED_LOCK[1]();
 			notices.length = 0;
-			await session.prompt("/show-provider llm7");
-			await session.prompt("/hide-provider llm7");
+			await session.prompt("/show-provider opengateway");
+			await session.prompt("/hide-provider opengateway");
 			expect(notices).toEqual([
-				`llm7 visibility ${NOT_SAVED}`,
-				"llm7 is already hidden",
+				`opengateway visibility ${NOT_SAVED}`,
+				"opengateway is already hidden",
 			]);
-			expect(runtime.getModels("llm7")).toEqual([]);
+			expect(runtime.getModels("opengateway")).toEqual([]);
 		},
 	);
 });

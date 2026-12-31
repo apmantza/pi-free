@@ -77,7 +77,7 @@ filtering and toggle coverage, and cross-platform CI for the migration PRs.
 ### Phase 1 — API-key provider batch (completed)
 
 The former candidates — `zenmux, sambanova, deepinfra, novita, routeway,
-crofai, llm7, tokenrouter, anyapi, bai, openmodel, ollama-cloud` — use the
+crofai, tokenrouter, anyapi, bai, openmodel, ollama-cloud` — use the
 native lifecycle. The value was architectural uniformity (Pi-owned refresh,
 credentials, cancellation, and models-store persistence), not a promise of a
 fixed startup speed.

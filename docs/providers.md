@@ -18,9 +18,7 @@ Provider catalog, authentication, and setup for pi-free. Catalog contents and pr
 Providers you have not logged into do not appear in `/model`. Pi hides
 any provider whose auth does not resolve, and pi-free resolves undefined
 without a stored credential or ambient key — a visible-but-unchattable
-catalog is clutter, not discovery. Only a provider whose models work
-without a key stays visible logged out: LLM7, whose anonymous tier
-answers chat. A public catalog alone is not enough: Cline and FastRouter
+catalog is clutter, not discovery. A public catalog is not enough: Cline and FastRouter
 serve their model lists without an account but refuse chat without one,
 so they stay hidden until you log in (#697). Logging in
 (`/login <provider>` or the provider's API-key variable) makes its models
@@ -53,14 +51,6 @@ Cline's models appear after login (or with `CLINE_API_KEY`); chat needs the cred
 ```
 
 Cline also accepts `CLINE_API_KEY` or `cline_api_key`; without one of these, or a login, Cline stays hidden. OAuth/API-key credentials are stored by Pi in `~/.pi/agent/auth.json`. Cline's endpoint speaks standard OpenAI Chat Completions; the provider uses the `openai-completions` api with Cline identity headers. Only models whose outputs are all text are listed (music and image models are dropped). The free view shows the models on Cline's own free list; the `:free` and other $0 rows of its catalog answer 404 "model not supported".
-
-### LLM7
-
-LLM7 provides free selector-based access (`default`, `fast`; the paid `pro` selector is hidden in the free view) through an OpenAI-compatible endpoint. It is the only provider that works without a key: logged out, pi-free sends a placeholder key that LLM7's anonymous tier accepts. A free token from dash.llm7.io raises the limits; set it as `LLM7_API_KEY` or `llm7_api_key`. Toggle with `/toggle-llm7`.
-
-```bash
-export LLM7_API_KEY="..."
-```
 
 ### Ollama Cloud
 

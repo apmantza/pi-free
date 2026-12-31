@@ -46,11 +46,11 @@ it("/hide-provider keeps the free_only another process just toggled", async () =
 	await boot(true);
 	// Process B's /toggle-free: this process still holds free_only=true.
 	writeConfig({ free_only: false });
-	await session.prompt("/hide-provider llm7");
+	await session.prompt("/hide-provider kilo");
 	await settledWrites();
 	expect(readConfig()).toMatchObject({
 		free_only: false,
-		hidden_models: ["llm7/*"],
+		hidden_models: ["kilo/*"],
 	});
 });
 
@@ -58,7 +58,7 @@ it("a PI_FREE_ONLY run never writes the override to free.json", async () => {
 	await boot(false, "true");
 	expect(await currentMode()).toBe(true);
 	const afterStartup = readConfig().free_only;
-	await session.prompt("/hide-provider llm7");
+	await session.prompt("/hide-provider kilo");
 	await settledWrites();
 	expect({ afterStartup, afterHide: readConfig().free_only }).toEqual({
 		afterStartup: false,
