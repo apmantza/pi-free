@@ -424,8 +424,8 @@ export function serveProviderData(host: FacetHost<PiRoamPrincipal>): void {
 					await refresh(ctx);
 					return null;
 				},
-				report: async ({ ticket: id, figures }) => {
-					if (ticket?.id !== id) return null;
+				report: async ({ ticket: used, figures }) => {
+					if (ticket?.id !== used) return null;
 					const at = epochOf(Date.now());
 					reported.set({ token: ticket.token, left: { figures, at } });
 					stale.dueIn(usefulMs(figures));

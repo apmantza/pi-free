@@ -1,0 +1,20 @@
+.left {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	letter-spacing: var(--semantic-typography-ui-tertiary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.track {
+	display: block;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-xxx-small);
+}
+
+.track > span {
+	display: block;
+	block-size: 100%;
+}

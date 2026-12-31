@@ -19,6 +19,14 @@ export interface RoamProvider {
 	readonly signIn?: "key" | "optional-key" | "account" | "none";
 	/** Where a person gets a key. */
 	readonly keyUrl?: string;
+	/** `UsageRules`: the limits this repository states. */
+	readonly usage?: {
+		readonly needsBalance?: true;
+		readonly requestsPerMinute?: number | readonly [number, number];
+		readonly requestsPerDay?: number | readonly [number, number];
+		readonly allowance?: string;
+		readonly resets?: "daily" | "monthly";
+	};
 }
 
 export const ROAM_PROVIDERS: readonly RoamProvider[] =

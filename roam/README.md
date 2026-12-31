@@ -19,8 +19,14 @@ work with an OpenRouter provider whose configuration you changed.
 Install it with `pi-roam plugin install npm:pi-free`, then add a provider as
 you add Pi Roam's own.
 
-Auto-fallback, quota display and the `/free-*` commands belong to pi-free's Pi
-extension and are not part of this plugin. Keys and settings saved for Pi are
+A provider's settings show the limits pi-free knows and, once the provider has
+reported it with an answer, what is left. The chat shows the same under the chat
+box for the provider in use. AMD Token Lab, SambaNova and Venice are known to
+report it; many others report nothing, and then nothing is shown. A figure goes
+after an hour, or after a minute where the provider names no longer window.
+
+Auto-fallback and the `/free-*` commands belong to pi-free's Pi extension and
+are not part of this plugin. Keys and settings saved for Pi are
 not read here. The two do share a log: catalog and Bun relay problems are
 written to `~/.pi/free.log` on the machine Pi Roam runs on, unless
 `PI_FREE_FILE_LOG=false` is set.

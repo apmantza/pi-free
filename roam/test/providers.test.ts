@@ -985,11 +985,11 @@ describe("what is left of a provider's free use", () => {
 	};
 
 	it("is what its last answer said, with the time, for every reader", async () => {
-		const before = Date.now();
+		const asked = Date.now();
 		const thing = await answered("amd-tokenlab", AMD);
 		const now = await left("amd-tokenlab", thing, reported);
 		assert.deepEqual(now!.figures, [month(2.5)]);
-		assert.ok(now!.at >= before && now!.at <= Date.now());
+		assert.ok(now!.at >= asked && now!.at <= Date.now());
 		assert.doesNotMatch(JSON.stringify(now), /acct-secret/);
 		assert.deepEqual(
 			await left("amd-tokenlab", thing, reported, reader),
@@ -1082,7 +1082,7 @@ describe("what is left of a provider's free use", () => {
 			await holding("agnes", thing, owner, (ref, ctx) =>
 				until(
 					ref.left!,
-					(now) => now === null,
+					(value) => value === null,
 					within("the figure to go", ctx),
 				),
 			);
