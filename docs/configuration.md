@@ -113,9 +113,9 @@ Native providers restore the store first and Pi controls online refresh throttli
 
 Provider startup messages and configuration errors are written here.
 
-### Coding Index debug diagnostics
+### Intelligence Index debug diagnostics
 
-Coding Index match diagnostics (attempt/match/miss per model) are written to the shared extension log under the `benchmark-lookup` namespace:
+Intelligence Index match diagnostics (attempt/match/miss per model) are written to the shared extension log under the `benchmark-lookup` namespace:
 
 - **Windows:** `%USERPROFILE%\.pi\free.log`
 - **Linux/macOS:** `~/.pi/free.log`

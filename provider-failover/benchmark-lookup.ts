@@ -88,7 +88,7 @@ function logDebug(entry: {
 	strategy?: string;
 	normalizedId?: string;
 	matchKey?: string;
-	codingIndex?: number | undefined;
+	intelligenceIndex?: number | undefined;
 	details?: string;
 }): void {
 	if (!debugEnabled) return;
@@ -99,8 +99,8 @@ function logDebug(entry: {
 		...(entry.strategy ? { strategy: entry.strategy } : {}),
 		...(entry.normalizedId ? { normalizedId: entry.normalizedId } : {}),
 		...(entry.matchKey ? { matchKey: entry.matchKey } : {}),
-		...(entry.codingIndex !== undefined
-			? { codingIndex: entry.codingIndex }
+		...(entry.intelligenceIndex !== undefined
+			? { intelligenceIndex: entry.intelligenceIndex }
 			: {}),
 		...(entry.details ? { details: entry.details } : {}),
 	});
@@ -346,6 +346,14 @@ function isVariantQualifier(segment: string): boolean {
 }
 
 /**
+ * "GLM-5.3 (Max)" is GLM-5.3 at its highest effort, but "Qwen3.8 Max" is a
+ * model of its own. Only the original name tells them apart.
+ */
+function isMaxEffort(segment: string, data: HardcodedBenchmark): boolean {
+	return segment === "max" && data.originalModel.toLowerCase().includes("(max");
+}
+
+/**
  * Normalize model ID by reordering size tokens to match AA convention.
  * Converts "70b-instruct" → "instruct-70b", "405b-chat" → "chat-405b".
  * AA uses instruct-70b order while providers often use 70b-instruct.
@@ -395,7 +403,7 @@ function extractBaseModelId(modelId: string): string {
  * Find the best benchmark variant by prefix matching.
  * Given a base model ID, finds all benchmark keys that are variants of it
  * (same base model with effort/reasoning/date qualifiers) and returns the
- * variant with the highest codingIndex.
+ * variant with the highest intelligenceIndex.
  */
 function findBestVariantByPrefix(
 	baseId: string,
@@ -406,7 +414,7 @@ function findBestVariantByPrefix(
 	const { exact, variants } = getBenchmarkIndex();
 	const exactMatch = exact.get(baseId);
 
-	if (exactMatch?.codingIndex !== undefined) {
+	if (exactMatch?.intelligenceIndex !== undefined) {
 		logDebug({
 			provider,
 			modelId: originalId || baseId,
@@ -414,7 +422,7 @@ function findBestVariantByPrefix(
 			action: "match",
 			strategy: "exact-prefix-match",
 			matchKey: baseId,
-			codingIndex: exactMatch.codingIndex,
+			intelligenceIndex: exactMatch.intelligenceIndex,
 		});
 		return exactMatch;
 	}
@@ -427,21 +435,25 @@ function findBestVariantByPrefix(
 		if (key.startsWith(prefixKey)) {
 			const remainder = key.slice(prefixKey.length);
 			const firstSegment = remainder.split("-")[0]!;
-			if (isVariantQualifier(firstSegment)) candidates.push(entry);
+			if (
+				isVariantQualifier(firstSegment) ||
+				isMaxEffort(firstSegment, entry[1])
+			)
+				candidates.push(entry);
 		}
 	}
 
 	if (candidates.length === 0) return null;
 
-	// Pick the candidate with the highest codingIndex
+	// Pick the candidate with the highest intelligenceIndex
 	candidates.sort((a, b) => {
-		const ciA = a[1].codingIndex ?? -1;
-		const ciB = b[1].codingIndex ?? -1;
+		const ciA = a[1].intelligenceIndex ?? -1;
+		const ciB = b[1].intelligenceIndex ?? -1;
 		return ciB - ciA;
 	});
 
-	// Only return if the best candidate has a codingIndex
-	if (candidates[0]![1].codingIndex !== undefined) {
+	// Only return if the best candidate has a intelligenceIndex
+	if (candidates[0]![1].intelligenceIndex !== undefined) {
 		logDebug({
 			provider,
 			modelId: originalId || baseId,
@@ -450,7 +462,7 @@ function findBestVariantByPrefix(
 			strategy: "variant-prefix-match",
 			normalizedId: baseId,
 			matchKey: candidates[0]![0],
-			codingIndex: candidates[0]![1].codingIndex,
+			intelligenceIndex: candidates[0]![1].intelligenceIndex,
 			details: `${candidates.length} candidates`,
 		});
 		return candidates[0]![1];
@@ -579,7 +591,7 @@ function tryDirectSubstringMatch(
 			action: "match",
 			strategy: "direct-substring",
 			matchKey: bestKey,
-			codingIndex: bestData.codingIndex,
+			intelligenceIndex: bestData.intelligenceIndex,
 		});
 		return bestData;
 	}
@@ -603,7 +615,7 @@ function tryVariantAliasMatch(
 					action: "match",
 					strategy: "variant-alias",
 					matchKey: canonical,
-					codingIndex: data.codingIndex,
+					intelligenceIndex: data.intelligenceIndex,
 				});
 				return data;
 			}
@@ -644,7 +656,7 @@ function tryProviderNormalizedMatch(
 				action: "match",
 				strategy: `provider-normalized:${strategy}`,
 				matchKey: key,
-				codingIndex: data.codingIndex,
+				intelligenceIndex: data.intelligenceIndex,
 			});
 			return { result: data, normalized };
 		}
@@ -752,22 +764,22 @@ export function getHardcodedScore(
 	hints?: ModelMatchHints,
 ): number | null {
 	const benchmark = findHardcodedBenchmark(modelName, modelId, provider, hints);
-	return benchmark?.codingIndex ?? null;
+	return benchmark?.intelligenceIndex ?? null;
 }
 
 /**
- * Enhance model name with Coding Index score
- * Returns model name with CI score appended if available
+ * Enhance model name with Intelligence Index score
+ * Returns model name with the score appended if available
  */
-export function enhanceModelNameWithCodingIndex(
+export function enhanceModelNameWithIntelligenceIndex(
 	modelName: string,
 	modelId: string,
 	provider?: string,
 	hints?: ModelMatchHints,
 ): string {
 	const benchmark = findHardcodedBenchmark(modelName, modelId, provider, hints);
-	if (benchmark?.codingIndex !== undefined) {
-		return `${modelName} [CI: ${benchmark.codingIndex.toFixed(1)}]`;
+	if (benchmark?.intelligenceIndex !== undefined) {
+		return `${modelName} [II: ${benchmark.intelligenceIndex.toFixed(1)}]`;
 	}
 	return modelName;
 }

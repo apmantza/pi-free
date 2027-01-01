@@ -15,7 +15,7 @@
  *   2. Exclude the current model itself (no point switching to the
  *      same model on the same provider).
  *   3. Exclude anything in the blacklist (active TTL entries + hard bans).
- *   4. Sort by CI score descending — best-quality candidate first.
+ *   4. Sort by Intelligence Index score descending — best-quality candidate first.
  *   5. If no scored candidates remain, fall back to the alphabetical
  *      order of remaining unblacklisted candidates so the function still
  *      returns SOMETHING usable.
@@ -35,7 +35,7 @@ export interface FallbackCandidate {
 	provider: string;
 	modelId: string;
 	name: string;
-	ciScore: number | null;
+	score: number | null;
 }
 
 export interface SelectionOptions {
@@ -99,23 +99,23 @@ export function rankFallbackCandidates(
 
 	if (filtered.length === 0) return [];
 
-	// Score and sort. CI score is best-effort; missing scores rank below
+	// Score and sort. Intelligence Index score is best-effort; missing scores rank below
 	// any scored candidate. Stable secondary sort by model id keeps the
 	// output deterministic across calls with identical inputs.
 	return filtered
 		.map((candidate) => ({
 			...candidate,
-			ciScore: lookupCi(candidate.provider, candidate.modelId, candidate.name),
+			score: lookupScore(candidate.provider, candidate.modelId, candidate.name),
 		}))
 		.sort((a, b) => {
-			if (a.ciScore === b.ciScore) {
+			if (a.score === b.score) {
 				return `${a.provider}/${a.modelId}`.localeCompare(
 					`${b.provider}/${b.modelId}`,
 				);
 			}
-			if (a.ciScore === null) return 1;
-			if (b.ciScore === null) return -1;
-			return b.ciScore - a.ciScore;
+			if (a.score === null) return 1;
+			if (b.score === null) return -1;
+			return b.score - a.score;
 		});
 }
 
@@ -151,14 +151,14 @@ function filterByScope(
 	return [...all];
 }
 
-function lookupCi(
+function lookupScore(
 	provider: string,
 	modelId: string,
 	name: string,
 ): number | null {
 	// `getHardcodedScore` accepts name, id, and optional provider. We pass
 	// through all three so the benchmark-lookup heuristics have the same
-	// signals they get from `enhanceModelNameWithCodingIndex`.
+	// signals they get from `enhanceModelNameWithIntelligenceIndex`.
 	try {
 		return getHardcodedScore(name, modelId, provider);
 	} catch {

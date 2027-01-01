@@ -245,7 +245,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 					provider: providerId,
 					modelId: m.id,
 					name: m.name,
-					ciScore: null,
+					score: null,
 				});
 			}
 		}
@@ -273,7 +273,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 		// an innocent bystander when the user moved on before the settle.
 
 		const cfg = getAutoFallbackConfig();
-		// Rank candidates by CI score. Prefer the configured scope
+		// Rank candidates by Intelligence Index score. Prefer the configured scope
 		// (provider/whitelist); if that yields nothing and the scope is
 		// provider, fall through to a GLOBAL pool so a provider-wide outage
 		// still triggers a switch to *any* other free model instead of

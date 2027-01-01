@@ -56,7 +56,7 @@ import {
 	lazyAnthropicMessagesApi,
 	lazyOpenAICompletionsApi,
 } from "./lazy-compat.ts";
-import { enhanceWithCI, type StoredModels } from "../provider-helper.ts";
+import { enhanceWithScores, type StoredModels } from "../provider-helper.ts";
 import {
 	getStartupSummary,
 	recordNativeAbort,
@@ -279,7 +279,7 @@ export function createNativeOpenAIProvider(
 	};
 
 	const prepare = (models: ChatModelConfig[]) =>
-		enhanceWithCI(models, options.providerId).map((model) =>
+		enhanceWithScores(models, options.providerId).map((model) =>
 			toModel(model, options),
 		);
 

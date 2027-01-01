@@ -74,9 +74,9 @@ index.ts                          ← Extension entry (piFreeEntry)
   │
   ├─ config.ts                    ← ~/.pi/free.json + env var resolution (ALL config lives here)
   ├─ constants.ts                 ← Provider IDs, base URLs, timeouts, thresholds
-  ├─ provider-helper.ts           ← enhanceWithCI, StoredModels
+  ├─ provider-helper.ts           ← enhanceWithScores, StoredModels
   │
-  ├─ provider-failover/           ← Benchmark lookup (Coding Index scores)
+  ├─ provider-failover/           ← Benchmark lookup (Intelligence Index scores)
   │   ├─ benchmark-lookup.ts      ← Multi-strategy benchmark matching + debug logging
   │   ├─ hardcoded-benchmarks.ts  ← Benchmark data
   │   └─ benchmarks.json           ← Lazy-loaded benchmark catalog
@@ -160,9 +160,9 @@ Cline-specific deviations from the Kilo reference:
 
 `classifyModel` in `lib/free-models.ts` answers free, paid or unknown, with the reason; `isFreeModel` is its "free". If ANY model has cost > 0, free = zero input AND output cost (or name contains "free"); if ALL costs are 0, name-based detection only. Never trust all-zero costs as pricing.
 
-### Coding Index (CI) Scores
+### Intelligence Index (II) Scores
 
-`provider-failover/benchmark-lookup.ts` appends `[CI: X.X]` via substring → alias → provider-normalization → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
+`provider-failover/benchmark-lookup.ts` appends `[II: X.X]` via substring → alias → provider-normalization → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
 
 ### Config Resolution
 
@@ -230,7 +230,7 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 7. **Logging uses `createLogger(namespace)`** — never `console.log` directly
 8. **Error handling is graceful** — providers failing at startup are silently skipped
 9. **Filtering is provider-specific** — natives via `filterModels`; fetchers may add modality/quality filters
-10. **Registered catalogs use `enhanceWithCI()`** before registration
+10. **Registered catalogs use `enhanceWithScores()`** before registration
 11. **Only Ollama Cloud keeps its own catalog cache** (`lib/provider-cache.ts`); native providers use Pi's models store + `refreshModels`. `opencode-free` (captured from Pi's built-in OpenCode catalog) uses neither extension cache.
 12. **Startup/session-start work is observable and bounded** — fetch failures/timeouts are counted per provider. Natives restore from Pi's store; nudges/probes measured without blocking. `/free-startup` exposes post-finalize timings.
 13. **Compiled packaging is shipped** — npm/Pi load `dist/index.js` (peers externalized); details in `docs/build-strategy.md`.
