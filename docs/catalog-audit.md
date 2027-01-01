@@ -13,6 +13,10 @@ Each provider's live `/models` endpoint is fetched (stored credential from `~/.p
 
 Counts drift as providers change their catalogs — treat every audit below as a verified snapshot, never a guarantee. Providers whose credentials are unavailable are listed as "not audited" rather than guessed. Never print or commit API keys during an audit.
 
+## 2027-01-01 — 2.12.1 carry-over
+
+A patch release one day after 2.12.0, without a new audit. The 2.11.0 snapshot below stays in force: no change touches how pi-free tells free from paid. The audit was not repeated.
+
 ## 2026-12-31 — 2.12.0 carry-over
 
 The maintainer chose not to audit again for 2.12.0, six days after the last audit. The 2.11.0 snapshot below stays in force: how pi-free tells free from paid did not change, and only LLM7 left the list. No fresh full audit is claimed.

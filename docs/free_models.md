@@ -2,7 +2,7 @@
 
 > **Audit date: 2026-12-25 (2.11.0).** Regenerated from the [2.11.0 live audit](catalog-audit.md#2026-12-25--2110-live-audit), run against master `3995867` through real Pi 1.10.0. Counts are chat models after pi-free's own filters ("free / published"). Each section says how it was verified: **live turn OK** (a tool-calling turn succeeded on 2026-12-25), **not verified** (the catalog was read but no turn could complete, with the reason), **catalog only** (no key was available; the count comes from the public catalog through pi-free's real fetchers), or **carried over** (not read on 2026-12-25; the section keeps an earlier audit's data and date). Provider catalogs change constantly: treat this as a dated snapshot, not a guarantee. Earlier dated audits are kept in [catalog-audit.md](catalog-audit.md).
 
-> **Carried over for 2.12.0** (2026-12-31): not read again, see the [note](catalog-audit.md#2026-12-31--2120-carry-over).
+> **Carried over for 2.12.0** (2026-12-31) and **2.12.1** (2027-01-01): not read again, see the [note](catalog-audit.md#2027-01-01--2121-carry-over).
 
 > **Visibility:** these lists describe what each provider *offers*, not what `/model` shows. A provider stays hidden until you add its key or log in. See [Model visibility](providers.md#model-visibility).
 
