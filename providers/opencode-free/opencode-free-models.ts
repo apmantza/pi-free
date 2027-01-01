@@ -216,8 +216,8 @@ export function getOpenCodeModelBaseUrl(
 
 /**
  * Pi offers "minimal" for any reasoning model without listed thinking levels,
- * and a level carries over when the user switches models. Not every model takes it
- * (Iceman answers 400), so offer it only where it is listed: Pi then uses
+ * and a level carries over when the user switches models. Not every model takes
+ * it (Iceman answers 400), so hide it when no levels are listed: Pi then uses
  * "low".
  */
 export function hideUnlistedMinimal<
