@@ -31,10 +31,7 @@ import {
 	PROVIDER_TRUSTEDROUTER,
 } from "../../constants.ts";
 import { createLogger } from "../../lib/logger.ts";
-import {
-	firstPositiveLimit,
-	type OpenRouterCatalogRow,
-} from "../../lib/model-map.ts";
+import type { OpenRouterCatalogRow } from "../../lib/model-map.ts";
 import { thinkingLevelMapFromEfforts } from "../../lib/model-metadata.ts";
 import { isChatModelConfig, type ChatModelConfig } from "../../lib/types.ts";
 import { fetchOpenRouterCompatibleModels } from "../model-fetcher.ts";
@@ -43,11 +40,8 @@ import { PROVIDER_TABLE } from "../provider-table.ts";
 
 const _logger = createLogger("trustedrouter-models");
 
-/** Fallback context window for rows omitting `context_length` (models.dev overrides when known). */
-const FALLBACK_CONTEXT_WINDOW = 128_000;
-
-/** Fallback max output tokens for rows omitting `max_completion_tokens` (models.dev overrides when known). */
-const FALLBACK_MAX_TOKENS = 16_384;
+/** For rows that publish no limits (models.dev overrides when known). */
+const PLACEHOLDER_LIMITS = { contextWindow: 128_000, maxTokens: 16_384 };
 
 /** The fields of a TrustedRouter `/v1/models` row this module reads. */
 type TrustedrouterRow = OpenRouterCatalogRow & {
@@ -110,19 +104,7 @@ export async function fetchTrustedrouterModels(
 				),
 			);
 		}
-		return {
-			...row,
-			context_length:
-				firstPositiveLimit(
-					row.context_length,
-					row.top_provider?.context_length,
-				) ?? FALLBACK_CONTEXT_WINDOW,
-			max_completion_tokens:
-				firstPositiveLimit(
-					row.max_completion_tokens,
-					row.top_provider?.max_completion_tokens,
-				) ?? FALLBACK_MAX_TOKENS,
-		};
+		return row;
 	};
 
 	const models = await fetchOpenRouterCompatibleModels<TrustedrouterRow>({
@@ -132,6 +114,7 @@ export async function fetchTrustedrouterModels(
 		signal,
 		fetchFn,
 		adaptRow: adaptTrustedrouterRow,
+		placeholderLimits: PLACEHOLDER_LIMITS,
 	});
 
 	if (models.length === 0) {

@@ -1,7 +1,7 @@
 import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_ZENMUX, PROVIDER_ZENMUX } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
-import { firstPositiveLimit } from "../../lib/model-map.ts";
+import { catalogLimits } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import type { ProviderDefinition } from "../../lib/provider-definition.ts";
 import { PROVIDER_TABLE } from "../provider-table.ts";
@@ -102,12 +102,17 @@ export async function fetchZenmuxCatalog(options: {
 				cacheRead: zenmuxPrice(model.pricings, "input_cache_read") ?? 0,
 				cacheWrite: zenmuxCacheWritePrice(model.pricings),
 			},
-			contextWindow: model.context_length || 128000,
-			// The catalog's output limit; half the window only where none is
-			// listed (3 live text models on 2026-11-15, e.g. openai/o4-mini).
-			maxTokens:
-				firstPositiveLimit(model.max_tokens) ??
-				(model.context_length ? Math.floor(model.context_length / 2) : 4096),
+			...catalogLimits(
+				{ contextWindow: model.context_length, maxTokens: model.max_tokens },
+				{
+					contextWindow: 128_000,
+					// Half the window where no output limit is listed (3 live text
+					// models on 2026-11-15, e.g. openai/o4-mini).
+					maxTokens: model.context_length
+						? Math.floor(model.context_length / 2)
+						: 4096,
+				},
+			),
 			compat: getProxyModelCompat(model),
 			// Other prices (audio, search) do not make a missing token price $0.
 			_pricingKnown: inputPrice !== undefined && outputPrice !== undefined,

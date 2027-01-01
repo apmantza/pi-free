@@ -27,6 +27,7 @@ import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_XKIRO, PROVIDER_XKIRO } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { catalogLimits } from "../../lib/model-map.ts";
 import {
 	safeEnrichModelsWithModelsDev,
 	thinkingLevelMapFromEfforts,
@@ -166,8 +167,13 @@ export function mapXkiroModel(model: XkiroModel): XkiroProviderModel {
 			cacheRead: model.pricing?.cache_read ?? 0,
 			cacheWrite: model.pricing?.cache_write ?? 0,
 		},
-		contextWindow: model.context_length ?? 4096,
-		maxTokens: model.max_output_tokens ?? 4096,
+		...catalogLimits(
+			{
+				contextWindow: model.context_length,
+				maxTokens: model.max_output_tokens,
+			},
+			{ contextWindow: 4096, maxTokens: 4096 },
+		),
 		compat: getProxyModelCompat({ id: model.id, name }),
 		_pricingKnown: pricingKnown,
 		...(freeKnown && {

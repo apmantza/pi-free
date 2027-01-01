@@ -28,6 +28,7 @@ import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_DEEPINFRA, PROVIDER_DEEPINFRA } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
+import { catalogLimits } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
 	getProxyModelCompat,
@@ -113,8 +114,10 @@ export async function fetchDeepinfraModels(
 					cacheRead: 0,
 					cacheWrite: 0,
 				},
-				contextWindow: meta?.context_length ?? 128_000,
-				maxTokens: meta?.max_tokens ?? 16_384,
+				...catalogLimits(
+					{ contextWindow: meta?.context_length, maxTokens: meta?.max_tokens },
+					{ contextWindow: 128_000, maxTokens: 16_384 },
+				),
 				compat: getProxyModelCompat({ id: m.id, name }),
 				_pricingKnown: meta?.pricing !== undefined,
 			} as ChatModelConfig & { _pricingKnown?: boolean };

@@ -27,13 +27,18 @@ function devProvider(id: string, ...models: ReturnType<typeof devModel>[]) {
 const SHARED = "deepseek-ai/DeepSeek-V4-Pro";
 const UNLISTED = "vendor/only-elsewhere";
 
+const UNLISTED_ROW = {
+	...devModel(UNLISTED, 200_000, 32_000, ["text", "image"]),
+	reasoning: true,
+};
+
 // The other host is listed after gmicloud, so an unscoped lookup by id picks it.
 const MODELS_DEV = {
 	gmicloud: devProvider("gmicloud", devModel(SHARED, 1_048_576, 384_000)),
 	other: devProvider(
 		"other",
 		devModel(SHARED, 64_000, 8_000, ["text", "image"]),
-		devModel(UNLISTED, 200_000, 32_000, ["text", "image"]),
+		UNLISTED_ROW,
 	),
 };
 
@@ -80,6 +85,7 @@ describe("GMI models.dev enrichment", () => {
 			contextWindow: 200_000,
 			maxTokens: 32_000,
 			input: ["text", "image"],
+			reasoning: true,
 		});
 	});
 });
