@@ -25,7 +25,7 @@ import type { ChatModelConfig } from "../../lib/types.ts";
 import { BASE_URL_NOVITA, PROVIDER_NOVITA } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
-import { keepToolCallingModels } from "../../lib/model-map.ts";
+import { catalogLimits, keepToolCallingModels } from "../../lib/model-map.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
 	getProxyModelCompat,
@@ -173,8 +173,10 @@ export async function fetchNovitaModels(
 				// itself (2x input), so input_cache_write_1h is not read.
 				cacheWrite: usdPerMillion(m.pricing?.input_cache_write) ?? 0,
 			},
-			contextWindow: m.context_size ?? 128_000,
-			maxTokens: m.max_output_tokens ?? 16_384,
+			...catalogLimits(
+				{ contextWindow: m.context_size, maxTokens: m.max_output_tokens },
+				{ contextWindow: 128_000, maxTokens: 16_384 },
+			),
 			compat: getProxyModelCompat({ id: m.id, name }),
 			_pricingKnown: hasPricing,
 		} as ChatModelConfig & { _pricingKnown?: boolean };

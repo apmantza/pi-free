@@ -19,6 +19,7 @@ import { BASE_URL_ROUTEWAY, PROVIDER_ROUTEWAY } from "../../constants.ts";
 import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import { createLogger } from "../../lib/logger.ts";
 import {
+	catalogLimits,
 	keepToolCallingModels,
 	perMillionFromPerToken,
 } from "../../lib/model-map.ts";
@@ -118,8 +119,10 @@ function mapRoutewayModel(
 			cacheRead,
 			cacheWrite,
 		},
-		contextWindow: model.context_length ?? 128_000,
-		maxTokens: 16_384,
+		...catalogLimits(
+			{ contextWindow: model.context_length, maxTokens: undefined },
+			{ contextWindow: 128_000, maxTokens: 16_384 },
+		),
 		compat: getProxyModelCompat({ id: model.id, name }),
 		_pricingKnown: hasPricing,
 	} as ChatModelConfig & { _pricingKnown?: boolean };

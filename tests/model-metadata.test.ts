@@ -241,6 +241,49 @@ describe("models.dev metadata enrichment", () => {
 		expect(model.contextWindow).toBe(131_072);
 	});
 
+	// Recurrence: models.dev gained a TokenRouter entry with one model, and the
+	// other 150 lost their limits because only that entry was searched.
+	it("looks a model up elsewhere when the provider's own entry lacks it", async () => {
+		const entry = (id: string, context: number, output: number) => ({
+			id,
+			name: id,
+			limit: { context, output },
+			reasoning: true,
+			reasoning_options: [{ type: "effort", values: ["none", "high"] }],
+		});
+		mockModelsDev({
+			tokenrouter: {
+				id: "tokenrouter",
+				models: { "z-ai/own": entry("z-ai/own", 1_000_000, 64_000) },
+			},
+			other: {
+				id: "other",
+				models: {
+					"z-ai/own": entry("z-ai/own", 50_000, 5_000),
+					"moonshotai/kimi": entry("moonshotai/kimi", 1_048_576, 262_144),
+				},
+			},
+		});
+
+		const models = await enrichModelsWithModelsDev(
+			[
+				{ ...baseModel, id: "z-ai/own" },
+				{ ...baseModel, id: "moonshotai/kimi" },
+			],
+			{ providerId: "tokenrouter" },
+		);
+
+		expect(models.map((m) => [m.contextWindow, m.maxTokens])).toEqual([
+			[1_000_000, 64_000],
+			[1_048_576, 262_144],
+		]);
+		// Another host's effort list would send values this one may reject.
+		expect(models.map((m) => [m.reasoning, m.thinkingLevelMap?.off])).toEqual([
+			[true, "none"],
+			[true, undefined],
+		]);
+	});
+
 	it("reuses one models.dev catalog fetch across provider lookups", async () => {
 		mockModelsDev({
 			togetherai: {

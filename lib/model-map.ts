@@ -14,7 +14,7 @@ import {
 	getProxyModelCompat,
 	isLikelyReasoningModel,
 } from "./provider-compat.ts";
-import type { ChatModelConfig } from "./types.ts";
+import type { ChatModelConfig, DeclaredLimits } from "./types.ts";
 
 /**
  * Optional callbacks that providers can pass to
@@ -202,6 +202,31 @@ export function firstPositiveLimit(
 }
 
 /**
+ * A catalog row's limits: what the API published, else the placeholder. The
+ * stamp tells models.dev enrichment which is which, because a declared
+ * 128,000 looks the same as the placeholder.
+ */
+export function catalogLimits(
+	published: {
+		contextWindow: number | null | undefined;
+		maxTokens: number | null | undefined;
+	},
+	placeholder: { contextWindow: number; maxTokens: number },
+): Pick<ChatModelConfig, "contextWindow" | "maxTokens"> &
+	Required<DeclaredLimits> {
+	const contextWindow = firstPositiveLimit(published.contextWindow);
+	const maxTokens = firstPositiveLimit(published.maxTokens);
+	return {
+		contextWindow: contextWindow ?? placeholder.contextWindow,
+		maxTokens: maxTokens ?? placeholder.maxTokens,
+		_declaredLimits: {
+			contextWindow: contextWindow !== undefined,
+			maxTokens: maxTokens !== undefined,
+		},
+	};
+}
+
+/**
  * Map OpenRouter/Kilo API model to ChatModelConfig
  * Shared between OpenRouter and Kilo providers
  */
@@ -227,14 +252,19 @@ export function mapOpenRouterModel(m: OpenRouterCatalogRow): ChatModelConfig {
 			cacheRead: parseCatalogPrice(m.pricing?.input_cache_read) ?? 0,
 			cacheWrite: parseCatalogPrice(m.pricing?.input_cache_write) ?? 0,
 		},
-		contextWindow:
-			firstPositiveLimit(m.context_length, m.top_provider?.context_length) ??
-			4096,
-		maxTokens:
-			firstPositiveLimit(
-				m.max_completion_tokens,
-				m.top_provider?.max_completion_tokens,
-			) ?? 4096,
+		...catalogLimits(
+			{
+				contextWindow: firstPositiveLimit(
+					m.context_length,
+					m.top_provider?.context_length,
+				),
+				maxTokens: firstPositiveLimit(
+					m.max_completion_tokens,
+					m.top_provider?.max_completion_tokens,
+				),
+			},
+			{ contextWindow: 4096, maxTokens: 4096 },
+		),
 		// The $0 defaults above are placeholders, not prices: a missing token
 		// price leaves pricing unknown so Route A falls back to the name.
 		_pricingKnown: promptPrice !== undefined && completionPrice !== undefined,
@@ -315,24 +345,24 @@ interface OpenAIModelEntry {
  * provider defaults. Split out of one 24-complexity inline `.map`
  * callback so each rule reads — and tests — in isolation.
  */
-function resolveOpenAIContextWindow(
+function resolveOpenAILimits(
 	m: OpenAIModelEntry,
 	defaults: OpenAIModelDefaults,
-): number {
-	return (
-		m.context_length ??
-		m.max_context_length ??
-		m.context_window ??
-		defaults.contextWindow ??
-		128_000
+): ReturnType<typeof catalogLimits> {
+	return catalogLimits(
+		{
+			contextWindow: firstPositiveLimit(
+				m.context_length,
+				m.max_context_length,
+				m.context_window,
+			),
+			maxTokens: firstPositiveLimit(m.max_completion_tokens, m.max_tokens),
+		},
+		{
+			contextWindow: defaults.contextWindow ?? 128_000,
+			maxTokens: defaults.maxTokens ?? 4_096,
+		},
 	);
-}
-
-function resolveOpenAIMaxTokens(
-	m: OpenAIModelEntry,
-	defaults: OpenAIModelDefaults,
-): number {
-	return m.max_completion_tokens ?? m.max_tokens ?? defaults.maxTokens ?? 4_096;
 }
 
 function resolveOpenAIReasoning(
@@ -395,8 +425,7 @@ function mapOpenAIEntry(
 			cacheRead: 0,
 			cacheWrite: 0,
 		},
-		contextWindow: resolveOpenAIContextWindow(m, defaults),
-		maxTokens: resolveOpenAIMaxTokens(m, defaults),
+		...resolveOpenAILimits(m, defaults),
 		compat: getCompat({ id: m.id, name }),
 		_pricingKnown: cost.pricingKnown,
 		...((typeof m.isFree === "boolean" || typeof m.is_free === "boolean") && {
