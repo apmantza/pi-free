@@ -616,8 +616,12 @@ export function findHardcodedBenchmark(
 	if (sameBuild) return sameBuild;
 
 	// The catalog is keyed by display name: "Tencent Hy4" is `tencent/hy4`.
-	// Gateways may write "Vendor: Model (free)".
-	const displayName = modelName.toLowerCase().replace(/\s*\(free\)$/, "");
+	// Gateways may write "Vendor: Model (free)", and a stored name already ends
+	// in the label that enhanceModelNameWithIntelligenceIndex added.
+	const unlabelled = modelName.toLowerCase().replace(/ \[ii: [\d.]+\]$/, "");
+	const displayName = unlabelled.endsWith("(free)")
+		? unlabelled.slice(0, -"(free)".length).trimEnd()
+		: unlabelled;
 	for (const name of [displayName, displayName.replace(/^[^:]+:\s+/, "")]) {
 		const key = name.replaceAll(/[\s:]+/g, "-");
 		const named = findBestVariantByPrefix(key, provider, modelId);

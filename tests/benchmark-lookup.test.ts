@@ -290,6 +290,21 @@ describe("Benchmark Lookup", () => {
 			expect(getHardcodedScore(name, id, "gateway")).toBe(score);
 		});
 
+		// Auto-fallback ranks the stored names, which already carry the label.
+		// Without this a model scored by its name ranked as unscored.
+		it.each([
+			["tencent/hy4", "Tencent Hy4"],
+			["tencent/hy4:free", "Tencent: Hy4 (free)"],
+		])("%s keeps its score once its name is labelled", (id, name) => {
+			const labelled = enhanceModelNameWithIntelligenceIndex(
+				name,
+				id,
+				"gateway",
+			);
+			expect(labelled).toBe(`${name} [II: 32.0]`);
+			expect(getHardcodedScore(labelled, id, "gateway")).toBe(32);
+		});
+
 		it.each(["deepseek/deepseek-v3.2", "xiaomi/mimo-v2.5-free", "qwen/qwen4"])(
 			"%s has no score of its own and borrows none",
 			(id) => {
