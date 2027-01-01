@@ -2,7 +2,7 @@
  * Tests for lib/auto-fallback/selection.ts
  *
  * Covers scope filtering (provider/global/whitelist), blacklist exclusion,
- * same-model exclusion, and the CI-score sort with null-score fallback.
+ * same-model exclusion, and the score sort with null-score fallback.
  */
 
 import { describe, expect, it } from "vitest";

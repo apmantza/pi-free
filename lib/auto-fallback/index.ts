@@ -311,7 +311,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 		const registry = ctx.modelRegistry as ModelRegistryLike | undefined;
 		const allModels = registry?.getAll?.() ?? [];
-		// Try each candidate in CI-score order. Skip providers that have no
+		// Try each candidate in score order. Skip providers that have no
 		// usable auth — pi.setModel() rejects those with "No API key", so we
 		// must not waste a switch attempt (and the resulting warning) on a
 		// provider the user hasn't configured.

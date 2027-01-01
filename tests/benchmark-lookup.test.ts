@@ -17,6 +17,8 @@ vi.mock("../provider-failover/hardcoded-benchmarks.ts", () => ({
 				["glm-5.4-max", "GLM-5.4 (Max)", 37],
 				["qwen4-max", "Qwen4 Max", 39],
 				["mimo-v2.6-pro", "MiMo-V2.6-Pro", 27],
+				["tencent-hy4", "Tencent Hy4", 32],
+				["command-a+", "Command A+", 6],
 				["deepseek-v4.1-flash-1214-max", "DeepSeek V4.1 Flash 1214 (Max)", 40],
 				["deepseek-v4.1-flash-1017-max", "DeepSeek V4.1 Flash 1017 (Max)", 31],
 			] as const
@@ -272,9 +274,20 @@ describe("Benchmark Lookup", () => {
 			["deepseek/deepseek-v4.1-flash-1017", 31],
 			["deepseek-v4.1-flash-1214-free", 40],
 			["deepseek-v4.1-flash-1017:free", 31],
+			["deepseek-v4.1-flash:1017", 31],
 			["xiaomi/mimo-v2.6-pro", 27],
 		])("%s scores %d", (id, score) => {
 			expect(getHardcodedScore("", id, "gateway")).toBe(score);
+		});
+
+		// The catalog spells these as their display names, not as their ids.
+		it.each([
+			["tencent/hy4", "Tencent Hy4", 32],
+			["tencent/hy4:free", "Tencent: Hy4 (free)", 32],
+			["cohere/command-a-plus", "Cohere: Command A+", 6],
+			["tencent/hy4.1-flash", "Tencent Hy4.1 Flash", null],
+		])("%s named %s scores %s", (id, name, score) => {
+			expect(getHardcodedScore(name, id, "gateway")).toBe(score);
 		});
 
 		it.each(["deepseek/deepseek-v3.2", "xiaomi/mimo-v2.5-free", "qwen/qwen4"])(

@@ -1,7 +1,7 @@
 /**
  * Shared provider helpers for pi-free.
  * Native providers use lib/native-provider.ts; this module keeps the shared
- * model-store types and CI name enhancement.
+ * model-store types and score name enhancement.
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";

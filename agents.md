@@ -67,7 +67,7 @@ index.ts                          ← Extension entry (piFreeEntry)
   │   ├─ classifier.ts            ← failure classification
   │   ├─ settled-decision.ts      ← pure settled-run decisions (unit-tested)
   │   ├─ blacklist.ts             ← failure tracking, TTL + max-strikes
-  │   ├─ selection.ts             ← CI-score ordering + scope filter
+  │   ├─ selection.ts             ← Intelligence-Index ordering + scope filter
   │   ├─ notify.ts                ← windowed notification aggregation
   │   ├─ commands.ts              ← fallback slash commands
   │   └─ config.ts                ← auto_fallback_*/fallback_* accessors (env > file)
@@ -162,7 +162,7 @@ Cline-specific deviations from the Kilo reference:
 
 ### Intelligence Index (II) Scores
 
-`provider-failover/benchmark-lookup.ts` appends `[II: X.X]` via substring → provider-normalization → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
+`provider-failover/benchmark-lookup.ts` appends `[II: X.X]` via substring → provider-normalization → display name → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
 
 ### Config Resolution
 
@@ -195,7 +195,7 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 - Switch on 402/408/425/429, 5xx, or pi-ai retryable text (lazily loaded); never on fatal patterns or 400/401/403/404/422. A run abort before settlement skips `agent_before_settle` and `agent_settled` ignores aborted runs unless the stall watchdog tripped, so a 5xx already received does not trigger fallback. A message-level abort with a 5xx can still trigger fallback.
 - Blacklist: failures expire after `auto_fallback_blacklist_ttl_ms` (10 min default); `auto_fallback_blacklist_max` strikes (3) in-window = session ban (`/reset-fallback-blacklist` clears). Both are read live on every check, like scope, restore mode and the stall timeout.
 - Restore (`fallback_restore`): `preFallbackModel` is the user's own pick. The first switch arms it *before* `setModel`; chained switches keep it; only a genuine user pick or a finished restore clears it. `model_select` fires for our own switches and restores too, so those are recognized by value (`ownSwitchTarget`, `activeRestore.target`) and never touch the marker.
-- Selection: `auto_fallback_scope` (provider|global|whitelist), exclude current + banned, CI-score order (unscored last).
+- Selection: `auto_fallback_scope` (provider|global|whitelist), exclude current + banned, Intelligence-Index order (unscored last).
 - Notify: first switch toasts, rest roll into one 5-minute summary (`🛟 Fallback active` until recovery).
 - Native continuation keeps the original task and images in context and the failed response in raw history. Pi commits valid drafts even when abort suppresses continuation: never append a continuation prompt here, as it would persist into later model requests. `setModel()` is not abortable and awaits the host's `model_select` handlers; do not race it against an abort. No module-scope pi-ai import (convention 16); local regexes, pi-ai `src/utils/retry.ts` canonical. Historical pipeline + matrix: HISTORY.md.
 

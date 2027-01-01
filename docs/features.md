@@ -37,7 +37,7 @@ All free models additionally receive the default 31-character system metadata fr
 
 ## Intelligence Index (II) scores
 
-Where a model matches the benchmark catalog, pi-free appends Artificial Analysis's Intelligence Index such as `II: 52.3` to its display name. Matching uses direct, provider-normalization, and prefix-fallback strategies. Missing scores are not fabricated.
+Where a model matches the benchmark catalog, pi-free appends Artificial Analysis's Intelligence Index such as `II: 52.3` to its display name. Matching uses direct, provider-normalization, display-name, and prefix-fallback strategies. Missing scores are not fabricated.
 
 Set `PI_FREE_BENCHMARK_DEBUG=1` to record match diagnostics in `~/.pi/free.log` under the `benchmark-lookup` namespace.
 

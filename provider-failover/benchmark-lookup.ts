@@ -610,9 +610,19 @@ export function findHardcodedBenchmark(
 	const dated = modelId
 		.toLowerCase()
 		.replace(/^.*\//, "")
-		.replace(/[:-]free$/, "");
+		.replace(/[:-]free$/, "")
+		.replaceAll(":", "-");
 	const sameBuild = findBestVariantByPrefix(dated, provider, modelId);
 	if (sameBuild) return sameBuild;
+
+	// The catalog is keyed by display name: "Tencent Hy4" is `tencent/hy4`.
+	// Gateways may write "Vendor: Model (free)".
+	const displayName = modelName.toLowerCase().replace(/\s*\(free\)$/, "");
+	for (const name of [displayName, displayName.replace(/^[^:]+:\s+/, "")]) {
+		const key = name.replaceAll(/[\s:]+/g, "-");
+		const named = findBestVariantByPrefix(key, provider, modelId);
+		if (named) return named;
+	}
 
 	// 3. Prefix fallback with base model extraction. Also try models.dev
 	// canonical IDs/names when available for opaque gateway model IDs.
