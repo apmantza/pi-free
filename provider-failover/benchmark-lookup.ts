@@ -88,7 +88,7 @@ function logDebug(entry: {
 	strategy?: string;
 	normalizedId?: string;
 	matchKey?: string;
-	codingIndex?: number | undefined;
+	intelligenceIndex?: number | undefined;
 	details?: string;
 }): void {
 	if (!debugEnabled) return;
@@ -99,8 +99,8 @@ function logDebug(entry: {
 		...(entry.strategy ? { strategy: entry.strategy } : {}),
 		...(entry.normalizedId ? { normalizedId: entry.normalizedId } : {}),
 		...(entry.matchKey ? { matchKey: entry.matchKey } : {}),
-		...(entry.codingIndex !== undefined
-			? { codingIndex: entry.codingIndex }
+		...(entry.intelligenceIndex !== undefined
+			? { intelligenceIndex: entry.intelligenceIndex }
 			: {}),
 		...(entry.details ? { details: entry.details } : {}),
 	});
@@ -140,7 +140,6 @@ const MONTH_QUALIFIER_SEGMENTS = new Set([
 	"dec",
 ]);
 const SIZE_QUALIFIER_PATTERN = /^a?\d+(\.\d+)?b$/i;
-const VERSION_QUALIFIER_PATTERN = /^v\d+(\.\d+)?$/;
 const YEAR_QUALIFIER_PATTERN = /^\d{2}$/;
 
 /**
@@ -328,7 +327,8 @@ const VARIANT_QUALIFIER_SEGMENTS = new Set([
 
 /**
  * Check if a segment is a variant qualifier rather than a different model identifier.
- * Accepts effort levels, reasoning modes, date codes, size specifiers, and version numbers.
+ * Accepts effort levels, reasoning modes, date codes and size specifiers. A version is not one:
+ * "deepseek" + "v4.1" is another model than the DeepSeek V3.2 that was looked up.
  */
 function isVariantQualifier(segment: string): boolean {
 	if (VARIANT_QUALIFIER_SEGMENTS.has(segment)) return true;
@@ -338,11 +338,17 @@ function isVariantQualifier(segment: string): boolean {
 	if (MONTH_QUALIFIER_SEGMENTS.has(segment)) return true;
 	// Size specifiers like "70b", "8b", "a35b", "a3b" (MoE notation)
 	if (SIZE_QUALIFIER_PATTERN.test(segment)) return true;
-	// Version numbers like "v3.2", "v2.5", "v1"
-	if (VERSION_QUALIFIER_PATTERN.test(segment)) return true;
 	// Two-digit year like "25", "24"
 	if (YEAR_QUALIFIER_PATTERN.test(segment)) return true;
 	return false;
+}
+
+/**
+ * "GLM-5.3 (Max)" is GLM-5.3 at its highest effort, but "Qwen3.8 Max" is a
+ * model of its own. Only the original name tells them apart.
+ */
+function isMaxEffort(segment: string, data: HardcodedBenchmark): boolean {
+	return segment === "max" && data.originalModel.toLowerCase().includes("(max");
 }
 
 /**
@@ -395,7 +401,7 @@ function extractBaseModelId(modelId: string): string {
  * Find the best benchmark variant by prefix matching.
  * Given a base model ID, finds all benchmark keys that are variants of it
  * (same base model with effort/reasoning/date qualifiers) and returns the
- * variant with the highest codingIndex.
+ * variant with the highest intelligenceIndex.
  */
 function findBestVariantByPrefix(
 	baseId: string,
@@ -406,7 +412,7 @@ function findBestVariantByPrefix(
 	const { exact, variants } = getBenchmarkIndex();
 	const exactMatch = exact.get(baseId);
 
-	if (exactMatch?.codingIndex !== undefined) {
+	if (exactMatch?.intelligenceIndex !== undefined) {
 		logDebug({
 			provider,
 			modelId: originalId || baseId,
@@ -414,7 +420,7 @@ function findBestVariantByPrefix(
 			action: "match",
 			strategy: "exact-prefix-match",
 			matchKey: baseId,
-			codingIndex: exactMatch.codingIndex,
+			intelligenceIndex: exactMatch.intelligenceIndex,
 		});
 		return exactMatch;
 	}
@@ -427,21 +433,25 @@ function findBestVariantByPrefix(
 		if (key.startsWith(prefixKey)) {
 			const remainder = key.slice(prefixKey.length);
 			const firstSegment = remainder.split("-")[0]!;
-			if (isVariantQualifier(firstSegment)) candidates.push(entry);
+			if (
+				isVariantQualifier(firstSegment) ||
+				isMaxEffort(firstSegment, entry[1])
+			)
+				candidates.push(entry);
 		}
 	}
 
 	if (candidates.length === 0) return null;
 
-	// Pick the candidate with the highest codingIndex
+	// Pick the candidate with the highest intelligenceIndex
 	candidates.sort((a, b) => {
-		const ciA = a[1].codingIndex ?? -1;
-		const ciB = b[1].codingIndex ?? -1;
+		const ciA = a[1].intelligenceIndex ?? -1;
+		const ciB = b[1].intelligenceIndex ?? -1;
 		return ciB - ciA;
 	});
 
-	// Only return if the best candidate has a codingIndex
-	if (candidates[0]![1].codingIndex !== undefined) {
+	// Only return if the best candidate has a intelligenceIndex
+	if (candidates[0]![1].intelligenceIndex !== undefined) {
 		logDebug({
 			provider,
 			modelId: originalId || baseId,
@@ -450,7 +460,7 @@ function findBestVariantByPrefix(
 			strategy: "variant-prefix-match",
 			normalizedId: baseId,
 			matchKey: candidates[0]![0],
-			codingIndex: candidates[0]![1].codingIndex,
+			intelligenceIndex: candidates[0]![1].intelligenceIndex,
 			details: `${candidates.length} candidates`,
 		});
 		return candidates[0]![1];
@@ -458,94 +468,6 @@ function findBestVariantByPrefix(
 
 	return null;
 }
-
-// =============================================================================
-// Variant alias mappings
-// =============================================================================
-
-const MODEL_VARIANTS: Record<string, string[]> = {
-	"gpt-4o-aug-24": ["gpt-4o", "gpt-4-o"],
-	"gpt-4": ["gpt-4", "gpt4"],
-	"claude-3.5-sonnet-oct-24": [
-		"claude-3.5-sonnet",
-		"claude-3-5-sonnet",
-		"sonnet-3.5",
-	],
-	"claude-3-opus": ["claude-3-opus", "opus-3"],
-	"llama-3.1-instruct-405b": ["llama-3.1-405b", "llama3.1-405b", "llama-405b"],
-	"llama-3.1-instruct-70b": [
-		"llama-3.1-70b",
-		"llama3.1-70b",
-		"llama-70b",
-		"llama-3.1-70b-versatile",
-	],
-	"gemini-1.5-pro": ["gemini-1.5-pro", "gemini1.5-pro", "gemini-pro-1.5"],
-	"qwen2.5-instruct-72b": ["qwen2.5-72b", "qwen-2.5-72b"],
-	"deepseek-v3.2-non-reasoning": ["deepseek-v3", "deepseekv3", "deepseek-chat"],
-	"mimo-v2-pro": ["mimo-v2-pro", "mimo-v2-pro-free", "mimo-pro"],
-	"mimo-v2-omni": ["mimo-v2-omni", "mimo-v2-omni-free", "mimo-omni"],
-	"mimo-v2-flash": ["mimo-v2-flash", "mimo-v2-flash-free", "mimo-flash"],
-	"big-pickle": ["big-pickle", "bigpickle"],
-	"minimax-m2.5": ["minimax-m2.5", "minimax-m2.5-free", "minimax-m25"],
-	"nvidia-nemotron-3-super-120b-a12b-reasoning": [
-		"nemotron-3-super",
-		"nemotron-3-super-free",
-		"nemotron-super",
-		"nemotron-3",
-	],
-	"glm-4.6v-non-reasoning": [
-		"glm-4.6v",
-		"glm-4.6v-flash",
-		"glm-4.6v-flash-free",
-	],
-	"glm-4.7-flash-non-reasoning": ["glm-4.7-flash", "glm-4.7-flash-free"],
-	"mistral-small-4-non-reasoning": [
-		"mistral-small-24b",
-		"mistral-small-24b-instruct",
-		"mistral-small-24b-2501",
-	],
-	"qwen2.5-coder-instruct-7b": ["qwen2.5-7b", "qwen2.5-7b-instruct"],
-	"llama-3.2-instruct-3b": ["llama-3.2-3b", "llama-3.2-3b-instruct"],
-	"llama-3.2-instruct-1b": [
-		"llama-3.2-1b",
-		"llama-3.2-1b-instruct",
-		"llama3.2-1b",
-	],
-
-	// --- Claude 4 series (providers use date-stamped IDs like claude-sonnet-4-20250514) ---
-	// Order matters: more specific aliases first to avoid false prefix matches
-	"claude-4.5-sonnet-reasoning": [
-		"claude-sonnet-4.5",
-		"claude-sonnet-4.5-20250601",
-	],
-	"claude-4-sonnet-reasoning": ["claude-sonnet-4", "claude-sonnet-4-20250514"],
-	"claude-4-opus-reasoning": ["claude-opus-4", "claude-opus-4-20250514"],
-
-	// --- Qwen Max → Qwen3 Max ---
-	"qwen3-max": ["qwen-max", "qwen/qwen-max"],
-
-	// --- Mistral Large 2411 → Mistral Large 2 (Nov '24) ---
-	"mistral-large-2-nov-24": [
-		"mistral-large-2411",
-		"mistralai/mistral-large-2411",
-	],
-
-	// --- Groq-specific variants (versatile suffix, numeric context suffixes) ---
-	"llama-3.3-instruct-70b": [
-		"llama-3.3-70b-versatile",
-		"llama3.3-70b",
-		"llama-3.3-70b",
-	],
-	"llama-3-instruct-70b": ["llama3-70b-8192", "llama3-70b"],
-	"llama-3-instruct-8b": ["llama3-8b-8192", "llama3-8b"],
-	"llama-3.1-instruct-8b": [
-		"llama3.1-8b",
-		"llama-3.1-8b",
-		"llama-3.1-8b-instant",
-		"llama3.1-8b-instruct",
-	],
-	"mistral-small-3.1": ["mistral-small-2501", "mistral-small-24b-2501"],
-};
 
 // =============================================================================
 // Strategy steps
@@ -579,35 +501,9 @@ function tryDirectSubstringMatch(
 			action: "match",
 			strategy: "direct-substring",
 			matchKey: bestKey,
-			codingIndex: bestData.codingIndex,
+			intelligenceIndex: bestData.intelligenceIndex,
 		});
 		return bestData;
-	}
-	return null;
-}
-
-function tryVariantAliasMatch(
-	search: string,
-	provider: string | undefined,
-	modelId: string,
-	modelName: string,
-): HardcodedBenchmark | null {
-	for (const [canonical, names] of Object.entries(MODEL_VARIANTS)) {
-		if (names.some((n) => search.includes(n.toLowerCase()))) {
-			const data = HARDCODED_BENCHMARKS[canonical];
-			if (data) {
-				logDebug({
-					provider,
-					modelId,
-					modelName,
-					action: "match",
-					strategy: "variant-alias",
-					matchKey: canonical,
-					codingIndex: data.codingIndex,
-				});
-				return data;
-			}
-		}
 	}
 	return null;
 }
@@ -644,7 +540,7 @@ function tryProviderNormalizedMatch(
 				action: "match",
 				strategy: `provider-normalized:${strategy}`,
 				matchKey: key,
-				codingIndex: data.codingIndex,
+				intelligenceIndex: data.intelligenceIndex,
 			});
 			return { result: data, normalized };
 		}
@@ -697,18 +593,12 @@ export function findHardcodedBenchmark(
 
 	logDebug({ provider, modelId, modelName, action: "attempt" });
 
-	// 1. Variant alias matching (human-curated, runs first so deliberate
-	// aliases for separator/suffix mismatches can override generic substring
-	// matches).
-	const variant = tryVariantAliasMatch(search, provider, modelId, modelName);
-	if (variant) return variant;
-
-	// 2. Direct substring match (longest-key wins, so "minimax-m2.5" beats
+	// 1. Direct substring match (longest-key wins, so "minimax-m2.5" beats
 	// "minimax-m2" when both could match).
 	const direct = tryDirectSubstringMatch(search, provider, modelId, modelName);
 	if (direct) return direct;
 
-	// 3. Provider-specific normalization
+	// 2. Provider-specific normalization
 	const { result: normalizedResult, normalized } = tryProviderNormalizedMatch(
 		modelId,
 		provider,
@@ -716,7 +606,29 @@ export function findHardcodedBenchmark(
 	);
 	if (normalizedResult) return normalizedResult;
 
-	// 4. Prefix fallback with base model extraction. Also try models.dev
+	// A dated build keeps its own score; the fallback below drops the date.
+	const dated = modelId
+		.toLowerCase()
+		.replace(/^.*\//, "")
+		.replace(/[:-]free$/, "")
+		.replaceAll(":", "-");
+	const sameBuild = findBestVariantByPrefix(dated, provider, modelId);
+	if (sameBuild) return sameBuild;
+
+	// The catalog is keyed by display name: "Tencent Hy4" is `tencent/hy4`.
+	// Gateways may write "Vendor: Model (free)", and a stored name already ends
+	// in the label that enhanceModelNameWithIntelligenceIndex added.
+	const unlabelled = modelName.toLowerCase().replace(/ \[ii: [\d.]+\]$/, "");
+	const displayName = unlabelled.endsWith("(free)")
+		? unlabelled.slice(0, -"(free)".length).trimEnd()
+		: unlabelled;
+	for (const name of [displayName, displayName.replace(/^[^:]+:\s+/, "")]) {
+		const key = name.replaceAll(/[\s:]+/g, "-");
+		const named = findBestVariantByPrefix(key, provider, modelId);
+		if (named) return named;
+	}
+
+	// 3. Prefix fallback with base model extraction. Also try models.dev
 	// canonical IDs/names when available for opaque gateway model IDs.
 	const prefixCandidates = [normalized, hints?.id, hints?.name]
 		.map((candidate) =>
@@ -752,22 +664,22 @@ export function getHardcodedScore(
 	hints?: ModelMatchHints,
 ): number | null {
 	const benchmark = findHardcodedBenchmark(modelName, modelId, provider, hints);
-	return benchmark?.codingIndex ?? null;
+	return benchmark?.intelligenceIndex ?? null;
 }
 
 /**
- * Enhance model name with Coding Index score
- * Returns model name with CI score appended if available
+ * Enhance model name with Intelligence Index score
+ * Returns model name with the score appended if available
  */
-export function enhanceModelNameWithCodingIndex(
+export function enhanceModelNameWithIntelligenceIndex(
 	modelName: string,
 	modelId: string,
 	provider?: string,
 	hints?: ModelMatchHints,
 ): string {
 	const benchmark = findHardcodedBenchmark(modelName, modelId, provider, hints);
-	if (benchmark?.codingIndex !== undefined) {
-		return `${modelName} [CI: ${benchmark.codingIndex.toFixed(1)}]`;
+	if (benchmark?.intelligenceIndex !== undefined) {
+		return `${modelName} [II: ${benchmark.intelligenceIndex.toFixed(1)}]`;
 	}
 	return modelName;
 }

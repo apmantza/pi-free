@@ -59,7 +59,7 @@ vi.mock("../provider-helper.ts", async () => {
 	const actual = await vi.importActual<Record<string, unknown>>(
 		"../provider-helper.ts",
 	);
-	return { ...actual, enhanceWithCI: (models: unknown[]) => models };
+	return { ...actual, enhanceWithScores: (models: unknown[]) => models };
 });
 
 vi.mock("../providers/kilo/kilo-models.ts", async () => {

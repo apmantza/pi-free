@@ -67,7 +67,7 @@ vi.mock("../provider-helper.ts", async () => {
 	);
 	return {
 		...actual,
-		enhanceWithCI: (models: unknown[]) => models,
+		enhanceWithScores: (models: unknown[]) => models,
 	};
 });
 

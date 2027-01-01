@@ -76,7 +76,7 @@ Most providers use OpenAI-compatible APIs. For custom protocols:
 | `registerWithGlobalToggle()` | `lib/registry.ts` | Global free/all coordination. |
 | `registerNativeOpenAIProvider()` | `lib/native-provider.ts` | Native OpenAI-compatible provider lifecycle. |
 | `registerNativeProviderToggle()` | `lib/native-provider.ts` | Standard native toggle command. |
-| `enhanceWithCI()` | `provider-helper.ts` | Add available Coding Index scores. |
+| `enhanceWithScores()` | `provider-helper.ts` | Add available Intelligence Index scores. |
 | `createLogger()` | `lib/logger.ts` | Structured console/file logging. |
 | `createProviderProbe()` | `lib/provider-probe.ts` | Availability probing and auto-hide. |
 | `wrapSessionStartHandler()` | `lib/session-start-metrics.ts` | Monotonic session-start handler timing. |

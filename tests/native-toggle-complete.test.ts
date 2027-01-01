@@ -35,7 +35,7 @@ vi.mock("../lib/registry.ts", () => ({
 	registerWithGlobalToggle: vi.fn(),
 }));
 vi.mock("../provider-helper.ts", () => ({
-	enhanceWithCI: (models: ProviderModelConfig[]) => models,
+	enhanceWithScores: (models: ProviderModelConfig[]) => models,
 }));
 vi.mock("../lib/logger.ts", () => ({
 	createLogger: () => ({

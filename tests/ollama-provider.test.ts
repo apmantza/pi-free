@@ -89,7 +89,7 @@ vi.mock("../lib/util.ts", () => ({
 }));
 
 vi.mock("../provider-helper.ts", () => ({
-	enhanceWithCI: (models: unknown[]) => models,
+	enhanceWithScores: (models: unknown[]) => models,
 }));
 
 vi.mock("../lib/logger.ts", () => ({
