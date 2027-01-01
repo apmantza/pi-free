@@ -30,6 +30,11 @@ interface FetchModelsOptions<Row extends OpenRouterCatalogRow> {
 	 * `Row` names the extra fields the adapter reads.
 	 */
 	adaptRow?: (row: Row) => OpenRouterCatalogRow | undefined;
+	/**
+	 * Limits for a row that publishes none; default 4096 each. `adaptRow` must
+	 * not write them into the row, where they would count as declared.
+	 */
+	placeholderLimits?: { contextWindow: number; maxTokens: number };
 	/** Abort signal owned by the native provider refresh lifecycle. */
 	signal?: AbortSignal | undefined;
 	/** Default: the global `fetch`. */
@@ -77,7 +82,7 @@ export async function fetchOpenRouterCompatibleModels<
 
 			return true;
 		})
-		.map(mapOpenRouterModel);
+		.map((row) => mapOpenRouterModel(row, options.placeholderLimits));
 
 	return safeEnrichModelsWithModelsDev(models, {
 		providerId: options.providerId,

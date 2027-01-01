@@ -5,6 +5,7 @@ import {
 	isChatModelConfig,
 	type ChatModelConfig,
 	type CostConfig,
+	type DeclaredLimits,
 	type ModelIdentity,
 	type ModelMatchHints,
 	type ModelsDevEnrichedMetadata,
@@ -12,8 +13,15 @@ import {
 	type ModelsDevProvider,
 } from "./types.ts";
 
-const DEFAULT_CONTEXT_WINDOW = 128_000;
-const DEFAULT_MAX_TOKENS = 16_384;
+// A model missing from the provider's own entry borrows only its sizes and
+// image input from another host: how it is asked to think is the host's, and on
+// 2027-01-01 effort lists differed for 31-47% of shared models. GMI has always
+// borrowed that too, and its API says nothing about it.
+const BORROWS_THINKING = new Set(["gmi"]);
+
+// Placeholders a mapper publishes for a limit its API does not declare.
+const PLACEHOLDER_CONTEXT_WINDOWS = new Set([128_000, 4096]);
+const PLACEHOLDER_MAX_TOKENS = new Set([16_384, 4096]);
 const MODELS_DEV_CACHE_TTL_MS = 5 * 60 * 1000;
 const MODELS_DEV_FAILURE_TTL_MS = 60_000;
 const MODELS_DEV_RETRIES = 3;
@@ -23,9 +31,6 @@ const MODELS_DEV_PROVIDER_ALIASES: Record<string, string> = {
 	novita: "novita-ai",
 	gmi: "gmicloud",
 };
-// models.dev lists only part of these gateways' catalogs, so a model their own
-// entry lacks is still looked up across all providers.
-const PARTIALLY_LISTED_PROVIDERS = new Set(["gmi"]);
 
 const _logger = createLogger("model-metadata");
 
@@ -285,11 +290,11 @@ function mergeCompat(
 }
 
 export interface ModelsDevEnrichmentOptions {
-	/** Provider id to scope models.dev lookup. Omit to search all providers. */
+	/**
+	 * Provider whose models.dev entry is searched first. A model it lacks is
+	 * looked up across all providers, as every model is when this is omitted.
+	 */
 	providerId?: string | undefined;
-	/** Values treated as provider defaults and safe to replace from models.dev. */
-	fallbackContextWindows?: number[];
-	fallbackMaxTokens?: number[];
 	/** Fill image modality when the provider exposed text-only fallback. */
 	enrichInput?: boolean;
 	/** Fill reasoning flag and effort map from models.dev. */
@@ -302,32 +307,35 @@ export interface ModelsDevEnrichmentOptions {
 
 interface EnrichmentContext {
 	index: Map<string, ModelsDevModel>;
-	allProvidersIndex: ModelsDevMetaIndex | undefined;
-	fallbackContextWindows: Set<number>;
-	fallbackMaxTokens: Set<number>;
+	allProvidersIndex: ModelsDevMetaIndex;
+	borrowsThinking: boolean;
 	enrichInput: boolean;
 	enrichReasoning: boolean;
 	enrichCost: "never" | "fallback-only";
 	enrichCompat: boolean;
 }
 
-function enrichModel<T extends ChatModelConfig>(
+function enrichModel<T extends ChatModelConfig & DeclaredLimits>(
 	model: T,
 	ctx: EnrichmentContext,
 ): T & ModelsDevEnrichedMetadata {
+	const ownMeta = findModelDevMeta(ctx.index, model.id);
 	const modelMeta =
-		findModelDevMeta(ctx.index, model.id) ??
-		(ctx.allProvidersIndex &&
-			findModelDevMeta(ctx.allProvidersIndex, model.id));
+		ownMeta ?? findModelDevMeta(ctx.allProvidersIndex, model.id);
 	if (!modelMeta) return model;
+	const knowsThinking = ownMeta !== undefined || ctx.borrowsThinking;
 
 	const contextWindow =
-		modelMeta.limit && ctx.fallbackContextWindows.has(model.contextWindow)
-			? modelMeta.limit.context
+		modelMeta.limit &&
+		!model._declaredLimits?.contextWindow &&
+		PLACEHOLDER_CONTEXT_WINDOWS.has(model.contextWindow)
+			? modelMeta.limit.context || model.contextWindow
 			: model.contextWindow;
 	const maxTokens =
-		modelMeta.limit && ctx.fallbackMaxTokens.has(model.maxTokens)
-			? modelMeta.limit.output
+		modelMeta.limit &&
+		!model._declaredLimits?.maxTokens &&
+		PLACEHOLDER_MAX_TOKENS.has(model.maxTokens)
+			? modelMeta.limit.output || model.maxTokens
 			: model.maxTokens;
 	const input =
 		ctx.enrichInput &&
@@ -336,23 +344,24 @@ function enrichModel<T extends ChatModelConfig>(
 			? (["text", "image"] as const)
 			: model.input;
 	const reasoning =
-		ctx.enrichReasoning && modelMeta.reasoning === true
+		ctx.enrichReasoning && knowsThinking && modelMeta.reasoning === true
 			? true
 			: model.reasoning;
 	const thinkingLevelMap =
-		ctx.enrichReasoning && model.thinkingLevelMap === undefined
+		ctx.enrichReasoning && knowsThinking && model.thinkingLevelMap === undefined
 			? thinkingMapFromReasoningOptions(modelMeta.reasoning_options)
 			: model.thinkingLevelMap;
 	const cost =
 		ctx.enrichCost === "fallback-only" && costLooksLikeFallback(model.cost)
 			? (costFromModelsDev(modelMeta.cost) ?? model.cost)
 			: model.cost;
-	const compat = ctx.enrichCompat
-		? mergeCompat(
-				model.compat,
-				getProxyModelCompat(identityFromMeta(model, modelMeta)),
-			)
-		: model.compat;
+	const compat =
+		ctx.enrichCompat && knowsThinking
+			? mergeCompat(
+					model.compat,
+					getProxyModelCompat(identityFromMeta(model, modelMeta)),
+				)
+			: model.compat;
 
 	const modelsDevMetadata: ModelMatchHints = {
 		id: modelMeta.id,
@@ -385,12 +394,10 @@ export async function enrichModelsWithModelsDev<T extends ChatModelConfig>(
 	if (models.length === 0) return models;
 
 	let meta: Record<string, ModelsDevModel>;
-	let allProvidersMeta: ModelsDevMeta | undefined;
+	let allProvidersMeta: ModelsDevMeta;
 	try {
 		meta = await fetchModelsDevMeta(options.providerId);
-		if (PARTIALLY_LISTED_PROVIDERS.has(options.providerId ?? "")) {
-			allProvidersMeta = await fetchModelsDevMeta();
-		}
+		allProvidersMeta = await fetchModelsDevMeta();
 	} catch (error) {
 		_logger.warn("Failed to load models.dev metadata", {
 			providerId: options.providerId,
@@ -402,13 +409,8 @@ export async function enrichModelsWithModelsDev<T extends ChatModelConfig>(
 
 	const ctx: EnrichmentContext = {
 		index: getModelMetaIndex(meta),
-		allProvidersIndex: allProvidersMeta && getModelMetaIndex(allProvidersMeta),
-		fallbackContextWindows: new Set(
-			options.fallbackContextWindows ?? [DEFAULT_CONTEXT_WINDOW, 4096],
-		),
-		fallbackMaxTokens: new Set(
-			options.fallbackMaxTokens ?? [DEFAULT_MAX_TOKENS, 4096],
-		),
+		allProvidersIndex: getModelMetaIndex(allProvidersMeta),
+		borrowsThinking: BORROWS_THINKING.has(options.providerId ?? ""),
 		enrichInput: options.enrichInput ?? true,
 		enrichReasoning: options.enrichReasoning ?? true,
 		enrichCost: options.enrichCost ?? "never",

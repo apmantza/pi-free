@@ -19,6 +19,8 @@ import { fetchCatalogRows } from "../../lib/catalog-request.ts";
 import type { ChatModelConfig } from "../../lib/types.ts";
 import { safeEnrichModelsWithModelsDev } from "../../lib/model-metadata.ts";
 import {
+	catalogLimits,
+	firstPositiveLimit,
 	hasRouterPricing,
 	perMillionFromPerToken,
 } from "../../lib/model-map.ts";
@@ -182,9 +184,16 @@ function modelFromCatalog(
 			cacheRead,
 			cacheWrite,
 		},
-		contextWindow:
-			info.context_length ?? info.top_provider?.context_length ?? 128_000,
-		maxTokens: info.top_provider?.max_completion_tokens ?? 8_192,
+		...catalogLimits(
+			{
+				contextWindow: firstPositiveLimit(
+					info.context_length,
+					info.top_provider?.context_length,
+				),
+				maxTokens: info.top_provider?.max_completion_tokens,
+			},
+			{ contextWindow: 128_000, maxTokens: 8_192 },
+		),
 		...(getProxyModelCompat({ id: info.id, name: info.name })
 			? { compat: getProxyModelCompat({ id: info.id, name: info.name }) }
 			: {}),

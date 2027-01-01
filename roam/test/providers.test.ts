@@ -1417,10 +1417,10 @@ describe("the scheduled refresh of a provider's models", () => {
 			clock.mock.restore();
 		}
 	};
-	const refreshed = async (list: string[]) => {
-		for (let tries = 0; list.length === 0 && tries < 50; tries += 1)
+	const refreshed = async (list: () => string[]) => {
+		for (let tries = 0; list().length === 0 && tries < 50; tries += 1)
 			await delay(100);
-		return list.length > 0;
+		return list().length > 0;
 	};
 	const remove = async (thing: ThingId) => {
 		await asServer(async (ctx) =>
@@ -1436,7 +1436,7 @@ describe("the scheduled refresh of a provider's models", () => {
 			const thing = await make("agnes", GOOD_KEY);
 			await modelsOf("agnes", thing);
 			stub.asked = [];
-			assert.ok(await refreshed(stub.asked), "it runs before");
+			assert.ok(await refreshed(() => stub.asked), "it runs before");
 			await remove(thing);
 			stub.asked = [];
 			const lines = mock.method(console, "error");
@@ -1455,18 +1455,21 @@ describe("the scheduled refresh of a provider's models", () => {
 	// way at the removal wrote the models back, and the requests went on.
 	it("asks nothing for a removed provider, and again for one put back", () =>
 		hurried(async () => {
+			// Providers of earlier tests are refreshed too, whenever theirs is due:
+			// one of them was counted here in about half the runs.
+			const asked = () => stub.listed.filter((each) => each === "opencode.ai");
 			const thing = await make("opencode-free");
 			const kept = await modelsOf("opencode-free", thing);
 			stub.listed = [];
 			const answer = Promise.withResolvers<void>();
 			stub.held = answer.promise;
-			assert.ok(await refreshed(stub.listed), "it runs before");
+			assert.ok(await refreshed(asked), "it runs before");
 			await remove(thing);
 			answer.resolve();
 			stub.held = undefined;
 			stub.listed = [];
 			await delay(2500);
-			assert.deepEqual(stub.listed, []);
+			assert.deepEqual(asked(), []);
 			const { StoredValue } = PROVIDERS.find(
 				(each) => each.definition.providerId === "opencode-free",
 			)!;
@@ -1481,7 +1484,7 @@ describe("the scheduled refresh of a provider's models", () => {
 					ctx,
 				),
 			);
-			assert.ok(await refreshed(stub.listed), "it runs again");
+			assert.ok(await refreshed(asked), "it runs again");
 		}));
 });
 

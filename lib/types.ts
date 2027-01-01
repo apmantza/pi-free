@@ -76,6 +76,14 @@ export interface ModelIdentity {
 
 export type ModelMatchHints = Partial<ModelIdentity>;
 
+/**
+ * Which limits the provider's API declared, stamped by `catalogLimits`
+ * (`lib/model-map.ts`). models.dev fills the others, never these.
+ */
+export interface DeclaredLimits {
+	_declaredLimits?: { contextWindow: boolean; maxTokens: boolean };
+}
+
 export interface ModelsDevEnrichedMetadata {
 	modelsDev?: ModelMatchHints;
 }
