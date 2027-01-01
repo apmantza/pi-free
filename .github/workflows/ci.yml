@@ -148,7 +148,7 @@ jobs:
       - name: Smoke-load compiled entry through Pi's real loader
         run: node scripts/smoke-pi-loader.mjs ./dist/index.js
 
-      # Same sick-tree detectors as install-test, run here against the
+      # Sick-tree detectors for a tree that has pi-ai, run against the
       # --omit=dev tree so shape regressions surface one job earlier.
       - name: Verify pi-ai transitive closure in production tree
         run: node scripts/check-installed-closure.mjs .
