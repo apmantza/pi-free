@@ -8,7 +8,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchOpenCodeCatalog } from "../providers/opencode-free/opencode-free-models.ts";
+import {
+	fetchOpenCodeCatalog,
+	opencodeFreeDefinition,
+} from "../providers/opencode-free/opencode-free-models.ts";
 
 const fetchIds = async (baseUrl: string) =>
 	(await fetchOpenCodeCatalog(baseUrl)).map((row) => row.id);
@@ -162,4 +165,31 @@ describe("fetchOpenCodeCatalog prices (#776)", () => {
 	])("publishes no price for %s", async (_label, cost) => {
 		expect(await price(cost)).toBeUndefined();
 	});
+});
+
+// Pi Roam builds its models from the definition, not from the capture, so the
+// "minimal" that Iceman refuses has to be hidden here too.
+it("keeps known thinking levels and hides an unlisted minimal", async () => {
+	const levels = { minimal: "minimal", low: "low" };
+	const known = {
+		id: "known-free",
+		name: "Known",
+		reasoning: true,
+		thinkingLevelMap: levels,
+		input: ["text" as const],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: 1,
+		maxTokens: 1,
+	};
+	const models = await opencodeFreeDefinition.fetchModels(
+		"",
+		undefined,
+		async () =>
+			Response.json({ data: [{ id: "known-free" }, { id: "iceman-free" }] }),
+		[known],
+	);
+	expect(models.map((model) => model.thinkingLevelMap)).toEqual([
+		levels,
+		{ minimal: null },
+	]);
 });

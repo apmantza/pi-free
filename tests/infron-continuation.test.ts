@@ -519,15 +519,16 @@ it("continues after every exhausted group without a nudge cap", async () => {
 	expect(notices.at(-1)).toContain("continuation-armed: 5");
 	(await import("../lib/logger.ts")).flushLogsSync();
 	const log = readFileSync(resolve(home, ".pi/free.log"), "utf8");
-	expect(
-		log
-			.split("\n")
-			.filter(
-				(line) =>
-					line.includes("[infron-retry]") &&
-					line.includes('"decision":"observed"'),
-			),
-	).toHaveLength(1);
+	// flushLogsSync writes an unconfirmed line again rather than lose it, so the
+	// same line can be there twice. Separate records differ in their timestamp.
+	const observed = log
+		.split("\n")
+		.filter(
+			(line) =>
+				line.includes("[infron-retry]") &&
+				line.includes('"decision":"observed"'),
+		);
+	expect(new Set(observed).size).toBe(1);
 });
 
 it("uses a fresh cooldown on a later user turn", async () => {
