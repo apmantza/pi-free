@@ -60,7 +60,8 @@ export const TOLERATED_VENDORED_PACKAGES = Object.freeze([
 /**
  * Optional peers that `npm ci --omit=dev` in a source checkout must still
  * install: `scripts/build.mjs` bundles them into `dist/vendor`, the only copy a
- * Bun-compiled Pi can load. The lockfile keeps them there (devOptional). Pi's
+ * Bun-compiled Pi can load. The lockfile keeps them there (devOptional); as a
+ * devDependency they would be left out, so knip.json lists pi-ai instead. Pi's
  * own git installs pass `--legacy-peer-deps` and go without the bundle.
  */
 export const SOURCE_BUILD_PACKAGES = Object.freeze(["@earendil-works/pi-ai"]);
