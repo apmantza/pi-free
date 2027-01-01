@@ -2,16 +2,10 @@
  * Pins the peer-dependency declaration shape a production
  * (`npm install --omit=dev`) install relies on. #447.
  *
- * pi-free declares three peers: `@earendil-works/pi-ai`,
- * `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`. Only pi-ai is
- * a real value import anywhere in pi-free's own source — the other two are
- * either type-only (`pi-coding-agent`) or entirely unreferenced (`pi-tui`).
- * Without `peerDependenciesMeta.optional`, npm auto-installs ALL THREE for
- * every `npm install --omit=dev` (the `pi install git:...` path), vendoring
- * ~140 packages (aws-sdk-bedrock-runtime, google-genai, openai, chalk, diff,
- * glob, …) that the shipped extension never loads. See
- * scripts/lib/host-provided-deps.mjs for the full rationale and the grep
- * evidence behind the pi-ai/pi-coding-agent split.
+ * The host provides every peer. Without `peerDependenciesMeta.optional`, npm
+ * installs them all the same: ~140 packages through pi-coding-agent (#447), and
+ * 85 packages (118 MB) through pi-ai on a plain `npm install pi-free` (#845).
+ * See scripts/lib/host-provided-deps.mjs for the full rationale.
  *
  * This test pins the DECLARATION; scripts/check-prod-install-shape.mjs pins
  * the INSTALLED RESULT in CI, which is what a real install actually leaves on
@@ -23,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	OPTIONAL_HOST_PROVIDED_PACKAGES,
-	REQUIRED_HOST_PROVIDED_PACKAGES,
+	SOURCE_BUILD_PACKAGES,
 	TOLERATED_VENDORED_PACKAGES,
 } from "../scripts/lib/host-provided-deps.mjs";
 
@@ -36,16 +30,20 @@ const pkg = JSON.parse(
 	devDependencies?: Record<string, string>;
 };
 
+const lock = JSON.parse(
+	fs.readFileSync(path.join(root, "package-lock.json"), "utf8"),
+) as { packages: Record<string, { dev?: boolean }> };
+
 describe("peer-dependency shape guards production vendoring (#447)", () => {
 	const peers = pkg.peerDependencies ?? {};
 	const peerMeta = pkg.peerDependenciesMeta ?? {};
 	const devDeps = pkg.devDependencies ?? {};
 
-	it("lists at least one optional and one required host-provided peer to guard", () => {
+	it("lists at least one optional peer and one the source build needs", () => {
 		// Guards the guard: emptying either list would make the per-package
 		// assertions below vacuously pass.
 		expect(OPTIONAL_HOST_PROVIDED_PACKAGES.length).toBeGreaterThan(0);
-		expect(REQUIRED_HOST_PROVIDED_PACKAGES.length).toBeGreaterThan(0);
+		expect(SOURCE_BUILD_PACKAGES.length).toBeGreaterThan(0);
 	});
 
 	for (const name of OPTIONAL_HOST_PROVIDED_PACKAGES) {
@@ -67,20 +65,14 @@ describe("peer-dependency shape guards production vendoring (#447)", () => {
 		});
 	}
 
-	for (const name of REQUIRED_HOST_PROVIDED_PACKAGES) {
-		it(`${name} stays a REQUIRED (non-optional) peer`, () => {
-			expect(
-				Object.hasOwn(peers, name),
-				`${name} missing from peerDependencies`,
-			).toBe(true);
-			// pi-free value-imports this at the top level of ~30 provider files;
-			// marking it optional was tried during the #447 investigation and
-			// immediately broke `vitest run` (4 files: "Cannot find package
-			// '@earendil-works/pi-ai'"). It must never gain an optional:true entry.
-			expect(
-				peerMeta[name]?.optional,
-				`${name} must NOT be optional — it is a real runtime value import`,
-			).not.toBe(true);
+	for (const name of SOURCE_BUILD_PACKAGES) {
+		it(`${name} is optional, yet stays in a source checkout's production tree`, () => {
+			expect(OPTIONAL_HOST_PROVIDED_PACKAGES).toContain(name);
+			// `dev: true` would leave it out of `npm ci --omit=dev`, and the build
+			// would skip the bundle that Bun-compiled Pi hosts load (#502).
+			const entry = lock.packages[`node_modules/${name}`];
+			expect(entry).toBeDefined();
+			expect(entry?.dev).not.toBe(true);
 		});
 	}
 

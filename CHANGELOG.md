@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A plain `npm install pi-free` takes 5.4 MB instead of 118 MB** — `@earendil-works/pi-ai` is an optional peer now, so npm no longer installs it and its SDKs. pi-free uses the host's copy, or the one bundled in the package. Installs through Pi were already that small.
+
 ## [2.12.0] - 2026-12-31
 
 ### Added

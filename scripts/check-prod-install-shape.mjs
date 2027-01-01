@@ -11,11 +11,9 @@
  *      packages (aws-sdk-bedrock-runtime, google-genai, openai, chalk, diff,
  *      glob, …) downloaded, extracted, and install-scripted for nothing the
  *      shipped extension ever loads.
- *   2. The REQUIRED peer (`@earendil-works/pi-ai`) IS vendored. It is a real,
- *      static value import across ~30 provider files; its absence breaks the
- *      extension at the point a provider is used, not at install time, so a
- *      silent regression here would not show up until a user hits it. This
- *      check catches it immediately instead.
+ *   2. `@earendil-works/pi-ai` IS there, though it is an optional peer: the
+ *      source build bundles it into dist/vendor, the only copy a Bun-compiled
+ *      Pi can load. Its absence only warns at build time, so this check fails.
  *
  * USAGE
  *   node scripts/check-prod-install-shape.mjs            # check ./node_modules
@@ -26,7 +24,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	OPTIONAL_HOST_PROVIDED_PACKAGES,
-	REQUIRED_HOST_PROVIDED_PACKAGES,
+	SOURCE_BUILD_PACKAGES,
 	TOLERATED_VENDORED_PACKAGES,
 } from "./lib/host-provided-deps.mjs";
 
@@ -52,12 +50,14 @@ const vendoredOptional = OPTIONAL_HOST_PROVIDED_PACKAGES.filter((name) =>
 	existsSync(packagePath(name)),
 );
 const blockingVendored = vendoredOptional.filter(
-	(name) => !TOLERATED_VENDORED_PACKAGES.includes(name),
+	(name) =>
+		!TOLERATED_VENDORED_PACKAGES.includes(name) &&
+		!SOURCE_BUILD_PACKAGES.includes(name),
 );
 const toleratedVendored = vendoredOptional.filter((name) =>
 	TOLERATED_VENDORED_PACKAGES.includes(name),
 );
-const missingRequired = REQUIRED_HOST_PROVIDED_PACKAGES.filter(
+const missingRequired = SOURCE_BUILD_PACKAGES.filter(
 	(name) => !existsSync(packagePath(name)),
 );
 
@@ -82,10 +82,9 @@ if (blockingVendored.length > 0) {
 if (missingRequired.length > 0) {
 	failed = true;
 	console.error(
-		"[install-shape] FAILED: a REQUIRED host-provided peer is missing from " +
-			"the production install. pi-free value-imports it directly at the " +
-			"top level of multiple provider files; its absence breaks those " +
-			"providers at first use, not at install time:",
+		"[install-shape] FAILED: a package the source build bundles is missing " +
+			"from the production install, so dist/vendor was not built and " +
+			"Bun-compiled Pi hosts cannot load it:",
 	);
 	for (const name of missingRequired) console.error(`  - ${name}`);
 }
@@ -99,11 +98,13 @@ for (const name of toleratedVendored) {
 }
 
 const cleanOptional = OPTIONAL_HOST_PROVIDED_PACKAGES.filter(
-	(name) => !TOLERATED_VENDORED_PACKAGES.includes(name),
+	(name) =>
+		!TOLERATED_VENDORED_PACKAGES.includes(name) &&
+		!SOURCE_BUILD_PACKAGES.includes(name),
 );
 console.log(
 	`[install-shape] OK: ${cleanOptional.join(", ")} not vendored; ` +
-		`${REQUIRED_HOST_PROVIDED_PACKAGES.join(", ")} present, as expected.` +
+		`${SOURCE_BUILD_PACKAGES.join(", ")} present, as expected.` +
 		(toleratedVendored.length > 0
 			? ` Tolerated vendored: ${toleratedVendored.join(", ")}.`
 			: ""),

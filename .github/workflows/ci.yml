@@ -113,7 +113,7 @@ jobs:
 
       # #447: @earendil-works/pi-coding-agent and @earendil-works/pi-tui are
       # optional peers now, so this install must NOT have vendored them (while
-      # @earendil-works/pi-ai, a real value import, must still be present).
+      # @earendil-works/pi-ai must be present: the build bundles it).
       - name: Verify no optional host-provided peer was vendored (#447)
         run: node scripts/check-prod-install-shape.mjs
 
