@@ -162,7 +162,7 @@ Cline-specific deviations from the Kilo reference:
 
 ### Intelligence Index (II) Scores
 
-`provider-failover/benchmark-lookup.ts` appends `[II: X.X]` via substring → alias → provider-normalization → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
+`provider-failover/benchmark-lookup.ts` appends `[II: X.X]` via substring → provider-normalization → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
 
 ### Config Resolution
 

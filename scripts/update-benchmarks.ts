@@ -35,9 +35,6 @@ async function main(): Promise<void> {
 	console.log(
 		`Found ${sanitizeForLog(count)} scored models of ${sanitizeForLog(models.length)}`,
 	);
-	// PR #653: a response whose score field was not recognized replaced the
-	// whole catalog with entries no lookup could use.
-	if (count === 0) throw new Error("no model in the response has a score");
 
 	const file = join(process.cwd(), "provider-failover", "benchmarks.json");
 	writeFileSync(file, `${JSON.stringify(catalog, null, "\t")}\n`, "utf-8");

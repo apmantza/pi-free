@@ -140,4 +140,10 @@ describe("toBenchmarkCatalog", () => {
 			},
 		});
 	});
+
+	it("refuses a response in which no model has a score", () => {
+		expect(() =>
+			toBenchmarkCatalog([item("A", null), item("B", null)], "2027-01-01"),
+		).toThrow(/Intelligence Index/);
+	});
 });

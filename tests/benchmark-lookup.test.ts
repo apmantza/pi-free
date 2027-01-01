@@ -1,9 +1,31 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	enhanceModelNameWithIntelligenceIndex,
 	findHardcodedBenchmark,
 	getHardcodedScore,
 } from "../provider-failover/benchmark-lookup.ts";
+
+// The shipped catalog holds whatever Artificial Analysis scores this month, so
+// these cases run on fixed entries: a refresh that drops a model is not a bug.
+vi.mock("../provider-failover/hardcoded-benchmarks.ts", () => ({
+	HARDCODED_BENCHMARKS: Object.fromEntries(
+		(
+			[
+				["gemini-2.5-pro", "Gemini 2.5 Pro", 30],
+				["kimi-k2.6", "Kimi K2.6", 28],
+				["glm-5.4-low", "GLM-5.4 (Low)", 27],
+				["glm-5.4-max", "GLM-5.4 (Max)", 37],
+				["qwen4-max", "Qwen4 Max", 39],
+				["mimo-v2.6-pro", "MiMo-V2.6-Pro", 27],
+				["deepseek-v4.1-flash-1214-max", "DeepSeek V4.1 Flash 1214 (Max)", 40],
+				["deepseek-v4.1-flash-1017-max", "DeepSeek V4.1 Flash 1017 (Max)", 31],
+			] as const
+		).map(([key, originalModel, intelligenceIndex]) => [
+			key,
+			{ intelligenceIndex, originalModel, lastUpdated: "2027-01-01" },
+		]),
+	),
+}));
 
 describe("Benchmark Lookup", () => {
 	describe("enhanceModelNameWithIntelligenceIndex", () => {
@@ -166,15 +188,6 @@ describe("Benchmark Lookup", () => {
 			expect(result!.intelligenceIndex).toBeLessThanOrEqual(100);
 		});
 
-		it("should find benchmark via variant alias", () => {
-			const result = findHardcodedBenchmark(
-				"Claude 3.5 Sonnet",
-				"claude-3-5-sonnet",
-				"anthropic",
-			);
-			expect(result).not.toBeNull();
-		});
-
 		it("should return null for unknown models", () => {
 			const result = findHardcodedBenchmark(
 				"Unknown Model",
@@ -247,6 +260,29 @@ describe("Benchmark Lookup", () => {
 			expect(score).toBeGreaterThan(0);
 			expect(score).toBeLessThanOrEqual(100);
 		});
+	});
+
+	// Recurrence: on the 123-model catalog of 2027-01-01, DeepSeek V3.2 took
+	// V4.1's score, MiMo V2.5 took V2.6's and the 1017 build took the 1214
+	// build's; "GLM-5.4" skipped its "(Max)" score for the low-effort one.
+	describe("which score a model gets", () => {
+		it.each([
+			["z-ai/glm-5.4", 37],
+			["deepseek/deepseek-v4.1-flash", 40],
+			["deepseek/deepseek-v4.1-flash-1017", 31],
+			["deepseek-v4.1-flash-1214-free", 40],
+			["deepseek-v4.1-flash-1017:free", 31],
+			["xiaomi/mimo-v2.6-pro", 27],
+		])("%s scores %d", (id, score) => {
+			expect(getHardcodedScore("", id, "gateway")).toBe(score);
+		});
+
+		it.each(["deepseek/deepseek-v3.2", "xiaomi/mimo-v2.5-free", "qwen/qwen4"])(
+			"%s has no score of its own and borrows none",
+			(id) => {
+				expect(getHardcodedScore("", id, "gateway")).toBeNull();
+			},
+		);
 	});
 
 	describe("models.dev match hints", () => {

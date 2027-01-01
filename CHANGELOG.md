@@ -10,9 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **A plain `npm install pi-free` takes 5.4 MB instead of 118 MB** — `@earendil-works/pi-ai` is an optional peer now, so npm no longer installs it and its SDKs. pi-free uses the host's copy, or the one bundled in the package. Installs through Pi were already that small.
+- **Model names show the Intelligence Index** — `[II: 40.0]` instead of `[CI: …]`, and auto-fallback ranks by it. Artificial Analysis no longer publishes the Coding Index, and its old API was switched off in November, so the scores had not changed since October 1. They are replaced as a whole: fewer, mostly older models have no score now.
 
 ### Fixed
 
+- **A model no longer takes another version's score** — DeepSeek V3.2 could show V4.1's, and a dated build could show a later build's.
 - **OpenCode Free answers on standalone Pi binaries** — the `pi-ai` copy bundled for hosts that cannot load their own lacked a function OpenCode Free needs, so its chats failed with "normalizeContext … is not a function".
 - **TokenRouter models show their real context size** — models.dev now has a TokenRouter page with one model on it, and pi-free searched only that page, so 150 of 151 models fell back to 128k context and 16k output (Kimi K3.1 Pro has 1M). A model missing from a provider's own models.dev page is now looked up on the others, for every provider.
 - **A limit the provider's API declares always wins** — a declared 128,000, 16,384 or 4,096 was mistaken for pi-free's placeholder and replaced with another host's figure (Kilo's `qwen/qwen3-32b` showed 40,960 instead of 128,000). models.dev now fills in only the limits the API leaves out or reports as 0.

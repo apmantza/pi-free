@@ -66,7 +66,7 @@ function normalizeModelName(name: string): string {
 	return key;
 }
 
-/** The runtime catalog: every model that has an Intelligence Index (0 counts). */
+/** The runtime catalog: every model that has an Intelligence Index (0 counts); throws if none has. */
 export function toBenchmarkCatalog(
 	models: BenchmarkModel[],
 	today: string,
@@ -80,6 +80,11 @@ export function toBenchmarkCatalog(
 			originalModel: model.name.replaceAll(/[\n\r]/g, "_"),
 			lastUpdated: today,
 		};
+	}
+	// PR #653: a response whose score field was not recognized replaced the
+	// whole catalog with entries no lookup could use.
+	if (Object.keys(catalog).length === 0) {
+		throw new Error("no model in the API response has an Intelligence Index");
 	}
 	return catalog;
 }
