@@ -14,7 +14,7 @@
 		"provider-failover/**/*.ts",
 		"scripts/**/*.{mjs,ts}"
 	],
-	"ignoreDependencies": ["@earendil-works/pi-roam"],
+	"ignoreDependencies": ["@earendil-works/pi-ai", "@earendil-works/pi-roam"],
 	"ignoreExportsUsedInFile": true,
 	"includeEntryExports": false
 }

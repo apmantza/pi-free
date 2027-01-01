@@ -45,7 +45,9 @@ if (!existsSync(loaderFile)) {
 	process.exit(1);
 }
 
-const { loadPiAiEntry } = await import(pathToFileURL(loaderFile).href);
+const { findPackageInNodeModules, loadPiAiEntry } = await import(
+	pathToFileURL(loaderFile).href
+);
 if (typeof loadPiAiEntry !== "function") {
 	console.error(
 		"[pi-ai-entries] FAIL: installed loader does not export loadPiAiEntry.",
@@ -66,17 +68,46 @@ function assertExports(entry, module, names) {
 
 // The compat surface production streams consume (see lib/lazy-compat.ts and
 // the vendored bundle's export list in scripts/build.mjs).
-const compat = await loadPiAiEntry("compat");
-assertExports("compat", compat, [
+const COMPAT_EXPORTS = [
 	"openAICompletionsApi",
 	"anthropicMessagesApi",
 	"openAIResponsesApi",
 	"googleGenerativeAIApi",
-]);
+	// The anonymous OpenCode stream; the bundle lacked it up to 2.12.0.
+	"normalizeContext",
+];
+assertExports("compat", await loadPiAiEntry("compat"), COMPAT_EXPORTS);
 
 // The catalog surface model-metadata consumes.
 const providersAll = await loadPiAiEntry("providers/all");
 assertExports("providers/all", providersAll, ["getBuiltinProviders"]);
+
+// The loader also looks for pi-ai next to this script, so a run from a checkout
+// never reaches the bundle a host without pi-ai depends on: check it by path.
+const vendorDir = join(packageDir, "dist", "vendor");
+if (existsSync(vendorDir)) {
+	const bundled = (name) => import(pathToFileURL(join(vendorDir, name)).href);
+	assertExports(
+		"bundled compat",
+		await bundled("pi-ai-compat.js"),
+		COMPAT_EXPORTS,
+	);
+	assertExports(
+		"bundled providers/all",
+		await bundled("pi-ai-providers-all.js"),
+		["getBuiltinProviders"],
+	);
+} else if (
+	findPackageInNodeModules(join(packageDir, "dist"), [
+		"@earendil-works",
+		"pi-ai",
+	]) === undefined
+) {
+	console.error(
+		"[pi-ai-entries] FAIL: the package has neither pi-ai nor a bundled copy.",
+	);
+	process.exit(1);
+}
 
 console.log(
 	"[pi-ai-entries] PASS: pi-ai entries execute from the installed tree",

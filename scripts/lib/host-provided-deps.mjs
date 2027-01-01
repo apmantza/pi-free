@@ -19,27 +19,22 @@
  *   `tsc --noEmit` (the separate, non-noCheck "Lint & type-check" job) fully
  *   type-checked against its real types; pi-tui needs neither.
  *
- * - `@earendil-works/pi-ai` is a real, static VALUE import in ~30 provider
- *   files (`import { createModels } from "@earendil-works/pi-ai"`, etc.), so
- *   it MUST stay a required (non-optional) peer: marking it optional was
- *   tried as part of this same investigation and immediately broke the full
- *   `vitest run` suite (4 test files failed with "Cannot find package
- *   '@earendil-works/pi-ai'"). `typebox` is pi-ai's own regular dependency
- *   (not pi-free's), so it is vendored as a side effect of keeping pi-ai
- *   required — pi-free's package.json has no lever to stop that without
- *   first migrating every plain top-level pi-ai import through
- *   `lib/pi-ai-loader.ts`'s disk-fallback resolver, the way `lib/lazy-compat.ts`
- *   already does. That migration is tracked separately; see the #447 PR body.
+ * - `@earendil-works/pi-ai` is used at runtime, but the built package imports
+ *   it only dynamically, and falls back to the bundle in `dist/vendor`
+ *   (`lib/pi-ai-loader.ts`, `providers/opencode-session.ts`). As a required
+ *   peer, a plain `npm install pi-free` pulled in 85 packages (118 MB) for
+ *   nothing (#845), so it is optional too. A SOURCE install still needs it on
+ *   disk, to build that bundle; see SOURCE_BUILD_PACKAGES.
  *
  * A prior attempt (328c0cd1) moved all three peers to devDependencies
  * together and broke the "Production source install" CI job. That
- * regression came from pi-ai's absence (a real load-bearing dependency), not
- * from pi-coding-agent or pi-tui — this file documents the narrower, verified
- * split so the two are not conflated again.
+ * regression came from pi-ai's absence, when ~30 provider files still imported
+ * its values directly.
  */
 
-/** Optional peers: never vendored by `npm install --omit=dev`. */
+/** Optional peers: a plain `npm install pi-free` installs none of them. */
 export const OPTIONAL_HOST_PROVIDED_PACKAGES = Object.freeze([
+	"@earendil-works/pi-ai",
 	"@earendil-works/pi-coding-agent",
 	"@earendil-works/pi-tui",
 ]);
@@ -63,12 +58,10 @@ export const TOLERATED_VENDORED_PACKAGES = Object.freeze([
 ]);
 
 /**
- * Required peers: intentionally still vendored by `npm install --omit=dev`,
- * because pi-free's own runtime code value-imports them directly and cannot
- * yet tolerate their absence. A production install check that finds these
- * MISSING should fail just as loudly as one that finds the optional peers
- * present — that shape means the peer contract broke, not that #447 improved.
+ * Optional peers that `npm ci --omit=dev` in a source checkout must still
+ * install: `scripts/build.mjs` bundles them into `dist/vendor`, the only copy a
+ * Bun-compiled Pi can load. The lockfile keeps them there (devOptional); as a
+ * devDependency they would be left out, so knip.json lists pi-ai instead. Pi's
+ * own git installs pass `--legacy-peer-deps` and go without the bundle.
  */
-export const REQUIRED_HOST_PROVIDED_PACKAGES = Object.freeze([
-	"@earendil-works/pi-ai",
-]);
+export const SOURCE_BUILD_PACKAGES = Object.freeze(["@earendil-works/pi-ai"]);
