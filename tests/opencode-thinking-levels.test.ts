@@ -30,7 +30,7 @@ const SAVED = {
 				allModels: [
 					{
 						id: KNOWN,
-						name: "DeepSeek",
+						name: "DeepSeek V4.1 Flash Free",
 						api: "openai-completions",
 						baseUrl: "https://opencode.ai/inference/v1",
 						reasoning: true,
