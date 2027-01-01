@@ -13,6 +13,12 @@ import {
 	type ModelsDevProvider,
 } from "./types.ts";
 
+// A model missing from the provider's own entry borrows only its sizes and
+// image input from another host: how it is asked to think is the host's, and on
+// 2027-01-01 effort lists differed for 31-47% of shared models. GMI has always
+// borrowed that too, and its API says nothing about it.
+const BORROWS_THINKING = new Set(["gmi"]);
+
 // Placeholders a mapper publishes for a limit its API does not declare.
 const PLACEHOLDER_CONTEXT_WINDOWS = new Set([128_000, 4096]);
 const PLACEHOLDER_MAX_TOKENS = new Set([16_384, 4096]);
@@ -302,6 +308,7 @@ export interface ModelsDevEnrichmentOptions {
 interface EnrichmentContext {
 	index: Map<string, ModelsDevModel>;
 	allProvidersIndex: ModelsDevMetaIndex;
+	borrowsThinking: boolean;
 	enrichInput: boolean;
 	enrichReasoning: boolean;
 	enrichCost: "never" | "fallback-only";
@@ -316,18 +323,19 @@ function enrichModel<T extends ChatModelConfig & DeclaredLimits>(
 	const modelMeta =
 		ownMeta ?? findModelDevMeta(ctx.allProvidersIndex, model.id);
 	if (!modelMeta) return model;
+	const knowsThinking = ownMeta !== undefined || ctx.borrowsThinking;
 
 	const contextWindow =
 		modelMeta.limit &&
 		!model._declaredLimits?.contextWindow &&
 		PLACEHOLDER_CONTEXT_WINDOWS.has(model.contextWindow)
-			? modelMeta.limit.context
+			? modelMeta.limit.context || model.contextWindow
 			: model.contextWindow;
 	const maxTokens =
 		modelMeta.limit &&
 		!model._declaredLimits?.maxTokens &&
 		PLACEHOLDER_MAX_TOKENS.has(model.maxTokens)
-			? modelMeta.limit.output
+			? modelMeta.limit.output || model.maxTokens
 			: model.maxTokens;
 	const input =
 		ctx.enrichInput &&
@@ -336,25 +344,24 @@ function enrichModel<T extends ChatModelConfig & DeclaredLimits>(
 			? (["text", "image"] as const)
 			: model.input;
 	const reasoning =
-		ctx.enrichReasoning && modelMeta.reasoning === true
+		ctx.enrichReasoning && knowsThinking && modelMeta.reasoning === true
 			? true
 			: model.reasoning;
-	// Accepted efforts belong to the host, not the model: on 2027-01-01 another
-	// host's list differed from the provider's own for 31-47% of shared models.
 	const thinkingLevelMap =
-		ctx.enrichReasoning && ownMeta && model.thinkingLevelMap === undefined
+		ctx.enrichReasoning && knowsThinking && model.thinkingLevelMap === undefined
 			? thinkingMapFromReasoningOptions(modelMeta.reasoning_options)
 			: model.thinkingLevelMap;
 	const cost =
 		ctx.enrichCost === "fallback-only" && costLooksLikeFallback(model.cost)
 			? (costFromModelsDev(modelMeta.cost) ?? model.cost)
 			: model.cost;
-	const compat = ctx.enrichCompat
-		? mergeCompat(
-				model.compat,
-				getProxyModelCompat(identityFromMeta(model, modelMeta)),
-			)
-		: model.compat;
+	const compat =
+		ctx.enrichCompat && knowsThinking
+			? mergeCompat(
+					model.compat,
+					getProxyModelCompat(identityFromMeta(model, modelMeta)),
+				)
+			: model.compat;
 
 	const modelsDevMetadata: ModelMatchHints = {
 		id: modelMeta.id,
@@ -403,6 +410,7 @@ export async function enrichModelsWithModelsDev<T extends ChatModelConfig>(
 	const ctx: EnrichmentContext = {
 		index: getModelMetaIndex(meta),
 		allProvidersIndex: getModelMetaIndex(allProvidersMeta),
+		borrowsThinking: BORROWS_THINKING.has(options.providerId ?? ""),
 		enrichInput: options.enrichInput ?? true,
 		enrichReasoning: options.enrichReasoning ?? true,
 		enrichCost: options.enrichCost ?? "never",

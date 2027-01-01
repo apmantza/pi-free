@@ -230,7 +230,10 @@ export function catalogLimits(
  * Map OpenRouter/Kilo API model to ChatModelConfig
  * Shared between OpenRouter and Kilo providers
  */
-export function mapOpenRouterModel(m: OpenRouterCatalogRow): ChatModelConfig {
+export function mapOpenRouterModel(
+	m: OpenRouterCatalogRow,
+	placeholderLimits = { contextWindow: 4096, maxTokens: 4096 },
+): ChatModelConfig {
 	const promptPrice = parseCatalogPrice(m.pricing?.prompt);
 	const completionPrice = parseCatalogPrice(m.pricing?.completion);
 	const supportedParameters = m.supported_parameters ?? [];
@@ -263,7 +266,7 @@ export function mapOpenRouterModel(m: OpenRouterCatalogRow): ChatModelConfig {
 					m.top_provider?.max_completion_tokens,
 				),
 			},
-			{ contextWindow: 4096, maxTokens: 4096 },
+			placeholderLimits,
 		),
 		// The $0 defaults above are placeholders, not prices: a missing token
 		// price leaves pricing unknown so Route A falls back to the name.

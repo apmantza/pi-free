@@ -22,6 +22,8 @@ interface Case {
 	declare: (context: number, output: number) => Record<string, unknown>;
 	/** Routeway publishes no output limit. */
 	declaresOutput?: false;
+	/** Cline and ZenMux have an estimate of their own instead. */
+	fillsOutput?: false;
 }
 
 const openRouterLimits = (context: number, output: number) => ({
@@ -39,10 +41,18 @@ const CASES: Case[] = [
 		},
 		declare: openRouterLimits,
 	},
+	// Its adapter wrote the placeholders into the row, where they read as
+	// declared: 33 live models lost their output limit that way.
+	{
+		provider: "trustedrouter",
+		row: { architecture: text },
+		declare: openRouterLimits,
+	},
 	{
 		provider: "cline",
 		row: { architecture: text, supported_parameters: ["tools"] },
 		declare: openRouterLimits,
+		fillsOutput: false,
 	},
 	{
 		provider: "orcarouter",
@@ -84,6 +94,7 @@ const CASES: Case[] = [
 		provider: "zenmux",
 		row: { input_modalities: ["text"], output_modalities: ["text"] },
 		declare: (context_length, max_tokens) => ({ context_length, max_tokens }),
+		fillsOutput: false,
 	},
 	{
 		provider: "routeway",
@@ -144,4 +155,11 @@ describe.each(CASES)("$provider limits", (c) => {
 		const model = await fetched(c.provider, { ...c.row, ...declared });
 		expect(model.contextWindow).toBe(777_777);
 	});
+
+	if (c.fillsOutput !== false)
+		it("takes a missing output limit from models.dev", async () => {
+			const declared = c.declare(9_000, undefined as never);
+			const model = await fetched(c.provider, { ...c.row, ...declared });
+			expect(model.maxTokens).toBe(77_777);
+		});
 });

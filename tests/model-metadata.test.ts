@@ -260,7 +260,11 @@ describe("models.dev metadata enrichment", () => {
 				id: "other",
 				models: {
 					"z-ai/own": entry("z-ai/own", 50_000, 5_000),
-					"moonshotai/kimi": entry("moonshotai/kimi", 1_048_576, 262_144),
+					"moonshotai/kimi": {
+						...entry("moonshotai/kimi", 1_048_576, 262_144),
+						family: "deepseek",
+					},
+					"vendor/zero": entry("vendor/zero", 0, 0),
 				},
 			},
 		});
@@ -269,6 +273,7 @@ describe("models.dev metadata enrichment", () => {
 			[
 				{ ...baseModel, id: "z-ai/own" },
 				{ ...baseModel, id: "moonshotai/kimi" },
+				{ ...baseModel, id: "vendor/zero" },
 			],
 			{ providerId: "tokenrouter" },
 		);
@@ -276,12 +281,17 @@ describe("models.dev metadata enrichment", () => {
 		expect(models.map((m) => [m.contextWindow, m.maxTokens])).toEqual([
 			[1_000_000, 64_000],
 			[1_048_576, 262_144],
+			// models.dev lists 0 where it knows no limit (Kilo's scaledown/toolcall).
+			[128_000, 16_384],
 		]);
-		// Another host's effort list would send values this one may reject.
+		// How a model is asked to think is the host's: with another host's flag
+		// or effort list, Pi sends values this one may reject.
 		expect(models.map((m) => [m.reasoning, m.thinkingLevelMap?.off])).toEqual([
 			[true, "none"],
-			[true, undefined],
+			[false, undefined],
+			[false, undefined],
 		]);
+		expect(models[1]?.compat).toBeUndefined();
 	});
 
 	it("reuses one models.dev catalog fetch across provider lookups", async () => {
