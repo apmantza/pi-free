@@ -404,14 +404,16 @@ jobs:
 
       # #510: pi-ai was present but its own transitive dep (typebox) was
       # unresolvable in the installed tree — a layout every load-only smoke
-      # above passes, while first real pi-ai use crashes. These two steps
-      # close that hole: the closure check proves the deps resolve, the
-      # entries smoke proves they execute. Both run on every matrix OS.
-      - name: Verify pi-ai transitive closure in installed tree (#510)
+      # above passes, while first real pi-ai use crashes. The entries smoke
+      # proves they execute, here from the bundle: an installed package brings
+      # no pi-ai of its own (#845). source-install-build checks the closure and
+      # hoisting of a tree that has one.
+      - name: Verify the package installs no pi-ai (#845)
         shell: bash
         run: |
-          INSTALL_DIR=$(npm root -g)/pi-free
-          node scripts/check-installed-closure.mjs "$INSTALL_DIR"
+          ROOT=$(npm root -g)
+          test ! -e "$ROOT/pi-free/node_modules/@earendil-works/pi-ai"
+          test ! -e "$ROOT/@earendil-works/pi-ai"
 
       - name: Execute pi-ai entries from installed tree (#510)
         shell: bash
@@ -426,12 +428,6 @@ jobs:
         run: |
           INSTALL_DIR=$(npm root -g)/pi-free
           node scripts/smoke-pi-ai-shadowed.mjs "$INSTALL_DIR"
-
-      - name: Verify pi-ai deps hoist canonically in installed tree
-        shell: bash
-        run: |
-          INSTALL_DIR=$(npm root -g)/pi-free
-          node scripts/check-hoisting.mjs "$INSTALL_DIR"
 
       # Failure forensics: the smoke scripts preserve free.log/free.json
       # into .smoke-artifacts/ on failure (the temp HOME is deleted).

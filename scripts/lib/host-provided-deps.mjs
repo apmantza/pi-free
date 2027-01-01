@@ -20,8 +20,8 @@
  *   type-checked against its real types; pi-tui needs neither.
  *
  * - `@earendil-works/pi-ai` is used at runtime, but the built package imports
- *   it only through `lib/pi-ai-loader.ts`: the host's copy, else the bundle in
- *   `dist/vendor`. Every other import of it is `import type`. As a required
+ *   it only dynamically, and falls back to the bundle in `dist/vendor`
+ *   (`lib/pi-ai-loader.ts`, `providers/opencode-session.ts`). As a required
  *   peer, a plain `npm install pi-free` pulled in 85 packages (118 MB) for
  *   nothing (#845), so it is optional too. A SOURCE install still needs it on
  *   disk, to build that bundle; see SOURCE_BUILD_PACKAGES.

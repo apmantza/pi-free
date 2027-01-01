@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **OpenCode Free answers on standalone Pi binaries** — the `pi-ai` copy bundled for hosts that cannot load their own lacked a function OpenCode Free needs, so its chats failed with "normalizeContext is not a function".
 - **TokenRouter models show their real context size** — models.dev now has a TokenRouter page with one model on it, and pi-free searched only that page, so 150 of 151 models fell back to 128k context and 16k output (Kimi K3.1 Pro has 1M). A model missing from a provider's own models.dev page is now looked up on the others, for every provider.
 - **A limit the provider's API declares always wins** — a declared 128,000, 16,384 or 4,096 was mistaken for pi-free's placeholder and replaced with another host's figure (Kilo's `qwen/qwen3-32b` showed 40,960 instead of 128,000). models.dev now fills in only the limits the API leaves out or reports as 0.
 

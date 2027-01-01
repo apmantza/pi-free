@@ -69,12 +69,14 @@ console.log("Built dist/ and copied provider-failover/benchmarks.json");
 const VENDOR_ENTRIES = {
 	// The two API factories pi-free streams through, plus the two extra
 	// factories the OpenCode session stream can resolve per model
-	// (providers/opencode-session.ts importPiAiSubpath vendored stage).
+	// (providers/opencode-session.ts importPiAiSubpath vendored stage), and the
+	// transcript helper its anonymous requests need.
 	"pi-ai-compat": `
 		export { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 		export { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 		export { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 		export { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+		export { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 	`,
 	"pi-ai-providers-all": `
 		export { builtinModels, getBuiltinModel, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
