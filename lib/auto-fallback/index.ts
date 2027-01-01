@@ -245,7 +245,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 					provider: providerId,
 					modelId: m.id,
 					name: m.name,
-					ciScore: null,
+					score: null,
 				});
 			}
 		}
@@ -273,7 +273,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 		// an innocent bystander when the user moved on before the settle.
 
 		const cfg = getAutoFallbackConfig();
-		// Rank candidates by CI score. Prefer the configured scope
+		// Rank candidates by Intelligence Index score. Prefer the configured scope
 		// (provider/whitelist); if that yields nothing and the scope is
 		// provider, fall through to a GLOBAL pool so a provider-wide outage
 		// still triggers a switch to *any* other free model instead of
@@ -311,7 +311,7 @@ export function createAutoFallback(): AutoFallbackHandle {
 
 		const registry = ctx.modelRegistry as ModelRegistryLike | undefined;
 		const allModels = registry?.getAll?.() ?? [];
-		// Try each candidate in CI-score order. Skip providers that have no
+		// Try each candidate in score order. Skip providers that have no
 		// usable auth — pi.setModel() rejects those with "No API key", so we
 		// must not waste a switch attempt (and the resulting warning) on a
 		// provider the user hasn't configured.

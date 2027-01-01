@@ -11,23 +11,11 @@ import { createLogger } from "../lib/logger.ts";
 const _logger = createLogger("hardcoded-benchmarks");
 
 export interface HardcodedBenchmark {
-	codingIndex?: number;
-	mathIndex?: number;
-	agenticIndex?: number;
-	reasoningIndex?: number;
-	mmluPro?: number;
-	gpqa?: number;
-	hle?: number;
-	contextWindow: number;
-	supportsReasoning: boolean;
-	supportsVision: boolean;
+	/** Artificial Analysis Intelligence Index, 0-100. */
+	intelligenceIndex: number;
+	/** Model name from the source API, which spells out the effort level. */
+	originalModel: string;
 	lastUpdated: string;
-
-	/**
-	 * Original model name from the source API (for debugging name collisions).
-	 * Only present when regenerated; absent in shipped data.
-	 */
-	originalModel?: string;
 }
 
 type BenchmarkMap = Record<string, HardcodedBenchmark>;

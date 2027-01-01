@@ -1,12 +1,12 @@
 /**
  * Shared provider helpers for pi-free.
  * Native providers use lib/native-provider.ts; this module keeps the shared
- * model-store types and CI name enhancement.
+ * model-store types and score name enhancement.
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { ModelsDevEnrichedMetadata } from "./lib/types.ts";
-import { enhanceModelNameWithCodingIndex } from "./provider-failover/benchmark-lookup.ts";
+import { enhanceModelNameWithIntelligenceIndex } from "./provider-failover/benchmark-lookup.ts";
 
 interface ContextWithOAuthStatus {
 	model?: unknown;
@@ -50,15 +50,15 @@ export interface StoredModels {
 // =============================================================================
 
 /**
- * Enhance all model names with Coding Index scores
+ * Enhance all model names with Intelligence Index scores
  * Use this for direct provider registration (not through setupProvider)
  */
-export function enhanceWithCI<
+export function enhanceWithScores<
 	T extends { id: string; name: string } & ModelsDevEnrichedMetadata,
 >(models: T[], providerId?: string): T[] {
 	return models.map((m) => ({
 		...m,
-		name: enhanceModelNameWithCodingIndex(
+		name: enhanceModelNameWithIntelligenceIndex(
 			m.name,
 			m.id,
 			providerId,

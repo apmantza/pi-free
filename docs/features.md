@@ -35,9 +35,9 @@ pi-free therefore:
 
 All free models additionally receive the default 31-character system metadata frame `<env>Working directory: .</env>`. This context-relative frame keeps Pi's own instructions and tool state intact; it does not copy OpenCode's persona or native tool instructions, alter persisted transcripts, or require the OpenCode CLI. The keyed Go stream is unchanged. `opencode-free` inference also sends Zen's anonymous `public` bearer instead of the stored account credential (the keyed free-tier lane is rejected upstream); `opencode-go` keeps its credential. See [providers](providers.md#opencode-and-opencode-go).
 
-## Coding Index (CI) scores
+## Intelligence Index (II) scores
 
-Where a model matches the benchmark catalog, pi-free appends a Coding Index score such as `CI: 52.3` to its display name. Matching uses direct, alias, provider-normalization, and prefix-fallback strategies. Missing scores are not fabricated.
+Where a model matches the benchmark catalog, pi-free appends Artificial Analysis's Intelligence Index such as `II: 52.3` to its display name. Matching uses direct, provider-normalization, display-name, and prefix-fallback strategies. Missing scores are not fabricated.
 
 Set `PI_FREE_BENCHMARK_DEBUG=1` to record match diagnostics in `~/.pi/free.log` under the `benchmark-lookup` namespace.
 

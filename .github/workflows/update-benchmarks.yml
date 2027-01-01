@@ -62,12 +62,11 @@ jobs:
           body: |
             ## Automated Benchmark Update
 
-            This PR updates the hardcoded benchmark data with fresh scores from
+            This PR replaces the benchmark catalog with the current scores from
             [Artificial Analysis](https://artificialanalysis.ai).
 
             ### Changes
-            - Updated `provider-failover/hardcoded-benchmarks.ts`
-            - New data as of ${{ github.event.repository.updated_at }}
+            - Replaced `provider-failover/benchmarks.json`; models no longer scored are dropped
 
             ### Verification
             - [ ] Review score changes for major models

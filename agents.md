@@ -67,16 +67,16 @@ index.ts                          ← Extension entry (piFreeEntry)
   │   ├─ classifier.ts            ← failure classification
   │   ├─ settled-decision.ts      ← pure settled-run decisions (unit-tested)
   │   ├─ blacklist.ts             ← failure tracking, TTL + max-strikes
-  │   ├─ selection.ts             ← CI-score ordering + scope filter
+  │   ├─ selection.ts             ← Intelligence-Index ordering + scope filter
   │   ├─ notify.ts                ← windowed notification aggregation
   │   ├─ commands.ts              ← fallback slash commands
   │   └─ config.ts                ← auto_fallback_*/fallback_* accessors (env > file)
   │
   ├─ config.ts                    ← ~/.pi/free.json + env var resolution (ALL config lives here)
   ├─ constants.ts                 ← Provider IDs, base URLs, timeouts, thresholds
-  ├─ provider-helper.ts           ← enhanceWithCI, StoredModels
+  ├─ provider-helper.ts           ← enhanceWithScores, StoredModels
   │
-  ├─ provider-failover/           ← Benchmark lookup (Coding Index scores)
+  ├─ provider-failover/           ← Benchmark lookup (Intelligence Index scores)
   │   ├─ benchmark-lookup.ts      ← Multi-strategy benchmark matching + debug logging
   │   ├─ hardcoded-benchmarks.ts  ← Benchmark data
   │   └─ benchmarks.json           ← Lazy-loaded benchmark catalog
@@ -160,9 +160,9 @@ Cline-specific deviations from the Kilo reference:
 
 `classifyModel` in `lib/free-models.ts` answers free, paid or unknown, with the reason; `isFreeModel` is its "free". If ANY model has cost > 0, free = zero input AND output cost (or name contains "free"); if ALL costs are 0, name-based detection only. Never trust all-zero costs as pricing.
 
-### Coding Index (CI) Scores
+### Intelligence Index (II) Scores
 
-`provider-failover/benchmark-lookup.ts` appends `[CI: X.X]` via substring → alias → provider-normalization → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
+`provider-failover/benchmark-lookup.ts` appends `[II: X.X]` via substring → provider-normalization → display name → prefix-fallback matching. Debug logging to `~/.pi/free.log` is opt-in (`PI_FREE_BENCHMARK_DEBUG=1`).
 
 ### Config Resolution
 
@@ -195,7 +195,7 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 - Switch on 402/408/425/429, 5xx, or pi-ai retryable text (lazily loaded); never on fatal patterns or 400/401/403/404/422. A run abort before settlement skips `agent_before_settle` and `agent_settled` ignores aborted runs unless the stall watchdog tripped, so a 5xx already received does not trigger fallback. A message-level abort with a 5xx can still trigger fallback.
 - Blacklist: failures expire after `auto_fallback_blacklist_ttl_ms` (10 min default); `auto_fallback_blacklist_max` strikes (3) in-window = session ban (`/reset-fallback-blacklist` clears). Both are read live on every check, like scope, restore mode and the stall timeout.
 - Restore (`fallback_restore`): `preFallbackModel` is the user's own pick. The first switch arms it *before* `setModel`; chained switches keep it; only a genuine user pick or a finished restore clears it. `model_select` fires for our own switches and restores too, so those are recognized by value (`ownSwitchTarget`, `activeRestore.target`) and never touch the marker.
-- Selection: `auto_fallback_scope` (provider|global|whitelist), exclude current + banned, CI-score order (unscored last).
+- Selection: `auto_fallback_scope` (provider|global|whitelist), exclude current + banned, Intelligence-Index order (unscored last).
 - Notify: first switch toasts, rest roll into one 5-minute summary (`🛟 Fallback active` until recovery).
 - Native continuation keeps the original task and images in context and the failed response in raw history. Pi commits valid drafts even when abort suppresses continuation: never append a continuation prompt here, as it would persist into later model requests. `setModel()` is not abortable and awaits the host's `model_select` handlers; do not race it against an abort. No module-scope pi-ai import (convention 16); local regexes, pi-ai `src/utils/retry.ts` canonical. Historical pipeline + matrix: HISTORY.md.
 
@@ -230,7 +230,7 @@ One rule (`resolveModelView` in `lib/registry.ts`): **explicit per-provider choi
 7. **Logging uses `createLogger(namespace)`** — never `console.log` directly
 8. **Error handling is graceful** — providers failing at startup are silently skipped
 9. **Filtering is provider-specific** — natives via `filterModels`; fetchers may add modality/quality filters
-10. **Registered catalogs use `enhanceWithCI()`** before registration
+10. **Registered catalogs use `enhanceWithScores()`** before registration
 11. **Only Ollama Cloud keeps its own catalog cache** (`lib/provider-cache.ts`); native providers use Pi's models store + `refreshModels`. `opencode-free` (captured from Pi's built-in OpenCode catalog) uses neither extension cache.
 12. **Startup/session-start work is observable and bounded** — fetch failures/timeouts are counted per provider. Natives restore from Pi's store; nudges/probes measured without blocking. `/free-startup` exposes post-finalize timings.
 13. **Compiled packaging is shipped** — npm/Pi load `dist/index.js` (peers externalized); details in `docs/build-strategy.md`.

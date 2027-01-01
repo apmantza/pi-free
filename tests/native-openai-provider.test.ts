@@ -31,7 +31,7 @@ vi.mock("../lib/registry.ts", () => ({
 	registerWithGlobalToggle: vi.fn(),
 }));
 vi.mock("../provider-helper.ts", () => ({
-	enhanceWithCI: (models: ChatModelConfig[]) => models,
+	enhanceWithScores: (models: ChatModelConfig[]) => models,
 }));
 const mockLoggerWarn = vi.hoisted(() => vi.fn());
 const mockLoggerError = vi.hoisted(() => vi.fn());

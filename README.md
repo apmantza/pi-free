@@ -20,7 +20,7 @@ When you install pi-free, it:
 4. Applies the global free-only filter by default, while preserving provider-specific paid/trial behavior.
 5. Provides per-provider toggle commands — `/toggle-{provider}` switches between the provider's free/basic view and its full catalog.
 6. Supports OAuth and API-key authentication where a provider offers them.
-7. Adds Coding Index scores to model names and can probe and hide unavailable models.
+7. Adds Intelligence Index scores to model names and can probe and hide unavailable models.
 8. Provides `/pi-free-health` and `/free-startup` diagnostics without exposing credentials.
 9. Auto-fallbacks to another free model when the current one errors (see [Auto-fallback](#auto-fallback)).
 
@@ -122,7 +122,7 @@ Configuration (`~/.pi/free.json`, all optional, defaults shown):
 }
 ```
 
-How it picks the next one: highest Coding Index score among free models not currently blacklisted, scoped to the failing provider by default. The blacklist uses a counter + time dual rule — a single transient quota error expires after the TTL, but `max` strikes in the window promotes the model to a hard session ban. Changes to both limits apply immediately, including to models already on the list.
+How it picks the next one: highest Intelligence Index score among free models not currently blacklisted, scoped to the failing provider by default. The blacklist uses a counter + time dual rule — a single transient quota error expires after the TTL, but `max` strikes in the window promotes the model to a hard session ban. Changes to both limits apply immediately, including to models already on the list.
 
 Caveats:
 
