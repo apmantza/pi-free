@@ -51,6 +51,7 @@ import { createToggleState } from "./toggle-state.ts";
 import {
 	fetchOpenCodeModels,
 	getOpenCodeModelBaseUrl,
+	hideUnlistedMinimal,
 	OPENCODE_DYNAMIC_API,
 } from "../providers/opencode-free/opencode-free-models.ts";
 import {
@@ -143,6 +144,8 @@ interface BuiltInProviderState {
 	reRegister: (models: ProviderModelConfig[]) => void;
 	setModelRegistry: (registry: CurrentModelRegistry) => void;
 	updateModels: (allModels: ProviderModelConfig[]) => void;
+	/** What is known about the models: Pi's own data, else what is stored. */
+	knownModels: () => ProviderModelConfig[];
 	toggleState: ReturnType<typeof createToggleState<ProviderModelConfig>>;
 }
 
@@ -673,20 +676,27 @@ async function restoreSavedModelInner(
 	}
 }
 
+/** Pi's own models for a provider. */
+function builtInModels(
+	config: BuiltInToggleConfig,
+	registry: CurrentModelRegistry,
+): Model<Api>[] {
+	// Capture the complete catalog, not only getAvailable(). getAvailable() is
+	// auth-filtered and therefore hides Pi's built-in OpenCode models before a
+	// credential is configured, which made /toggle-opencode report "not loaded".
+	const catalog = registry.getAll?.() ?? registry.getAvailable();
+	return catalog.filter(
+		(m: Model<Api>) =>
+			m.provider === (config.captureFrom ?? config.id) && isChatModel(m),
+	);
+}
+
 async function tryCaptureProvider(
 	pi: ExtensionAPI,
 	config: BuiltInToggleConfig,
 	ctx: { modelRegistry: CurrentModelRegistry },
 ): Promise<BuiltInProviderState | undefined> {
-	// Capture the complete catalog, not only getAvailable(). getAvailable() is
-	// auth-filtered and therefore hides Pi's built-in OpenCode models before a
-	// credential is configured, which made /toggle-opencode report "not loaded".
-	const catalog =
-		ctx.modelRegistry.getAll?.() ?? ctx.modelRegistry.getAvailable();
-	const providerModels = catalog.filter(
-		(m: Model<Api>) =>
-			m.provider === (config.captureFrom ?? config.id) && isChatModel(m),
-	);
+	const providerModels = builtInModels(config, ctx.modelRegistry);
 	if (providerModels.length === 0) return undefined;
 
 	const allModels = providerModels.map((m: Model<Api>) =>
@@ -732,8 +742,8 @@ function createProviderState(
 	const currentModels = (
 		models = stateForRefresh?.toggleState.getCurrentModels() ?? allModels,
 	): ProviderModelConfig[] =>
-		applyHidden(models, config.id).map((model) => ({
-			...model,
+		applyHidden(models.filter(isChatModelConfig), config.id).map((model) => ({
+			...hideUnlistedMinimal(model),
 			api: OPENCODE_DYNAMIC_API,
 		}));
 
@@ -763,7 +773,7 @@ function createProviderState(
 					// checks around this await.
 					refreshed = await fetchSharedCatalog(
 						config,
-						stateForRefresh?.stored.all ?? allModels,
+						stateForRefresh?.knownModels() ?? allModels,
 					);
 				} catch (error) {
 					// Convention 15: Pi aborts a superseded refresh, so an abort is
@@ -886,6 +896,14 @@ function createProviderState(
 			currentModelRegistry = registry;
 		},
 		updateModels,
+		// Pi's come last, so they win: the list saved by an earlier run can be
+		// older than Pi's, and with one saved Pi's is not captured again.
+		knownModels: () => [
+			...stored.all,
+			...(currentModelRegistry
+				? builtInModels(config, currentModelRegistry).map(modelToProviderConfig)
+				: []),
+		],
 		toggleState,
 	};
 	providerStates.set(config.id, state);
@@ -939,7 +957,7 @@ function scheduleEndpointRefresh(
 			// Shared with refreshModels: when Pi's global refresh nudge fires
 			// on the same session_start, both paths join one request instead
 			// of fetching the tier endpoint twice.
-			const refreshed = await fetchSharedCatalog(config, state.stored.all);
+			const refreshed = await fetchSharedCatalog(config, state.knownModels());
 			// Poisoning guard: an empty live response must not wipe the captured
 			// catalog (same retain-on-empty rule as refreshModels above).
 			if (refreshed.length === 0) {
@@ -1099,6 +1117,7 @@ function modelToProviderConfig(m: Model<Api>): ProviderModelConfig {
 		contextWindow: m.contextWindow,
 		maxTokens: m.maxTokens,
 		compat: (m as any).compat,
+		...(m.thinkingLevelMap && { thinkingLevelMap: m.thinkingLevelMap }),
 		headers: createOpenCodeHeaders(getOpenCodeSession(), m.headers) as Record<
 			string,
 			string

@@ -214,6 +214,20 @@ export function getOpenCodeModelBaseUrl(
 	return `${root}/v1`;
 }
 
+/**
+ * Pi offers "minimal" for any reasoning model without listed thinking levels,
+ * and a level carries over when the user switches models. Not every model takes it
+ * (Iceman answers 400), so offer it only where it is listed: Pi then uses
+ * "low".
+ */
+export function hideUnlistedMinimal<
+	T extends Pick<ChatModelConfig, "reasoning" | "thinkingLevelMap">,
+>(model: T): T {
+	return model.reasoning && !model.thinkingLevelMap
+		? { ...model, thinkingLevelMap: { minimal: null } }
+		: model;
+}
+
 export function applyOpenCodeProtocolDefaults(
 	models: ChatModelConfig[],
 	providerId: string,
@@ -231,7 +245,7 @@ export function applyOpenCodeProtocolDefaults(
 					}
 				: model.compat;
 		return {
-			...model,
+			...hideUnlistedMinimal(model),
 			api,
 			// Normalize stale catalog URLs too, not just missing ones. OpenCode's
 			// Anthropic endpoint migrated from /zen/messages to /zen/v1/messages.
